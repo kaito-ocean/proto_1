@@ -21,10 +21,13 @@ struct NotesView: View {
                         ForEach(courses) { Text($0.name).tag(Int?.some($0.id)) }
                     }
                     .labelsHidden()
+                    Button { importing = true } label: { Image(systemName: "square.and.arrow.down") }
+                        .buttonStyle(.borderless).help("Import from Notion")
                     Button { Task { await create() } } label: { Image(systemName: "square.and.pencil") }
                         .buttonStyle(.borderless).help("New note")
                 }
-                .padding(8)
+                .padding([.horizontal, .top], 8)
+                SearchField(prompt: "Search notes", text: $search).padding(8)
                 List(selection: $selected) {
                     ForEach(notes) { n in
                         VStack(alignment: .leading, spacing: 3) {
@@ -45,7 +48,7 @@ struct NotesView: View {
                         }
                     }
                 }
-                .listStyle(.sidebar)
+                .listStyle(.sidebar).themedScroll()
                 .overlay {
                     if notes.isEmpty {
                         ContentUnavailableView(search.isEmpty ? "No notes" : "No matches", systemImage: "note.text")
@@ -65,13 +68,6 @@ struct NotesView: View {
             .frame(minWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle("Notes")
-        .searchable(text: $search, prompt: "Search notes")
-        .toolbar {
-            ToolbarItem {
-                Button { importing = true } label: { Label("Import from Notion", systemImage: "square.and.arrow.down") }
-                    .help("Import from Notion")
-            }
-        }
         .sheet(isPresented: $importing) { NotionImportSheet { selected = $0 } }
         .task(id: "\(String(describing: courseFilter))|\(search)|\(events.dataVersion)") { await load() }
         .overlay(alignment: .bottom) { if let error { ErrorBanner(message: error) { self.error = nil }.padding() } }

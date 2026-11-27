@@ -63,18 +63,20 @@ struct DashboardView: View {
             stat("Habits today", habits.isEmpty ? "–" : "\(habitsDone)/\(habits.count)", "flame", .green)
             stat("Done this week", "\(c?.completedThisWeek ?? 0)", "checkmark.circle", .teal)
         }
+        .fixedSize(horizontal: false, vertical: true)  // every card as tall as the tallest
     }
 
     private func stat(_ label: String, _ value: String, _ icon: String, _ color: Color) -> some View {
-        Card {
+        Card(fillHeight: true) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(value).font(.title.weight(.semibold)).monospacedDigit()
-                    Text(label).font(.callout).foregroundStyle(.secondary)
+                    Text(label).font(.callout).foregroundStyle(.secondary).lineLimit(2)
                 }
                 Spacer()
                 Image(systemName: icon).font(.title2).foregroundStyle(color)
             }
+            .frame(maxHeight: .infinity, alignment: .top)
         }
     }
 
@@ -302,18 +304,21 @@ struct QuickAddSheet: View {
                 ForEach(["Task", "Event", "Note", "Habit"], id: \.self) { Text($0) }
             }
             .pickerStyle(.segmented).labelsHidden().padding([.horizontal, .top])
-            switch kind {
-            case "Task": TaskEditor(task: nil) { events.tasksChanged() }
-            case "Event": EventEditor(event: nil, start: nil) { events.dataChanged() }
-            case "Habit": HabitEditor(habit: nil) { events.dataChanged() }
-            default: noteForm
+            Group {
+                switch kind {
+                case "Task": TaskEditor(task: nil) { events.tasksChanged() }
+                case "Event": EventEditor(event: nil, start: nil) { events.dataChanged() }
+                case "Habit": HabitEditor(habit: nil) { events.dataChanged() }
+                default: noteForm
+                }
             }
+            .environment(\.editorTitleHidden, true)
         }
     }
 
     private var noteForm: some View {
         Form {
-            TextField("Note title", text: $noteTitle)
+            TextField("Title", text: $noteTitle, prompt: Text("e.g. Lecture 4: Bonds"))
             Text("Creates the note and opens it in Notes so you can write.").font(.caption).foregroundStyle(.secondary)
             if let error { ErrorBanner(message: error) }
         }

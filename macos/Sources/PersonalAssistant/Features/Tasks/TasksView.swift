@@ -40,7 +40,7 @@ struct TasksView: View {
             if tasks.isEmpty && !loading {
                 ContentUnavailableView(search.isEmpty ? "No tasks here" : "No matching tasks",
                                        systemImage: "checklist",
-                                       description: Text(search.isEmpty ? "Press ⌘N or the + button to add one." : ""))
+                                       description: Text(search.isEmpty ? "Click New task, or press ⌘N from anywhere." : ""))
             } else {
                 List {
                     ForEach(tasks) { task in
@@ -60,16 +60,10 @@ struct TasksView: View {
                             }
                     }
                 }
-                .listStyle(.inset)
+                .listStyle(.inset).themedScroll()
             }
         }
         .navigationTitle("Tasks")
-        .searchable(text: $search, prompt: "Search tasks")
-        .toolbar {
-            ToolbarItem {
-                Button { creating = true } label: { Label("New Task", systemImage: "square.and.pencil") }
-            }
-        }
         .task(id: reloadKey) { await load() }
         .sheet(isPresented: $creating) { TaskEditor(task: nil) { events.tasksChanged() } }
         .sheet(item: $editing) { task in TaskEditor(task: task) { events.tasksChanged() } }
@@ -77,6 +71,7 @@ struct TasksView: View {
 
     private var filterBar: some View {
         HStack(spacing: 12) {
+            SearchField(prompt: "Search tasks", text: $search).frame(maxWidth: 220)
             Picker("Show", selection: $scope) {
                 ForEach(TaskScope.allCases) { Text($0.rawValue).tag($0) }
             }
@@ -92,6 +87,7 @@ struct TasksView: View {
             .frame(maxWidth: 170)
             Spacer()
             Text("\(tasks.count) task\(tasks.count == 1 ? "" : "s")").foregroundStyle(.secondary).font(.callout)
+            Button { creating = true } label: { Label("New task", systemImage: "plus") }
         }
         .padding(.horizontal).padding(.vertical, 10)
     }
@@ -219,8 +215,8 @@ struct TaskEditor: View {
 
     var body: some View {
         Form {
-            TextField("Title", text: $input.title)
-            TextField("Description", text: Binding($input.description, default: ""), axis: .vertical)
+            TextField("Title", text: $input.title, prompt: Text("What needs doing?"))
+            TextField("Description", text: Binding($input.description, default: ""), prompt: Text("Optional"), axis: .vertical)
                 .lineLimit(3...8)
             Toggle("Due date", isOn: $hasDue)
             if hasDue { DatePicker("Due", selection: $due) }
@@ -230,7 +226,7 @@ struct TaskEditor: View {
             Picker("Status", selection: $input.status) {
                 ForEach(TaskStatus.allCases) { Text($0.label).tag($0) }
             }
-            TextField("Category", text: Binding($input.category, default: ""))
+            TextField("Category", text: Binding($input.category, default: ""), prompt: Text("e.g. school, home"))
             Toggle("Time estimate", isOn: $hasEstimate)
             if hasEstimate {
                 Stepper("\(estimate) minutes", value: $estimate, in: 5...600, step: 15)
@@ -239,7 +235,7 @@ struct TaskEditor: View {
         }
         .formStyle(.grouped)
         .frame(width: 460)
-        .navigationTitle(task == nil ? "New Task" : "Edit Task")
+        .sheetTitle(task == nil ? "New Task" : "Edit Task")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {

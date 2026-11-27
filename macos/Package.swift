@@ -1,6 +1,6 @@
 // swift-tools-version: 6.0
 // Open this file in Xcode (File > Open > Package.swift) to run the app in development.
-// scripts/build_app.sh turns the release build into PersonalAssistant.app.
+// scripts/build_app.sh turns the release build into sudoAI.app. ("PersonalAssistant" is only the internal module name.)
 import PackageDescription
 
 let package = Package(

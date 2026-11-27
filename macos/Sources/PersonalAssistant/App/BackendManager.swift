@@ -138,7 +138,7 @@ final class BackendManager {
         p.terminate()
         var hint = ""
         if launch.isDevelopment && launch.workingDirectory?.path.contains("/Desktop/") == true {
-            hint = "\n\nIf macOS asked whether PersonalAssistant may access your Desktop folder, click Allow, then Try Again. "
+            hint = "\n\nIf macOS asked whether sudoAI may access your Desktop folder, click Allow, then Try Again. "
                 + "(Development builds read the project from the Desktop; each rebuild asks once.)"
         }
         throw LaunchError(message: "The backend didn't become ready in time.\(hint)\nDetails: \(outURL.path)")
@@ -348,7 +348,7 @@ struct LaunchConfig: Sendable {
         return LaunchConfig(
             isDevelopment: false, executable: executable, baseArguments: [], workingDirectory: nil,
             dataDir: support.appending(path: "sudoAI"),
-            missingExecutableHelp: "The app's bundled backend is missing. Please reinstall PersonalAssistant.")
+            missingExecutableHelp: "The app's bundled backend is missing. Please reinstall sudoAI.")
     }
 
     /// Debug: run the backend from the repo with uv and hot reload; data in backend/data.

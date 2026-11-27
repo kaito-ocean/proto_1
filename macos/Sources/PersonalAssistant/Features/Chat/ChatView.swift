@@ -196,11 +196,6 @@ struct ChatView: View {
 
     private var conversationList: some View {
         VStack(spacing: 0) {
-            Button { Task { await model.newConversation() } } label: {
-                Label("New chat", systemImage: "plus.bubble").frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .buttonStyle(.borderless).padding(10)
-            Divider()
             List(selection: Binding(get: { model.selectedId }, set: { id in Task { await model.select(id) } })) {
                 ForEach(model.conversations) { conv in
                     VStack(alignment: .leading, spacing: 2) {
@@ -214,7 +209,12 @@ struct ChatView: View {
                     }
                 }
             }
-            .listStyle(.sidebar)
+            .listStyle(.sidebar).themedScroll()
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                BottomBarButton(title: "New chat", icon: "plus.bubble",
+                                shortcut: KeyboardShortcut("n", modifiers: [.command, .shift]),
+                                help: "New chat (⇧⌘N)") { Task { await model.newConversation() } }
+            }
         }
     }
 }
@@ -250,7 +250,7 @@ private struct ChatPane: View {
                 .onChange(of: model.actions) { proxy.scrollTo("bottom") }
             }
             if let error = model.error {
-                ErrorBanner(message: error) { model.error = nil }.padding(.horizontal)
+                ErrorBanner(message: error) { model.error = nil }.padding(.horizontal).padding(.bottom, 8)
             }
             inputBar
         }
@@ -295,6 +295,18 @@ private struct ChatPane: View {
     }
 
     private var inputBar: some View {
+        VStack(spacing: 0) {
+            ThemeLine()
+            inputRow
+                .padding(.horizontal, 14)
+                .padding(.vertical, (BottomBar.height - 1 - inputHeight) / 2)  // one-line box: same height as the other bars
+                .frame(maxWidth: 860)
+                .frame(maxWidth: .infinity, minHeight: BottomBar.height - 1)
+        }
+        .background(Theme.background)
+    }
+
+    private var inputRow: some View {
         HStack(alignment: .bottom, spacing: 8) {
             TextField("Message sudoAI…  (⏎ to send, ⌥⏎ for a new line)", text: $draft, axis: .vertical)
                 .textFieldStyle(.plain)
@@ -303,8 +315,8 @@ private struct ChatPane: View {
                 .onSubmit(send)
                 .padding(.horizontal, 12).padding(.vertical, 10)
                 .frame(minHeight: inputHeight)
-                .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator.opacity(0.6)))
+                .background(Theme.background, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line))
             if model.isStreaming {
                 Button { model.stop() } label: { sendIcon("stop.circle.fill") }
                     .buttonStyle(.borderless).help("Stop generating")
@@ -315,9 +327,6 @@ private struct ChatPane: View {
                     .help("Send (⏎)")
             }
         }
-        .padding(14)
-        .frame(maxWidth: 860)
-        .frame(maxWidth: .infinity)
     }
 
     /// Same height as a one-line message box, so the button lines up with it (and with the last line when it grows).

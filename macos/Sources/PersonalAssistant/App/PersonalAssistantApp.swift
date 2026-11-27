@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Needed when running the raw executable from Xcode/SwiftPM (no .app bundle yet).
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
+        TitleBarDoubleClick.install()
         backend.onReady = { [events] api in
             await NotionSecrets.handOver(to: api)
             if let s: AllSettings = try? await api.get("/settings") { events.applyTime(s.general) }

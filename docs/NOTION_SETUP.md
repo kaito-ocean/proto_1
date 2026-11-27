@@ -24,7 +24,7 @@ The integration sees nothing until you share things with it:
 **Settings → Notion** → paste the token → **Save & Test**.
 - The token is stored in your **macOS Keychain** and handed to the local backend at startup.
 - It is never shown again, stored in the database, sent anywhere except Notion, or written to logs.
-- After rebuilding the app, macOS may ask whether *PersonalAssistant* may use the Keychain item;
+- After rebuilding the app, macOS may ask whether *sudoAI* may use the Keychain item;
   choose **Always Allow**.
 
 ## 4. Link databases (optional, for sync)

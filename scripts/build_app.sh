@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds PersonalAssistant.app into dist/.
+# Builds sudoAI.app into dist/.
 #   scripts/build_app.sh --dev      Debug build; runs the backend from this repo with uv (for testing the app bundle)
 #   scripts/build_app.sh            Release build; requires the packaged backend in backend/dist/sudoai-backend (Phase 7)
 set -euo pipefail
@@ -7,14 +7,15 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MODE="release"
 [[ "${1:-}" == "--dev" ]] && MODE="debug"
 
-APP="$ROOT/dist/PersonalAssistant.app"
+APP="$ROOT/dist/sudoAI.app"
+rm -rf "$ROOT/dist/PersonalAssistant.app"  # old name (before v1.0)
 echo "==> Building Swift app ($MODE)"
 swift build --package-path "$ROOT/macos" -c "$MODE"
 BIN="$(swift build --package-path "$ROOT/macos" -c "$MODE" --show-bin-path)/PersonalAssistant"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/PersonalAssistant"
+cp "$BIN" "$APP/Contents/MacOS/sudoAI"
 cp "$ROOT/macos/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/macos/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 

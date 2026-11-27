@@ -2,10 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>PersonalAssistant</string>
+    <key>CFBundleName</key><string>sudoAI</string>
     <key>CFBundleDisplayName</key><string>sudoAI</string>
+    <!-- Kept from the first version so settings, Keychain access and data carry over. -->
     <key>CFBundleIdentifier</key><string>local.sudoai.PersonalAssistant</string>
-    <key>CFBundleExecutable</key><string>PersonalAssistant</string>
+    <key>CFBundleExecutable</key><string>sudoAI</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>

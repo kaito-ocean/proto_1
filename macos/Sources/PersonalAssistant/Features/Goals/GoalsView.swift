@@ -20,7 +20,14 @@ struct GoalsView: View {
                 }
             }
         }
-        .listStyle(.inset)
+        .listStyle(.inset).themedScroll()
+        .safeAreaInset(edge: .top, spacing: 0) {
+            HStack {
+                Spacer()
+                Button { creating = true } label: { Label("New goal", systemImage: "plus") }
+            }
+            .padding(.horizontal).padding(.vertical, 10)
+        }
         .overlay {
             if goals.isEmpty {
                 ContentUnavailableView {
@@ -31,7 +38,6 @@ struct GoalsView: View {
             }
         }
         .navigationTitle("Goals")
-        .toolbar { ToolbarItem { Button { creating = true } label: { Label("New Goal", systemImage: "plus.circle") } } }
         .task(id: events.dataVersion) {
             do { goals = try await api?.get("/goals") ?? [] } catch is CancellationError {} catch { self.error = error.localizedDescription }
         }
@@ -91,8 +97,8 @@ struct GoalEditor: View {
 
     var body: some View {
         Form {
-            TextField("Goal", text: $input.title)
-            TextField("Why it matters / how you'll get there", text: Binding($input.description, default: ""), axis: .vertical)
+            TextField("Goal", text: $input.title, prompt: Text("e.g. Finish CFA Level 1"))
+            TextField("Notes", text: Binding($input.description, default: ""), prompt: Text("Why it matters, how you'll get there"), axis: .vertical)
                 .lineLimit(2...6)
             Toggle("Target date", isOn: $hasDate)
             if hasDate { DatePicker("By", selection: $date, displayedComponents: .date) }
@@ -104,7 +110,8 @@ struct GoalEditor: View {
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
-        .frame(width: 440)
+        .frame(width: 460)
+        .sheetTitle(goal == nil ? "New Goal" : "Edit Goal")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             if let goal {

@@ -1,16 +1,13 @@
 import SwiftUI
 
-/// Toolbar bell with unread count. Reminders are created by the backend every minute.
+/// Toolbar bell: shows the unread count and opens/closes the reminders side panel.
 struct NotificationBell: View {
-    @Environment(\.api) private var api
     @Environment(DataEvents.self) private var events
-    var open: (SidebarItem) -> Void
-
-    @State private var items: [AppNotification] = []
-    @State private var showing = false
+    @Binding var panelOpen: Bool
 
     var body: some View {
-        Button { showing.toggle() } label: {
+        let unread = events.unreadReminders
+        Button { panelOpen.toggle() } label: {
             Image(systemName: unread > 0 ? "bell.badge.fill" : "bell")
                 .symbolRenderingMode(unread > 0 ? .palette : .monochrome)
                 .foregroundStyle(unread > 0 ? Color.red : Color.primary, Color.primary)
@@ -21,83 +18,196 @@ struct NotificationBell: View {
                     }
                 }
         }
-        .help(unread > 0 ? "\(unread) unread reminders" : "Reminders")
-        .popover(isPresented: $showing, arrowEdge: .bottom) { list }
-        .onChange(of: showing) { _, open in if open { Task { await loadItems() } } }
+        .keyboardShortcut("r", modifiers: [.command, .option])
+        .help(panelOpen ? "Hide reminders (⌥⌘R)" : unread > 0 ? "\(unread) unread reminders (⌥⌘R)" : "Reminders (⌥⌘R)")
     }
+}
 
-    private var list: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Reminders").font(.headline)
-                Spacer()
-                if unread > 0 { Button("Mark all read") { Task { await markAll() } }.buttonStyle(.link) }
-            }
-            .padding(12)
-            Divider()
-            if items.isEmpty {
-                Text("Nothing yet. Upcoming assignments, overdue tasks, events and habit reminders show up here.")
-                    .font(.callout).foregroundStyle(.secondary).padding(16)
+/// Right-hand side panel listing reminders. Uses the window's full height, can be resized and closed.
+struct ReminderPanel: View {
+    @Environment(\.api) private var api
+    @Environment(DataEvents.self) private var events
+    var isOpen: Bool  // macOS keeps a closed panel's toolbar items around, so they're only added while open
+    var open: (SidebarItem) -> Void
+    var close: () -> Void
+
+    @AppStorage("remindersUnreadOnly") private var unreadOnly = false
+    @State private var items: [AppNotification] = []
+    @State private var panelWidth: CGFloat = 340
+    @State private var loaded = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if !loaded {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if shown.isEmpty {
+                ContentUnavailableView(unreadOnly ? "All caught up" : "No reminders yet",
+                                       systemImage: unreadOnly ? "checkmark.circle" : "bell",
+                                       description: Text(unreadOnly
+                                           ? "Nothing unread. Switch to All to see earlier reminders."
+                                           : "Upcoming assignments, overdue tasks, events, habits and a daily planning nudge show up here."))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(.top, 24)
             } else {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(items) { n in
-                            Button { Task { await tap(n) } } label: { row(n) }.buttonStyle(.plain)
-                            Divider()
+                List {
+                    ForEach(groups, id: \.title) { group in
+                        Section(group.title) {
+                            ForEach(group.items) { n in
+                                ReminderRow(n: n, onOpen: { Task { await tap(n) } }, onToggleRead: { Task { await toggleRead(n) } })
+                            }
                         }
                     }
                 }
-                .frame(maxHeight: 420)
+                .listStyle(.inset).themedScroll()
             }
         }
-        .frame(width: 360)
-    }
-
-    private func row(_ n: AppNotification) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon(n.kind)).foregroundStyle(n.read ? Color.secondary : Color.accentColor).frame(width: 18)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(n.title).fontWeight(n.read ? .regular : .semibold).foregroundStyle(n.read ? .secondary : .primary)
-                if let b = n.body, !b.isEmpty { Text(b).font(.caption).foregroundStyle(.secondary) }
-                Text(n.createdAt.relativeDue).font(.caption2).foregroundStyle(.tertiary)
+        .frame(minWidth: 260, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Theme.background)
+        .topLine()
+        .background {
+            // Measure the panel so its toolbar bar can span the full width.
+            GeometryReader { g in
+                Color.clear
+                    .onAppear { panelWidth = g.size.width }
+                    .onChange(of: g.size.width) { _, w in panelWidth = w }
             }
-            Spacer()
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .contentShape(Rectangle())
+        .solidToolbar()
+        .toolbar {
+            // Shown in the strip above the panel (macOS places an inspector's toolbar items there).
+            if isOpen {
+                ToolbarItem {
+                    // One item sized to the panel: filter on the left edge, More and Close on the right edge.
+                    HStack(spacing: 10) {
+                        Picker("Show", selection: $unreadOnly) {
+                            Text("All").tag(false)
+                            Text(events.unreadReminders > 0 ? "Unread (\(events.unreadReminders))" : "Unread").tag(true)
+                        }
+                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                        .help("Show all reminders or only unread ones")
+                        Spacer(minLength: 0)
+                        Menu {
+                            Button("Mark all as read") { Task { await markAll() } }.disabled(events.unreadReminders == 0)
+                            Button("Check for new reminders now") { Task { await scanNow() } }
+                        } label: { Image(systemName: "ellipsis.circle") }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                        .help("More")
+                        Button(action: close) { Image(systemName: "xmark") }
+                            .buttonStyle(.borderless)
+                            .help("Close (⌥⌘R)")
+                    }
+                    .frame(width: max(panelWidth - 32, 200))
+                }
+            }
+        }
+        .task(id: "\(events.dataVersion)|\(events.unreadReminders)") { await load() }
     }
 
-    private func icon(_ kind: String) -> String {
-        switch kind {
-        case "assignment_due": "graduationcap"
-        case "task_overdue": "exclamationmark.circle"
-        case "event_soon": "calendar"
-        case "habit": "flame"
-        case "daily_plan": "sparkles"
-        default: "bell"
-        }
+    private var shown: [AppNotification] { unreadOnly ? items.filter { !$0.read } : items }
+
+    private var groups: [(title: String, items: [AppNotification])] {
+        let cal = AppTime.calendar
+        let today = shown.filter { cal.isDateInToday($0.createdAt) }
+        let yesterday = shown.filter { cal.isDateInYesterday($0.createdAt) }
+        let earlier = shown.filter { !cal.isDateInToday($0.createdAt) && !cal.isDateInYesterday($0.createdAt) }
+        return [("Today", today), ("Yesterday", yesterday), ("Earlier", earlier)].filter { !$0.1.isEmpty }
     }
 
-    private var unread: Int { events.unreadReminders }
-
-    private func refreshCount() async { await events.refreshUnread(api) }
-
-    private func loadItems() async {
-        items = (try? await api?.get("/notifications", query: ["limit": "50"])) ?? []
+    private func load() async {
+        items = (try? await api?.get("/notifications", query: ["limit": "100"])) ?? items
+        loaded = true
     }
 
     private func tap(_ n: AppNotification) async {
-        let _: AppNotification? = try? await api?.post("/notifications/\(n.id)/read", [String: String]())
-        showing = false
-        await refreshCount()
+        if !n.read { let _: AppNotification? = try? await api?.post("/notifications/\(n.id)/read", [String: String]()) }
+        await events.refreshUnread(api)
         if let link = n.link, let item = SidebarItem(rawValue: link) { open(item) }
+    }
+
+    private func toggleRead(_ n: AppNotification) async {
+        // The API only marks as read; "unread" isn't needed for reminders, so this is mark-read only.
+        guard !n.read else { return }
+        let _: AppNotification? = try? await api?.post("/notifications/\(n.id)/read", [String: String]())
+        await events.refreshUnread(api)
     }
 
     private func markAll() async {
         struct OK: Decodable { let ok: Bool }
         let _: OK? = try? await api?.post("/notifications/read_all", [String: String]())
-        await refreshCount()
-        await loadItems()
+        await events.refreshUnread(api)
+    }
+
+    private func scanNow() async {
+        struct Created: Decodable { let created: Int }
+        let _: Created? = try? await api?.post("/notifications/scan", [String: String]())
+        await events.refreshUnread(api)
+    }
+}
+
+private struct ReminderRow: View {
+    let n: AppNotification
+    var onOpen: () -> Void
+    var onToggleRead: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon).font(.title3)
+                .foregroundStyle(n.read ? Color.secondary : color)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(n.title)
+                    .fontWeight(n.read ? .regular : .semibold)
+                    .foregroundStyle(n.read ? .secondary : .primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let b = n.body, !b.isEmpty {
+                    Text(b).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 6) {
+                    Text(AppTime.time(n.createdAt))
+                    if n.link != nil { Text("· Click to open") }
+                }
+                .font(.caption).foregroundStyle(.tertiary)
+            }
+            Spacer(minLength: 0)
+            if !n.read {
+                Button(action: onToggleRead) {
+                    Image(systemName: hovering ? "checkmark.circle" : "circle.fill")
+                        .font(hovering ? .body : .system(size: 8))
+                        .foregroundStyle(Color.accentColor)
+                        .frame(width: 20, height: 20)
+                }
+                .buttonStyle(.plain).help("Mark as read")
+            }
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onOpen)
+        .onHover { hovering = $0 }
+        .contextMenu {
+            if n.link != nil { Button("Open", action: onOpen) }
+            if !n.read { Button("Mark as read", action: onToggleRead) }
+        }
+    }
+
+    private var icon: String {
+        switch n.kind {
+        case "assignment_due": "graduationcap.fill"
+        case "task_overdue": "exclamationmark.circle.fill"
+        case "event_soon": "calendar"
+        case "habit": "flame.fill"
+        case "daily_plan": "sparkles"
+        default: "bell.fill"
+        }
+    }
+
+    private var color: Color {
+        switch n.kind {
+        case "task_overdue": .orange
+        case "assignment_due": .purple
+        case "habit": .green
+        default: .accentColor
+        }
     }
 }
 

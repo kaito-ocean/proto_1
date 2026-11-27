@@ -90,6 +90,7 @@ struct MainView: View {
     @State private var selection: SidebarItem? = .dashboard
     @State private var showQuickAdd = false
     @State private var selectedNote: Int?
+    @AppStorage("remindersPanelOpen") private var remindersOpen = false
 
     var body: some View {
         NavigationSplitView {
@@ -98,23 +99,46 @@ struct MainView: View {
                     Label(item.title, systemImage: item.icon).tag(item)
                 }
             }
+            .themedScroll()
+            .background(Theme.background)
+            .topLine(spacing: 8)  // grey line under the window controls, and room above "Dashboard"
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 // Pinned below the list so it always sits at the bottom of the sidebar.
-                SidebarBottomButton(item: .settings, selected: selection == .settings) { selection = .settings }
+                BottomBarButton(title: SidebarItem.settings.title, icon: SidebarItem.settings.icon,
+                                selected: selection == .settings, shortcut: KeyboardShortcut(",", modifiers: .command),
+                                help: "Settings (⌘,)") { selection = .settings }
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210)
         } detail: {
             detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(Theme.background)
+                .topLine()
+                .solidToolbar()
                 .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
-                        NotificationBell { selection = $0 }
+                    ToolbarItem(placement: .principal) {
+                        Button { showQuickAdd = true } label: {
+                            HStack(spacing: 6) {
+                                Text("Create new")
+                                Image(systemName: "plus")
+                            }
+                            .padding(.horizontal, 6)
+                        }
+                        .buttonStyle(.bordered)
+                        .keyboardShortcut("n", modifiers: [.command])
+                        .help("Create a task, event, note or habit (⌘N)")
+                    }
+                    if #available(macOS 26.0, *) {
+                        ToolbarSpacer(.flexible)  // pushes the bell to the right edge
                     }
                     ToolbarItem(placement: .primaryAction) {
-                        Button { showQuickAdd = true } label: { Label("Quick Add", systemImage: "plus") }
-                            .keyboardShortcut("n", modifiers: [.command])
-                            .help("Quick add (⌘N)")
+                        NotificationBell(panelOpen: $remindersOpen)
                     }
                 }
+        }
+        .inspector(isPresented: $remindersOpen) {
+            ReminderPanel(isOpen: remindersOpen, open: { selection = $0 }, close: { remindersOpen = false })
+                .inspectorColumnWidth(min: 280, ideal: 340, max: 520)
         }
         .sheet(isPresented: $showQuickAdd) {
             QuickAddSheet(openNote: { selectedNote = $0; selection = .notes })
@@ -145,29 +169,3 @@ struct MainView: View {
     }
 }
 
-private struct SidebarBottomButton: View {
-    let item: SidebarItem
-    let selected: Bool
-    var action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Divider()
-            Button(action: action) {
-                Label(item.title, systemImage: item.icon)
-                    .foregroundStyle(selected ? Color.white : Color.primary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 8).padding(.vertical, 6)
-                    .background(selected ? Color.accentColor : hovering ? Color.primary.opacity(0.08) : .clear,
-                                in: RoundedRectangle(cornerRadius: 6))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .onHover { hovering = $0 }
-            .keyboardShortcut(",", modifiers: .command)
-            .help("Settings (⌘,)")
-            .padding(.horizontal, 10).padding(.vertical, 8)
-        }
-    }
-}

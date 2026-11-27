@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Acceptance tests for the packaged app (run after scripts/install_app.sh).
-# Drives /Applications/PersonalAssistant.app like a user would and checks the backend behind it.
+# Drives /Applications/sudoAI.app like a user would and checks the backend behind it.
 # Creates one test task and test chats, and deletes them again at the end.
 set -uo pipefail
-APP="${1:-/Applications/PersonalAssistant.app}"
+APP="${1:-/Applications/sudoAI.app}"
 DATA="$HOME/Library/Application Support/sudoAI"
 LOCK="$DATA/backend.lock.json"
 PASS=0; FAIL=0
@@ -13,8 +13,8 @@ check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 lock() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['$1'])" "$LOCK" 2>/dev/null; }
 api()  { curl -s -m 300 -H "Authorization: Bearer $(lock token)" -H 'content-type: application/json' \
               -X "$1" "127.0.0.1:$(lock port)/api$2" ${3:+-d "$3"}; }
-backend_procs() { pgrep -f "PersonalAssistant.app/Contents/Resources/backend/sudoai-backend" | wc -l | tr -d ' '; }
-app_procs() { pgrep -f "PersonalAssistant.app/Contents/MacOS/PersonalAssistant" | wc -l | tr -d ' '; }
+backend_procs() { pgrep -f "sudoAI.app/Contents/Resources/backend/sudoai-backend" | wc -l | tr -d ' '; }
+app_procs() { pgrep -f "sudoAI.app/Contents/MacOS/sudoAI" | wc -l | tr -d ' '; }
 wait_ready() {
   for _ in $(seq 1 120); do
     [[ -f "$LOCK" ]] && curl -sf -m 2 "127.0.0.1:$(lock port)/health" >/dev/null && \
@@ -79,7 +79,7 @@ api PATCH /settings/ai "{\"ollama_url\":\"$ORIG\"}" >/dev/null
 check "status recovers after restoring the URL" "api GET /ai/status | grep -q '\"reachable\":true'"
 
 echo "7b. App crash: backend exits by itself"
-APID=$(pgrep -f "PersonalAssistant.app/Contents/MacOS/PersonalAssistant" | head -1)
+APID=$(pgrep -f "sudoAI.app/Contents/MacOS/sudoAI" | head -1)
 api DELETE "/tasks/$TASK" >/dev/null; api DELETE "/conversations/$CONV" >/dev/null   # clean up first
 kill -9 "$APID"
 for _ in $(seq 1 40); do [[ $(backend_procs) == 0 ]] && break; sleep 0.25; done

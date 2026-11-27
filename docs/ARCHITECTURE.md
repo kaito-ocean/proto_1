@@ -5,7 +5,7 @@
 sudoAI is three programs that cooperate, all on your Mac:
 
 ```
-┌──────────────────────── PersonalAssistant.app ────────────────────────┐
+┌─────────────────────────────── sudoAI.app ─────────────────────────────┐
 │                                                                       │
 │  SwiftUI app (all screens, Keychain, BackendManager)                  │
 │     │  starts/stops + JSON over HTTP ▼                                 │
@@ -57,7 +57,7 @@ sudoAI/
 │   │   └── ai/               tool registry, agent loop, context builder, prompts
 │   ├── tests/
 │   └── run_backend.py        entrypoint used by PyInstaller
-├── macos/                    Swift Package (opens in Xcode): PersonalAssistant (SwiftUI)
+├── macos/                    Swift Package (opens in Xcode); module PersonalAssistant → sudoAI.app
 │   └── PersonalAssistant/
 │       ├── App/              app entry, BackendManager, KeychainStore
 │       ├── API/              APIClient (async/await), Codable models, SSE stream reader
@@ -228,7 +228,7 @@ saved as a new note (via a confirmed `create_note`).
   the most widely used and predictable on Apple Silicon, builds in seconds rather than
   minutes, and FastAPI/uvicorn/SQLAlchemy are well supported. `--onedir` (not `--onefile`)
   avoids unpacking to a temp folder on every launch → faster start, fewer Gatekeeper issues.
-  The folder goes in `PersonalAssistant.app/Contents/Resources/backend/`. `scripts/build_backend.sh`
+  The folder goes in `sudoAI.app/Contents/Resources/backend/`. `scripts/build_backend.sh`
   runs the tests, packages, then starts the result once as a smoke test. Verified: it links only macOS
   system libraries and runs with an empty environment.
 - **Data location**: production → `~/Library/Application Support/sudoAI/` (DB, logs);

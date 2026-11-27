@@ -29,11 +29,6 @@ struct ScheduleView: View {
                          onToggleDone: toggleDone, onDelete: delete)
         }
         .navigationTitle("My Schedule")
-        .toolbar {
-            ToolbarItem {
-                Button { newEventStart = defaultNewStart } label: { Label("New Event", systemImage: "calendar.badge.plus") }
-            }
-        }
         .task(id: "\(mode)|\(DayString.from(anchor))|\(events.dataVersion)") { await load() }
         .sheet(item: $editing) { ev in EventEditor(event: ev, start: nil) { events.dataChanged() } }
         .sheet(item: Binding(get: { newEventStart.map { IdentifiedDate(date: $0) } }, set: { newEventStart = $0?.date })) {
@@ -50,6 +45,7 @@ struct ScheduleView: View {
             Button { shift(1) } label: { Image(systemName: "chevron.right") }
             Text(title).font(.title3.weight(.semibold)).padding(.leading, 6)
             Spacer()
+            Button { newEventStart = defaultNewStart } label: { Label("New event", systemImage: "plus") }
         }
         .padding()
     }
@@ -303,7 +299,7 @@ struct EventEditor: View {
 
     var body: some View {
         Form {
-            TextField("Title", text: $input.title)
+            TextField("Title", text: $input.title, prompt: Text("e.g. Study accounting"))
             DatePicker("Starts", selection: $input.startAt)
             DatePicker("Ends", selection: $input.endAt, in: input.startAt.addingTimeInterval(60)...)
             Picker("Category", selection: Binding($input.category, default: "")) {
@@ -314,13 +310,14 @@ struct EventEditor: View {
                 Text("None").tag(Int?.none)
                 ForEach(courses) { Text($0.name).tag(Int?.some($0.id)) }
             }
-            TextField("Location", text: Binding($input.location, default: ""))
-            TextField("Notes", text: Binding($input.description, default: ""), axis: .vertical).lineLimit(2...6)
+            TextField("Location", text: Binding($input.location, default: ""), prompt: Text("Optional"))
+            TextField("Notes", text: Binding($input.description, default: ""), prompt: Text("Optional"), axis: .vertical).lineLimit(2...6)
             if event != nil { Toggle("Completed", isOn: $input.completed) }
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
         .frame(width: 460)
+        .sheetTitle(event == nil ? "New Event" : "Edit Event")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             if let event {

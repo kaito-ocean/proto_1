@@ -36,6 +36,7 @@ struct SettingsView: View {
             backendSection
         }
         .formStyle(.grouped)
+        .themedScroll()
         .navigationTitle("Settings")
         .task { await load() }
     }

@@ -12,6 +12,9 @@ First complete version of sudoAI.
 - **Reminders**: assignments due, overdue tasks, events, habits, daily planning (bell icon).
 - **Notion**: Keychain token, search, import, database mapping, push sync without duplicates.
 - **Mac app**: native SwiftUI, starts and stops its own backend, installs from a DMG.
+- **Interface**: one background colour with grey section lines; reminders in a resizable side panel;
+  "Create new" in the centre of the top bar; page buttons and search inside each page; editors with
+  short labels and hint text; double-clicking the top bar fills the screen; app renamed to sudoAI.
 - **v1 polish**: time zone, week start and date format now apply to every screen (not just the
   assistant); reminder count checked once a minute instead of on every screen switch; About
   section with versions, data folder and logs; Settings pinned to the sidebar bottom; larger send

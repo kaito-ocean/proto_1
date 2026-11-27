@@ -15,6 +15,11 @@ struct HabitsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                HStack {
+                    Toggle("Show paused habits", isOn: $showInactive).toggleStyle(.checkbox)
+                    Spacer()
+                    Button { creating = true } label: { Label("New habit", systemImage: "plus") }
+                }
                 if let error { ErrorBanner(message: error) { self.error = nil } }
                 if habits.isEmpty {
                     ContentUnavailableView {
@@ -38,10 +43,6 @@ struct HabitsView: View {
             .padding(24)
         }
         .navigationTitle("Habits")
-        .toolbar {
-            ToolbarItem { Toggle("Show paused", isOn: $showInactive) }
-            ToolbarItem { Button { creating = true } label: { Label("New Habit", systemImage: "plus.circle") } }
-        }
         .task(id: "\(showInactive)|\(events.dataVersion)") { await load() }
         .sheet(isPresented: $creating) { HabitEditor(habit: nil) { events.dataChanged() } }
         .sheet(item: $editing) { HabitEditor(habit: $0) { events.dataChanged() } }
@@ -264,9 +265,9 @@ struct HabitEditor: View {
 
     var body: some View {
         Form {
-            TextField("Name (e.g. Exercise, Read 30 minutes)", text: $input.name)
-            TextField("Description", text: Binding($input.description, default: ""), axis: .vertical).lineLimit(1...4)
-            TextField("Category (health, study…)", text: Binding($input.category, default: ""))
+            TextField("Name", text: $input.name, prompt: Text("e.g. Exercise, Read 30 minutes"))
+            TextField("Description", text: Binding($input.description, default: ""), prompt: Text("Optional"), axis: .vertical).lineLimit(1...4)
+            TextField("Category", text: Binding($input.category, default: ""), prompt: Text("e.g. health, study"))
             Picker("Frequency", selection: $input.frequency) {
                 Text("Daily").tag("daily")
                 Text("Weekly").tag("weekly")
@@ -287,7 +288,8 @@ struct HabitEditor: View {
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
-        .frame(width: 440)
+        .frame(width: 460)
+        .sheetTitle(habit == nil ? "New Habit" : "Edit Habit")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             if habit != nil {

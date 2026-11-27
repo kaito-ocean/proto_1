@@ -4,6 +4,7 @@ import SwiftUI
 struct Card<Content: View>: View {
     var title: String?
     var icon: String?
+    var fillHeight = false  // stretch to the row's height (e.g. a row of equal stat cards)
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -18,9 +19,9 @@ struct Card<Content: View>: View {
             content
         }
         .padding(16)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.separator.opacity(0.6)))
+        .frame(maxWidth: .infinity, maxHeight: fillHeight ? .infinity : nil, alignment: .topLeading)
+        .background(Theme.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.line))
     }
 }
 
@@ -81,5 +82,98 @@ extension Date {
         if cal.isDateInYesterday(self) { return "Yesterday \(time)" }
         let sameYear = cal.component(.year, from: self) == cal.component(.year, from: .now)
         return AppTime.date(self, year: !sameYear, weekday: sameYear)
+    }
+}
+
+/// Height of the bars along the bottom of the window (sidebar, chat list, message box).
+/// Shared so their divider lines sit at exactly the same height.
+enum BottomBar {
+    static let height: CGFloat = 56
+}
+
+/// A row pinned to the bottom of a sidebar-style list (Settings in the main sidebar, New chat in the
+/// chat list). Looks like a list row and highlights when its screen is showing.
+struct BottomBarButton: View {
+    let title: String
+    let icon: String
+    var selected = false
+    var shortcut: KeyboardShortcut?
+    var help: String?
+    var action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ThemeLine()
+            Button(action: action) {
+                Label(title, systemImage: icon)
+                    .foregroundStyle(selected ? Color.white : Color.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8).padding(.vertical, 6)
+                    .background(selected ? Color.accentColor : hovering ? Color.primary.opacity(0.08) : .clear,
+                                in: RoundedRectangle(cornerRadius: 6))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .keyboardShortcut(shortcut)
+            .help(help ?? title)
+            .padding(.horizontal, 10)
+            .frame(height: BottomBar.height - 1)  // minus the divider
+        }
+        .background(Theme.background)
+    }
+}
+
+extension View {
+    /// Opaque toolbar in the same colour as the page: content scrolling underneath is hidden,
+    /// and there's no visible band between the toolbar and the page.
+    func solidToolbar() -> some View {
+        self
+            .toolbarBackground(Theme.background, for: .windowToolbar)
+            .toolbarBackground(.visible, for: .windowToolbar)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var editorTitleHidden = false
+}
+
+private struct SheetTitle: ViewModifier {
+    let title: String
+    @Environment(\.editorTitleHidden) private var hidden
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .top, spacing: 0) {
+            if !hidden {
+                Text(title).font(.title3.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 2)
+            }
+        }
+    }
+}
+
+extension View {
+    /// Title at the top of an editor sheet ("New Habit", "Edit Task"…).
+    func sheetTitle(_ title: String) -> some View { modifier(SheetTitle(title: title)) }
+}
+
+/// Search box that lives in the page (not the window's top bar).
+struct SearchField: View {
+    let prompt: String
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField(prompt, text: $text, prompt: Text(prompt)).textFieldStyle(.plain).labelsHidden()
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                    .buttonStyle(.plain).help("Clear")
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(Theme.background, in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.line))
     }
 }

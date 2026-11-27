@@ -22,7 +22,7 @@ struct SchoolView: View {
                         Section("Archived") { ForEach(courses.filter(\.archived)) { row($0) } }
                     }
                 }
-                .listStyle(.sidebar)
+                .listStyle(.sidebar).themedScroll()
                 Divider()
                 HStack {
                     Button { creating = true } label: { Label("New Course", systemImage: "plus") }.buttonStyle(.borderless)
@@ -89,7 +89,7 @@ private struct UpcomingWorkView: View {
                 ForEach(items) { AssignmentRow(assignment: $0, showCourse: true) }
             }
         }
-        .listStyle(.inset)
+        .listStyle(.inset).themedScroll()
         .task(id: events.dataVersion) {
             items = (try? await api?.get("/assignments", query: ["completed": "false"])) ?? []
         }
@@ -169,7 +169,7 @@ struct CourseDetailView: View {
                 if notes.isEmpty { Text("No notes for this course yet. Create them in Notes.").foregroundStyle(.secondary) }
             }
         }
-        .listStyle(.inset)
+        .listStyle(.inset).themedScroll()
         .task(id: "\(course.id)|\(events.dataVersion)") { await load() }
         .sheet(isPresented: $editingCourse) { CourseEditor(course: course) { events.dataChanged() } }
         .sheet(item: Binding(get: { newAssignmentKind.map { IdentifiedString(value: $0) } }, set: { newAssignmentKind = $0?.value })) {
@@ -257,10 +257,10 @@ struct CourseEditor: View {
     var body: some View {
         Form {
             Section {
-                TextField("Course name", text: $input.name)
-                TextField("Professor", text: Binding($input.professor, default: ""))
-                TextField("Semester (e.g. Fall 2026)", text: Binding($input.semester, default: ""))
-                TextField("Description", text: Binding($input.description, default: ""), axis: .vertical).lineLimit(2...5)
+                TextField("Name", text: $input.name, prompt: Text("e.g. Accounting 101"))
+                TextField("Professor", text: Binding($input.professor, default: ""), prompt: Text("Optional"))
+                TextField("Semester", text: Binding($input.semester, default: ""), prompt: Text("e.g. Fall 2026"))
+                TextField("Description", text: Binding($input.description, default: ""), prompt: Text("Optional"), axis: .vertical).lineLimit(2...5)
                 if course != nil { Toggle("Archived (hide from lists and schedule)", isOn: $input.archived) }
             }
             Section("Weekly class times") {
@@ -275,6 +275,7 @@ struct CourseEditor: View {
         }
         .formStyle(.grouped)
         .frame(width: 520, height: 520)
+        .sheetTitle(course == nil ? "New Course" : "Edit Course")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             if course != nil {
@@ -365,20 +366,21 @@ struct AssignmentEditor: View {
 
     var body: some View {
         Form {
-            TextField("Title", text: $input.title)
+            TextField("Title", text: $input.title, prompt: Text("e.g. Problem set 4"))
             Picker("Type", selection: $input.kind) {
                 ForEach(["assignment", "exam", "quiz", "project"], id: \.self) { Text($0.capitalized).tag($0) }
             }
             Toggle("Due date", isOn: $hasDue)
             if hasDue { DatePicker("Due", selection: $due) }
             Picker("Priority", selection: $input.priority) { ForEach(Priority.allCases) { Text($0.label).tag($0) } }
-            TextField("Description", text: Binding($input.description, default: ""), axis: .vertical).lineLimit(2...6)
-            TextField("Materials (links or file paths, one per line)", text: $materials, axis: .vertical).lineLimit(2...5)
+            TextField("Description", text: Binding($input.description, default: ""), prompt: Text("Optional"), axis: .vertical).lineLimit(2...6)
+            TextField("Materials", text: $materials, prompt: Text("Links or file paths, one per line"), axis: .vertical).lineLimit(2...5)
             if assignment != nil { Toggle("Completed", isOn: $input.completed) }
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
         .frame(width: 460)
+        .sheetTitle(assignment == nil ? "New \(kind.capitalized)" : "Edit \(assignment!.kind.capitalized)")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {

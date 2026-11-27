@@ -11,9 +11,9 @@ See [CHECKLIST.md](CHECKLIST.md) for details and [docs/ARCHITECTURE.md](docs/ARC
 Requirements: a Mac with Apple Silicon and [Ollama](https://ollama.com/download) with a model that
 supports tools (tested: `qwen3.5:9b`). The app never downloads models by itself.
 
-1. Open `dist/sudoAI.dmg` and drag **PersonalAssistant** into **Applications**
+1. Open `dist/sudoAI.dmg` and drag **sudoAI** into **Applications**
    (or run `scripts/install_app.sh`).
-2. Open **PersonalAssistant** from Applications or Launchpad. A copy built on this Mac opens normally;
+2. Open **sudoAI** from Applications or Launchpad. A copy built on this Mac opens normally;
    a copy downloaded from elsewhere needs right-click → **Open** → **Open** once (it's signed for personal use).
 3. The app starts its own backend, checks Ollama, and opens the dashboard. Quitting the app stops everything.
 
@@ -36,10 +36,10 @@ cd ~/Desktop/sudoAI/backend && uv sync
 ```
 Run the app in development mode (backend from source with hot reload, data in `backend/data/`):
 - **Xcode:** File → Open → `macos/Package.swift`, scheme *PersonalAssistant*, ⌘R; or
-- `scripts/build_app.sh --dev`, then open `dist/PersonalAssistant.app`.
+- `scripts/build_app.sh --dev`, then open `dist/sudoAI.app`.
 
 > **macOS Desktop permission (development builds only):** because the project is in `~/Desktop`, macOS asks
-> whether *PersonalAssistant* may access the Desktop folder the first time each new development build starts
+> whether *sudoAI* may access the Desktop folder the first time each new development build starts
 > its backend. Click **Allow** (if startup seems stuck, look for that dialog). The installed app doesn't need it.
 
 Backend only: `SUDOAI_DEV=1 uv run uvicorn --factory app.main:create_app --port 8765 --reload`
@@ -53,7 +53,7 @@ Runs the tests, packages the backend with PyInstaller, and smoke-tests the resul
 ```bash
 scripts/build_app.sh
 ```
-Release Swift build + bundled backend + icon + ad-hoc signature → `dist/PersonalAssistant.app`.
+Release Swift build + bundled backend + icon + ad-hoc signature → `dist/sudoAI.app`.
 ```bash
 scripts/install_app.sh
 ```
