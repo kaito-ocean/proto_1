@@ -1,0 +1,31 @@
+{
+ "settings": {
+  "enabled": true,
+  "morning_on": true,
+  "morning_time": "07:30",
+  "evening_on": true,
+  "evening_time": "21:00",
+  "checkin_on": true,
+  "checkin_hours": 2.5,
+  "checkin_start": "09:00",
+  "checkin_end": "20:00",
+  "quiet_start": "22:30",
+  "quiet_end": "07:00",
+  "max_per_day": 12,
+  "nudge_study": true,
+  "nudge_canvas": true,
+  "nudge_conflict": true,
+  "deadline_hours": 48,
+  "telegram": true,
+  "desktop": true
+ },
+ "status": {
+  "next_morning": "Fri 07:30",
+  "next_evening": "Fri 21:00",
+  "next_checkin": "Fri 11:30",
+  "checkins_per_day": 4,
+  "sent_today": 0,
+  "paused": {},
+  "quiet_now": true
+ }
+}

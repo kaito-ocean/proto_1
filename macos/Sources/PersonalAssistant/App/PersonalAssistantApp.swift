@@ -7,7 +7,7 @@ struct PersonalAssistantApp: App {
     @AppStorage("appearance") private var appearance = Appearance.dark.rawValue
 
     var body: some Scene {
-        WindowGroup("sudoAI") {
+        WindowGroup("sudoAI", id: "main") {
             RootView()
                 .environment(delegate.backend)
                 .environment(delegate.events)
@@ -19,6 +19,40 @@ struct PersonalAssistantApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {}
         }
+        // Menu bar icon: the assistant keeps working when the window is closed (Settings → Daily Assistant).
+        MenuBarExtra("sudoAI", systemImage: "sparkles") {
+            MenuBarContent()
+                .environment(delegate.backend)
+                .environment(delegate.events)
+        }
+    }
+}
+
+private struct MenuBarContent: View {
+    @Environment(\.openWindow) private var openWindow
+    @Environment(BackendManager.self) private var backend
+    @Environment(DataEvents.self) private var events
+
+    var body: some View {
+        Button("Open sudoAI") {
+            NSApp.activate()
+            if let w = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true && $0.isVisible }) {
+                w.makeKeyAndOrderFront(nil)
+            } else {
+                openWindow(id: "main")
+            }
+        }
+        if events.unreadReminders > 0 { Text("\(events.unreadReminders) unread reminders") }
+        Divider()
+        Button("Morning Briefing Now") { run("morning") }
+        Button("Check In Now") { run("checkin") }
+        Divider()
+        Button("Quit sudoAI") { NSApp.terminate(nil) }.keyboardShortcut("q")
+    }
+
+    private func run(_ what: String) {
+        guard let api = backend.api else { return }
+        Task { let _: AssistantMessage? = try? await api.post("/assistant/run/\(what)", [String: String]()) }
     }
 }
 
@@ -26,23 +60,26 @@ struct PersonalAssistantApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let backend = BackendManager()
     let events = DataEvents()
+    let notifier = DesktopNotifier()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Needed when running the raw executable from Xcode/SwiftPM (no .app bundle yet).
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         TitleBarDoubleClick.install()
-        backend.onReady = { [events] api in
+        backend.onReady = { [events, notifier] api in
             await NotionSecrets.handOver(to: api)
             await GoogleSecrets.handOver(to: api)
             await TelegramSecrets.handOver(to: api)
             await CanvasSecrets.handOver(to: api)
+            notifier.start(api: api)
             if let s: AllSettings = try? await api.get("/settings") { events.applyTime(s.general) }
         }
         Task { await backend.start() }
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// With "Keep running in the menu bar" on (default), closing the window leaves the assistant working.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !BackgroundPrefs.keepRunning }
 
     /// Delay quitting until the backend has shut down cleanly.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

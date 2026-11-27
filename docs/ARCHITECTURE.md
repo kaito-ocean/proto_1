@@ -303,6 +303,18 @@ backend/app/channels/telegram/canvas_commands.py   /courses … /canvas_status
 - **Permissions:** Canvas read tools and commands = `AUTHORIZED_READ` + `Category.ACADEMICS`; academic workload
   (mixes the owner's calendar) = `OWNER_READ`; sync/status commands = `OWNER_ADMIN`.
 
+## 6e. Daily Assistant (v2.2)
+
+- `services/assistant.py`: settings (`assistant` row), state (`assistant_state`: what was sent, pauses, last
+  check-in, Canvas run seen), `tick()` every minute from `_assistant_loop` in main.py. Plain rules decide when;
+  the model only writes briefings and check-ins (plain-text fallback). Dedupe through `notifications.dedupe_key`.
+- Delivery: Notification row (bell, link → AI Assistant) + a message in the "Daily assistant" conversation (channel
+  `assistant`; suggestions are PendingActions attached to that message) + Telegram via an outbox drained by the
+  loop (`TelegramBot.send_owner`; `act:` buttons reuse confirm/cancel) + `GET /assistant/desktop_feed` polled by
+  the Mac app's `DesktopNotifier` (UserNotifications). `TelegramForward` forwards regular reminders.
+- Mac app: `MenuBarExtra`, `applicationShouldTerminateAfterLastWindowClosed` follows "keep running",
+  `SMAppService.mainApp` for open at login.
+
 ## 7. Native shell & packaging
 
 - **Schema changes**: until Alembic is introduced, startup runs a small forward-only step that adds

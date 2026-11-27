@@ -97,6 +97,22 @@ class TelegramBot:
                 "bot_username": (self.me or {}).get("username"), "error": self.error,
                 "paused": bool(_get_state().get("paused")), "owner_telegram_id": owner}
 
+    async def send_owner(self, text: str, buttons=None) -> bool:
+        """Message the owner's private chat (background assistant). False if the bot isn't running or no owner."""
+        if not self.running or self.client is None:
+            return False
+        with SessionLocal() as db:
+            owner = rbac.get_owner_id(db)
+        if owner is None:
+            return False
+        try:
+            for i, chunk in enumerate(split(text)):
+                await self.client.send(owner, chunk, buttons=buttons if i == len(split(text)) - 1 else None)
+            return True
+        except TelegramError as e:
+            log.info("Couldn't message the owner (%s)", e.status)
+            return False
+
     async def set_token(self, token: str | None, validate: bool = True) -> dict:
         await self.stop()
         if self.client:

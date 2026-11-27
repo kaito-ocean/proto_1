@@ -30,6 +30,7 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
             }
+            AssistantSettingsSection()
             NotificationSettingsSection()
             MemorySettingsSection()
             GoogleSettingsSection()

@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.2.0 — 2026-11-27
+**Daily Assistant: works in the background through the day.**
+- Morning briefing and evening review at times you set; check-ins every N hours (adjustable, 0.5–12 h) inside a
+  window you choose, and the assistant stays silent when there's nothing worth saying.
+- Suggestions: study time for close deadlines with nothing planned (Add / Skip), Canvas updates (new work, moved
+  deadlines, grades), schedule clashes. Quiet hours, daily limit, pauses suggestions you keep skipping.
+- Delivered to the bell, a "Daily assistant" chat, Telegram (with buttons; regular reminders too) and Mac
+  notifications. Nothing changes without your OK.
+- Menu bar icon; keeps running when the window is closed; open at login. Settings → Daily Assistant.
+- Habits can be edited from the Dashboard, the Today list and the cards; the assistant understands "habbit".
+
 ## v2.1.0 — 2026-11-27
 **Canvas LMS (read-only).**
 - Settings → Canvas LMS: school address + personal access token (Keychain), connection test, sync now, interval.

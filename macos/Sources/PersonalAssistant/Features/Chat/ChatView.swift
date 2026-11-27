@@ -45,8 +45,10 @@ final class ChatModel {
         do {
             let detail: ConversationDetail = try await api.get("/conversations/\(id)")
             var turn: Int?
+            // Proposals the background assistant made on its own are attached to its own message (no user turn).
+            let ownTurns = Set((detail.actions ?? []).compactMap(\.messageId))
             messages = detail.messages.map { m in
-                if m.role == "user" { turn = m.id }
+                if m.role == "user" || (m.role == "assistant" && ownTurns.contains(m.id)) { turn = m.id }
                 return DisplayMessage(id: "\(m.id)", role: m.role, content: m.content, turn: turn)
             }
             actions = detail.actions ?? []

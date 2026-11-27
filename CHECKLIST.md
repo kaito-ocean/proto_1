@@ -42,6 +42,13 @@ Legend: [x] done & tested · [ ] not started · [~] in progress
 - [x] Assistant create/edit/delete for habits, goals, courses, assignments, notes, events (live-tested)
 - [ ] Connect your real Canvas account and try it (needs your token: docs/CANVAS_SETUP.md)
 
+## v2.2.0 — Daily Assistant
+- [x] Settings (briefing times, check-in frequency and window, quiet hours, limits, suggestion types, delivery)
+- [x] Briefings, check-ins, study/Canvas/clash suggestions, learning from skips; live-tested with qwen3.5:9b
+- [x] Telegram + Mac notifications, Daily assistant chat with confirm cards, menu bar, open at login
+- [x] 16 backend + 3 Swift tests; packaged and acceptance-tested
+- [ ] Try a full day with it running (needs you)
+
 ## Future (architecture ready, not built)
 - Desktop notifications (add a notification channel), voice input/output, Gmail,
   file/PDF upload and analysis, local semantic search over notes (embeddings via Ollama), Pomodoro,

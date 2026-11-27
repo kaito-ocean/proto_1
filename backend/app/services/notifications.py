@@ -92,6 +92,12 @@ def _add(db: Session, kind: str, key: str, title: str, body: str | None, link: s
     return True
 
 
+def _briefing_replaces_daily_plan(db: Session) -> bool:
+    from app.services.assistant import get_settings as assistant_settings
+    s = assistant_settings(db)
+    return s.enabled and s.morning_on
+
+
 def scan(db: Session, now: datetime | None = None) -> int:
     """Create any reminders that are due. Returns how many were created."""
     now = now or utcnow()
@@ -136,7 +142,8 @@ def scan(db: Session, now: datetime | None = None) -> int:
                          f"{len(open_habits)} habit{'s' if len(open_habits) > 1 else ''} left today",
                          "Still time for: " + ", ".join(open_habits[:5]), "habits")
 
-    if cfg.daily_plan and local_now.time() >= time.fromisoformat(cfg.daily_plan_time):
+    if cfg.daily_plan and not _briefing_replaces_daily_plan(db) and \
+            local_now.time() >= time.fromisoformat(cfg.daily_plan_time):
         made += _add(db, "daily_plan", f"daily_plan:{today.isoformat()}", "Plan your day",
                      "Ask the assistant to plan today around your classes and tasks.", "assistant")
     return made

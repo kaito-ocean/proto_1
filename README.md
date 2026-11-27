@@ -33,6 +33,10 @@ reinstalling keeps it. Your Notion token (if any) is in the macOS Keychain.
   Canvas, for questions like "What's due this week?" or "What's the late policy in accounting?", plus
   Telegram commands (/courses, /deadlines, /exams…). Connect in **Settings → Canvas LMS** — see
   [docs/CANVAS_SETUP.md](docs/CANVAS_SETUP.md).
+- **Daily Assistant:** a morning briefing, an evening review, check-ins every few hours and suggestions (study
+  time for close deadlines, Canvas updates, clashes), in the app, Telegram and Mac notifications; times and
+  frequency in **Settings → Daily Assistant**. Keeps working from the menu bar — see
+  [docs/DAILY_ASSISTANT.md](docs/DAILY_ASSISTANT.md).
 - **Telegram:** talk to your assistant from your phone, approve other people with read-only access you choose,
   use it in groups by @mentioning it, get group summaries, and start approved programs (always confirmed).
   See [docs/TELEGRAM_SETUP.md](docs/TELEGRAM_SETUP.md). **Users** in the sidebar shows everyone, their access,
@@ -97,11 +101,11 @@ Drives the installed app: startup, chat, persistence, Ollama failure, no leftove
 ```bash
 cd backend && uv run pytest
 ```
-232 tests; the AI model, Notion, Google, Telegram and Canvas are faked, so no accounts are needed.
+249 tests; the AI model, Notion, Google, Telegram and Canvas are faked, so no accounts are needed.
 ```bash
 cd macos && swift test
 ```
-35 tests, including decoding real backend responses.
+38 tests, including decoding real backend responses.
 
 ## Privacy
 - The backend listens on 127.0.0.1 only and requires a per-launch secret that only the app knows.

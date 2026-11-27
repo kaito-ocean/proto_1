@@ -1,0 +1,185 @@
+import SwiftUI
+
+/// Settings → Daily Assistant: what the background assistant does and when.
+struct AssistantSettingsSection: View {
+    @Environment(\.api) private var api
+    @State private var state: AssistantState?
+    @State private var error: String?
+    @State private var info: String?
+    @State private var working: String?
+    @State private var openAtLogin = BackgroundPrefs.openAtLogin
+    @State private var keepRunning = BackgroundPrefs.keepRunning
+
+    var body: some View {
+        Section {
+            if let error { ErrorBanner(message: error) { self.error = nil } }
+            if let s = state?.settings {
+                Toggle("Assistant works in the background", isOn: bind(\.enabled))
+                    .help("Briefings, suggestions and check-ins while sudoAI is open (also from the menu bar).")
+                if s.enabled { content(s) }
+            } else {
+                ProgressView()
+            }
+        } header: {
+            Text("Daily Assistant")
+        } footer: {
+            Text("Suggestions never change anything by themselves: you get Add / Skip buttons. Everything runs on this Mac; Telegram messages go through Telegram.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .task { await load() }
+    }
+
+    @ViewBuilder private func content(_ s: AssistantSettings) -> some View {
+        // Briefings
+        HStack {
+            Toggle("Morning briefing", isOn: bind(\.morningOn))
+            Spacer()
+            TimeField(label: "Morning time", value: bind(\.morningTime)).disabled(!s.morningOn)
+        }
+        HStack {
+            Toggle("Evening review", isOn: bind(\.eveningOn))
+            Spacer()
+            TimeField(label: "Evening time", value: bind(\.eveningTime)).disabled(!s.eveningOn)
+        }
+
+        // Check-ins
+        Toggle("Check-ins during the day", isOn: bind(\.checkinOn))
+        if s.checkinOn {
+            Stepper(value: bind(\.checkinHours), in: 0.5...12, step: 0.5) {
+                Text("Every \(hoursText(s.checkinHours))")
+                    + Text(" · \(state?.status.checkinsPerDay ?? 0) per day").foregroundColor(.secondary)
+            }
+            HStack {
+                Text("Between")
+                TimeField(label: "Check-ins from", value: bind(\.checkinStart))
+                Text("and")
+                TimeField(label: "Check-ins until", value: bind(\.checkinEnd))
+            }
+            .padding(.leading, 20)
+        }
+
+        // Suggestions
+        Toggle("Suggest study time when a deadline is close and nothing is planned", isOn: bind(\.nudgeStudy))
+        if s.nudgeStudy {
+            Stepper("Look \(s.deadlineHours) hours ahead", value: bind(\.deadlineHours), in: 6...168, step: 6)
+                .padding(.leading, 20)
+        }
+        Toggle("Tell me about Canvas changes (new work, moved deadlines, grades)", isOn: bind(\.nudgeCanvas))
+        Toggle("Warn me about schedule clashes today and tomorrow", isOn: bind(\.nudgeConflict))
+        ForEach(Array((state?.status.paused ?? [:]).keys).sorted(), id: \.self) { kind in
+            HStack {
+                Label("\(kind.capitalized) suggestions paused until \(state?.status.paused[kind] ?? "")",
+                      systemImage: "pause.circle").foregroundStyle(.orange)
+                Spacer()
+                Button("Resume") { Task { await resume(kind) } }
+            }
+        }
+        Stepper("At most \(s.maxPerDay) suggestions and check-ins a day", value: bind(\.maxPerDay), in: 1...50)
+        HStack {
+            Text("Quiet hours")
+            Spacer()
+            TimeField(label: "Quiet from", value: bind(\.quietStart))
+            Text("to")
+            TimeField(label: "Quiet until", value: bind(\.quietEnd))
+        }
+        .help("No suggestions or check-ins (and no Telegram or Mac notifications for reminders) during these hours. Briefings still come at their times.")
+
+        // Delivery
+        Toggle("Send to Telegram (needs the bot connected and you set as owner)", isOn: bind(\.telegram))
+        Toggle("Show Mac notifications", isOn: bind(\.desktop))
+            .help(DesktopNotifier.available ? "macOS asks once whether sudoAI may show notifications."
+                                            : "Available in the installed app.")
+        Toggle("Keep running in the menu bar when the window is closed", isOn: Binding(
+            get: { keepRunning }, set: { keepRunning = $0; BackgroundPrefs.keepRunning = $0 }))
+        Toggle("Open sudoAI when I log in", isOn: Binding(get: { openAtLogin }, set: { setLogin($0) }))
+
+        // Status and try-it buttons
+        if let st = state?.status {
+            LabeledContent("Next") {
+                Text([st.nextMorning.map { "briefing \($0)" }, st.nextEvening.map { "review \($0)" },
+                      st.nextCheckin.map { "check-in \($0)" }].compactMap { $0 }.joined(separator: " · "))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        HStack {
+            Button(working == "morning" ? "Writing…" : "Send Morning Briefing Now") { Task { await run("morning") } }
+            Button(working == "evening" ? "Writing…" : "Evening Review Now") { Task { await run("evening") } }
+            Button(working == "checkin" ? "Thinking…" : "Check In Now") { Task { await run("checkin") } }
+        }
+        .disabled(working != nil)
+        if let info { Text(info).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+    }
+
+    private func hoursText(_ h: Double) -> String {
+        h == 1 ? "hour" : (h == h.rounded() ? "\(Int(h)) hours" : String(format: "%.1f hours", h))
+    }
+
+    /// A binding to one setting that saves immediately.
+    private func bind<T>(_ kp: WritableKeyPath<AssistantSettings, T>) -> Binding<T> {
+        Binding(get: { state!.settings[keyPath: kp] }, set: { value in
+            guard var s = state?.settings else { return }
+            s[keyPath: kp] = value
+            state?.settings = s
+            Task { await save(s) }
+        })
+    }
+
+    private func load() async {
+        do { state = try await api?.get("/assistant/settings") } catch { self.error = error.localizedDescription }
+    }
+
+    private func save(_ s: AssistantSettings) async {
+        do {
+            state = try await api?.put("/assistant/settings", s)
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+            await load()
+        }
+    }
+
+    private func resume(_ kind: String) async {
+        do { state = try await api?.post("/assistant/resume/\(kind)", [String: String]()) }
+        catch { self.error = error.localizedDescription }
+    }
+
+    private func run(_ what: String) async {
+        working = what
+        defer { working = nil }
+        do {
+            let m: AssistantMessage = try await api!.post("/assistant/run/\(what)", [String: String]())
+            info = [m.title, m.body].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+            await load()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func setLogin(_ on: Bool) {
+        do {
+            try BackgroundPrefs.setOpenAtLogin(on)
+        } catch {
+            self.error = "macOS didn't allow it: \(error.localizedDescription). You can also add sudoAI in System Settings → General → Login Items."
+        }
+        openAtLogin = BackgroundPrefs.openAtLogin
+    }
+}
+
+/// HH:mm text stored by the backend, edited with a time picker.
+private struct TimeField: View {
+    let label: String
+    @Binding var value: String
+
+    var body: some View {
+        DatePicker(label, selection: Binding(
+            get: {
+                let p = value.split(separator: ":").compactMap { Int($0) }
+                return AppTime.calendar.date(bySettingHour: min(p.first ?? 9, 23), minute: p.last ?? 0, second: 0, of: .now)!
+            },
+            set: {
+                let c = AppTime.calendar.dateComponents([.hour, .minute], from: $0)
+                let new = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+                if new != value { value = new }
+            }), displayedComponents: .hourAndMinute)
+            .labelsHidden()
+            .fixedSize()
+    }
+}

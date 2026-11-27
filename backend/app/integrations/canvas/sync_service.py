@@ -266,11 +266,13 @@ class CanvasSync:
             row = CanvasAssignment(id=int(a["id"]), course_id=course_id, name=a.get("name") or "Untitled")
             db.add(row)
             changes["new_assignments"] += 1
+            changes.setdefault("new_assignment_names", []).append(a.get("name") or "Untitled")
         elif row.due_at != due and not row.removed:
             row.previous_due_at, row.due_changed_at = row.due_at, now
             changes["deadline_changes"].append({"assignment_id": row.id, "name": row.name,
                                                 "from": row.due_at.isoformat() if row.due_at else None,
                                                 "to": due.isoformat() if due else None})
+        was_graded = row.workflow_state == "graded" or row.score is not None
         html = a.get("description")
         changed = _set(
             row, course_id=course_id, name=a.get("name") or row.name, description_html=html,
@@ -286,6 +288,8 @@ class CanvasSync:
         if changed:
             changes["updated_assignments"] += 1
             row.synced_at = now
+        if not was_graded and (row.workflow_state == "graded" or row.score is not None):
+            changes.setdefault("graded", []).append(row.name)
 
     def _store_events(self, db, events: list[dict], start: datetime, end: datetime, now: datetime,
                       changes: dict) -> int:

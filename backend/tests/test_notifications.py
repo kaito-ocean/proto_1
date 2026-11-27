@@ -12,6 +12,8 @@ def run_scan(now=None):
 
 
 def test_reminders_are_created_once(client):
+    # the 8:00 "Plan your day" reminder is only used when the morning briefing (v2.1) is off
+    client.put("/api/assistant/settings", json={"morning_on": False})
     client.patch("/api/settings/general", json={"timezone": "UTC"})
     now = datetime.now(UTC)
     course = client.post("/api/courses", json={"name": "Finance"}).json()
@@ -40,6 +42,8 @@ def test_reminders_are_created_once(client):
 
 
 def test_read_and_settings(client):
+    # the 8:00 "Plan your day" reminder is only used when the morning briefing (v2.1) is off
+    client.put("/api/assistant/settings", json={"morning_on": False})
     client.patch("/api/notifications/settings", json={"daily_plan_time": "00:00", "habits": False})
     assert client.post("/api/notifications/scan").json() == {"created": 1}
     n = client.get("/api/notifications").json()[0]
@@ -79,3 +83,11 @@ def test_week_analytics_and_report_tool(client):
     import json
     report = json.loads(client.app.state.llm.last_messages[-1]["content"])
     assert report["tasks_completed"] == 1 and report["hours_scheduled_by_category"] == {"study": 1.5}
+
+
+def test_morning_briefing_replaces_plan_your_day_reminder(client):
+    from app.db.models import Notification
+    from sqlalchemy import select
+    run_scan()
+    with SessionLocal() as db:
+        assert not db.scalars(select(Notification).where(Notification.kind == "daily_plan")).all()
