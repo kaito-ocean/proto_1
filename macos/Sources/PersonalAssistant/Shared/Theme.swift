@@ -43,3 +43,14 @@ extension View {
         }
     }
 }
+
+extension Color {
+    /// "#4285f4" -> Color (falls back to the accent colour).
+    init(hex: String?) {
+        guard let hex, hex.hasPrefix("#"), hex.count == 7, let v = Int(hex.dropFirst(), radix: 16) else {
+            self = .accentColor
+            return
+        }
+        self = Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+    }
+}

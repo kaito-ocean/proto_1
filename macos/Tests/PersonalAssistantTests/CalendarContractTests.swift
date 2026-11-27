@@ -1,0 +1,43 @@
+import Foundation
+import SwiftUI
+import Testing
+@testable import PersonalAssistant
+
+private func fixture<T: Decodable>(_ name: String, as: T.Type) throws -> T {
+    let url = try #require(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))
+    return try APIClient.decoder.decode(T.self, from: Data(contentsOf: url))
+}
+
+@Test func decodesGoogleScheduleItems() throws {
+    let items = try fixture("google_schedule", as: [ScheduleItem].self)
+    let google = items.filter(\.isGoogle)
+    #expect(google.count == 3)
+    #expect(google.contains { $0.isAllDay && $0.title == "Birthday" })
+    #expect(google.first { $0.title == "Spanish" }?.recurring == true)
+    #expect(google.allSatisfy { $0.googleRef != nil && $0.calendarName == "Personal" && $0.color?.hasPrefix("#") == true })
+}
+
+@Test func decodesCalendarsStatusAndDetails() throws {
+    let cals = try fixture("google_calendars", as: [GoogleCalendarItem].self)
+    #expect(cals.first?.primary == true && cals.first?.writable == true)
+    let st = try fixture("calendar_status", as: CalendarStatus.self)
+    #expect(st.connected && st.calendars == 1 && st.syncedAt != nil)
+    let rec = try fixture("google_event", as: GoogleEventDetail.self)
+    #expect(rec.recurrenceText == "Weekly, 3 times" && rec.recurringEventId != nil)
+    let guests = try fixture("google_event_guests", as: GoogleEventDetail.self)
+    #expect(guests.attendees.first?.name == "Dr. Who" && guests.location == "Main St")
+}
+
+@MainActor
+@Test func monthGridIsSixWeeksStartingOnWeekStart() {
+    AppTime.apply(timeZone: "UTC", weekStart: "monday", dateFormat: "MDY")
+    let days = MonthGrid.gridDays(for: AppTime.calendar.date(from: DateComponents(year: 2026, month: 11, day: 15))!,
+                                  calendar: AppTime.calendar)
+    #expect(days.count == 42 && AppTime.calendar.component(.weekday, from: days[0]) == 2)
+    #expect(DayString.from(days[0]) == "2026-10-26")
+    AppTime.apply(timeZone: TimeZone.current.identifier, weekStart: "monday", dateFormat: "MDY")
+}
+
+@Test func hexColours() {
+    _ = Color(hex: "#4285f4"); _ = Color(hex: nil); _ = Color(hex: "bad")  // never crashes
+}

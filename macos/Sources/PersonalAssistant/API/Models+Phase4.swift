@@ -51,7 +51,18 @@ struct ScheduleItem: Codable, Identifiable, Hashable, Sendable {
     var location: String?
     var completed: Bool
     var conflictsWith: [String]
+    // Google Calendar items
+    var googleRef: Int?
+    var calendarId: String?
+    var calendarName: String?
+    var color: String?
+    var allDay: Bool?
+    var recurring: Bool?
+    var transparent: Bool?
+    var writable: Bool?
     var isClass: Bool { kind == "class" }
+    var isGoogle: Bool { kind == "google" }
+    var isAllDay: Bool { allDay == true }
 }
 
 // MARK: School

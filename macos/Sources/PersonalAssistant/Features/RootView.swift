@@ -59,7 +59,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .dashboard: "Dashboard"
         case .assistant: "AI Assistant"
-        case .schedule: "My Schedule"
+        case .schedule: "Calendar"
         case .tasks: "Tasks"
         case .school: "School"
         case .notes: "Notes"

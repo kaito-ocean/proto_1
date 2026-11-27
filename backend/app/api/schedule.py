@@ -1,6 +1,6 @@
 from datetime import date, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -24,8 +24,9 @@ def _range(db: Session, start: date | None, end: date | None):
 
 
 @router.get("/schedule", response_model=list[ScheduleItem])
-def schedule(start: date | None = None, end: date | None = None, db: Session = Depends(get_db)):
-    """Events + class meetings for local dates start..end (inclusive), with overlaps marked."""
+async def schedule(request: Request, start: date | None = None, end: date | None = None, db: Session = Depends(get_db)):
+    """Local events + class meetings + Google events for local dates start..end (inclusive), overlaps marked."""
+    await request.app.state.gsync.ensure_fresh()
     tz, s, e = _range(db, start, end)
     return svc.get_schedule(db, s, e, tz)
 

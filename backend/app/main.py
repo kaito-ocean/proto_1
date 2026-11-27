@@ -13,8 +13,10 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app import __version__
 import asyncio
 
-from app.api import ai, chat, dashboard, google, habits, notifications, notion, schedule, school, settings, tasks
+from app.api import ai, calendar, chat, dashboard, google, habits, notifications, notion, schedule, school, settings, tasks
 from app.integrations.google_calendar.auth import GoogleAuth
+from app.integrations.google_calendar.client import GoogleCalendarClient
+from app.integrations.google_calendar.sync_service import CalendarSync
 from app.db.session import SessionLocal
 from app.services import notifications as notifications_svc
 from app.config import Config, get_config
@@ -48,6 +50,14 @@ async def _reminder_loop(interval: float = 60.0) -> None:
         await asyncio.sleep(interval)
 
 
+async def _calendar_loop(app, interval: float = 300.0) -> None:
+    """Keep the Google Calendar copy fresh in the background (every 5 minutes when connected)."""
+    await asyncio.sleep(5)
+    while True:
+        await app.state.gsync.ensure_fresh(max_age=interval - 10)
+        await asyncio.sleep(interval)
+
+
 def create_app(config: Config | None = None, db_url: str | None = None, notion_transport=None,
                google_transport=None) -> FastAPI:
     config = config or get_config()
@@ -61,15 +71,27 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
         app.state.llm = OllamaProvider()
         app.state.notion = notion.NotionState(config.notion_token, transport=notion_transport)
         app.state.google = GoogleAuth(transport=google_transport)
+        app.state.gcal = GoogleCalendarClient(app.state.google, transport=google_transport,
+                                              backoff=0.0 if google_transport else 0.5)
+        app.state.gsync = CalendarSync(app.state.google, app.state.gcal)
+
+        def _forget_google():
+            with SessionLocal() as db:
+                CalendarSync.clear_all(db)
+        app.state.on_google_disconnect = _forget_google
         if config.auth_token is None:
             log.warning("SUDOAI_AUTH_TOKEN not set: API auth disabled (development only)")
         if config.parent_pid:
             start_parent_watchdog(config.parent_pid)
         reminders = asyncio.create_task(_reminder_loop()) if config.reminders else None
+        calendar_sync = asyncio.create_task(_calendar_loop(app)) if config.reminders else None
         log.info("Backend started (instance %s, dev=%s)", instance_id[:8], config.dev)
         yield
         if reminders:
             reminders.cancel()
+        if calendar_sync:
+            calendar_sync.cancel()
+        await app.state.gcal.aclose()
         await app.state.llm.aclose()
         if app.state.notion.client:
             await app.state.notion.client.aclose()
@@ -122,7 +144,7 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
         return {"app": APP_ID, "version": __version__, "instance_id": instance_id, "status": "ok"}
 
     for router in (tasks.router, chat.router, ai.router, settings.router, schedule.router, school.router,
-                   habits.router, dashboard.router, notion.router, notifications.router, google.router):
+                   habits.router, dashboard.router, notion.router, notifications.router, google.router, calendar.router):
         app.include_router(router, prefix="/api")
     app.include_router(google.callback_router)  # Google's sign-in redirect (public, state-checked)
     return app

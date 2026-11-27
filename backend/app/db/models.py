@@ -301,3 +301,52 @@ class SyncRecord(Base):
     local_hash: Mapped[str | None] = mapped_column(String(64))  # content hash at last sync -> detect local edits
     notion_edited_at: Mapped[datetime | None] = mapped_column(UTCDateTime())  # detect remote edits
     last_synced_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+# ---------- Google Calendar (local copy; Google is the source of truth) ----------
+
+class GoogleCalendar(Base):
+    """A calendar from the user's Google calendar list. `selected` = shown/used by sudoAI."""
+
+    __tablename__ = "google_calendars"
+    id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    summary: Mapped[str] = mapped_column(String(300))
+    description: Mapped[str | None] = mapped_column(Text)
+    time_zone: Mapped[str | None] = mapped_column(String(64))
+    color: Mapped[str | None] = mapped_column(String(16))
+    primary: Mapped[bool] = mapped_column(Boolean, default=False)
+    access_role: Mapped[str] = mapped_column(String(20), default="reader")  # owner | writer | reader | freeBusyReader
+    selected: Mapped[bool] = mapped_column(Boolean, default=True)
+    sync_token: Mapped[str | None] = mapped_column(Text)  # Google's incremental sync token
+    synced_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+    @property
+    def writable(self) -> bool:
+        return self.access_role in ("owner", "writer")
+
+
+class GoogleEvent(Base):
+    """One event occurrence (repeating events are stored per occurrence, like Google's singleEvents view)."""
+
+    __tablename__ = "google_events"
+    __table_args__ = (UniqueConstraint("calendar_id", "event_id", name="uq_google_event"),)
+    id: Mapped[int] = mapped_column(primary_key=True)  # short local reference used by the UI and the assistant
+    calendar_id: Mapped[str] = mapped_column(ForeignKey("google_calendars.id", ondelete="CASCADE"), index=True)
+    event_id: Mapped[str] = mapped_column(String(1024))
+    recurring_event_id: Mapped[str | None] = mapped_column(String(1024))  # the series this occurrence belongs to
+    status: Mapped[str] = mapped_column(String(20), default="confirmed")
+    summary: Mapped[str] = mapped_column(String(1000), default="")
+    description: Mapped[str | None] = mapped_column(Text)
+    location: Mapped[str | None] = mapped_column(String(1000))
+    start_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    end_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    all_day: Mapped[bool] = mapped_column(Boolean, default=False)
+    start_date: Mapped[str | None] = mapped_column(String(10))  # all-day events: YYYY-MM-DD
+    end_date: Mapped[str | None] = mapped_column(String(10))    # exclusive, like Google
+    time_zone: Mapped[str | None] = mapped_column(String(64))
+    attendees: Mapped[list | None] = mapped_column(JSON)
+    organizer: Mapped[str | None] = mapped_column(String(320))
+    transparent: Mapped[bool] = mapped_column(Boolean, default=False)  # "show as free"
+    html_link: Mapped[str | None] = mapped_column(String(1000))
+    etag: Mapped[str | None] = mapped_column(String(100))
+    updated: Mapped[datetime | None] = mapped_column(UTCDateTime())

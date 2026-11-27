@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import Course, Event, Task
+from app.db.models import Course, Event, GoogleCalendar, GoogleEvent, Task
 from app.schemas.schedule import EventCreate, EventUpdate, ScheduleItem
 from app.services.common import Invalid, apply_patch, get_or_404, require
 
@@ -66,11 +66,30 @@ def class_occurrences(db: Session, start: datetime, end: datetime, tz: ZoneInfo)
     return items
 
 
+def google_items(db: Session, start: datetime, end: datetime) -> list[ScheduleItem]:
+    """Google events from the local copy (selected calendars)."""
+    stmt = (select(GoogleEvent, GoogleCalendar).join(GoogleCalendar, GoogleEvent.calendar_id == GoogleCalendar.id)
+            .where(GoogleCalendar.selected.is_(True), GoogleEvent.start_at < end, GoogleEvent.end_at > start,
+                   GoogleEvent.status != "cancelled"))
+    return [ScheduleItem(id=f"google-{e.id}", kind="google", google_ref=e.id, calendar_id=c.id, calendar_name=c.summary,
+                         color=c.color, title=e.summary, start_at=e.start_at, end_at=e.end_at, location=e.location,
+                         all_day=e.all_day, recurring=e.recurring_event_id is not None, transparent=e.transparent,
+                         writable=c.writable, category="google")
+            for e, c in db.execute(stmt)]
+
+
+def is_busy(item: ScheduleItem) -> bool:
+    """All-day items (birthdays, holidays…) and 'show as free' events don't block time."""
+    return not item.all_day and not item.transparent and not item.completed
+
+
 def annotate_conflicts(items: list[ScheduleItem]) -> list[ScheduleItem]:
     """Mark items whose times overlap. Sorted sweep: compare each item with the ones still running."""
     items.sort(key=lambda i: (i.start_at, i.end_at))
     active: list[ScheduleItem] = []
     for item in items:
+        if not is_busy(item):
+            continue
         active = [a for a in active if a.end_at > item.start_at]
         for a in active:
             a.conflicts_with.append(item.id)
@@ -87,6 +106,7 @@ def get_schedule(db: Session, start: datetime, end: datetime, tz: ZoneInfo) -> l
         for e in list_events(db, start, end)
     ]
     items += class_occurrences(db, start, end, tz)
+    items += google_items(db, start, end)
     return annotate_conflicts(items)
 
 
@@ -96,7 +116,7 @@ def free_slots(items: list[ScheduleItem], day: date, tz: ZoneInfo,
     cursor = datetime.combine(day, day_start, tzinfo=tz)
     stop = datetime.combine(day, day_end, tzinfo=tz)
     gaps = []
-    for it in sorted(items, key=lambda i: i.start_at):
+    for it in sorted((i for i in items if is_busy(i)), key=lambda i: i.start_at):
         s, e = it.start_at.astimezone(tz), it.end_at.astimezone(tz)
         if e <= cursor or s >= stop:
             continue

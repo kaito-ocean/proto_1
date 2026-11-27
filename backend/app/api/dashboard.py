@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -11,7 +11,8 @@ router = APIRouter(tags=["dashboard"])
 
 
 @router.get("/dashboard/today", response_model=TodaySummary)
-def today(db: Session = Depends(get_db)):
+async def today(request: Request, db: Session = Depends(get_db)):
+    await request.app.state.gsync.ensure_fresh()
     return today_summary(db)
 
 

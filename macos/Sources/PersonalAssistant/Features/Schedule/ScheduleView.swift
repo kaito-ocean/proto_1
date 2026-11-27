@@ -1,7 +1,8 @@
 import SwiftUI
 
+/// Calendar: your local events, class times and Google Calendar events together (Day, Week, Month).
 struct ScheduleView: View {
-    enum Mode: String, CaseIterable, Identifiable { case day = "Day", week = "Week"; var id: String { rawValue } }
+    enum Mode: String, CaseIterable, Identifiable { case day = "Day", week = "Week", month = "Month"; var id: String { rawValue } }
 
     @Environment(\.api) private var api
     @Environment(DataEvents.self) private var events
@@ -9,8 +10,12 @@ struct ScheduleView: View {
     @State private var anchor = Date.now
     @State private var items: [ScheduleItem] = []
     @State private var courses: [Course] = []
+    @State private var calendars: [GoogleCalendarItem] = []
+    @State private var status: CalendarStatus?
     @State private var editing: EventItem?
+    @State private var googleDetail: GoogleEventDetail?
     @State private var newEventStart: Date?
+    @State private var syncing = false
     @State private var error: String?
 
     private var cal: Calendar { AppTime.calendar }
@@ -19,18 +24,26 @@ struct ScheduleView: View {
         VStack(spacing: 0) {
             header
             if let error { ErrorBanner(message: error) { self.error = nil }.padding(.horizontal) }
-            if conflictCount > 0 {
+            if let e = status?.error, status?.connected == true || status?.needsReauth == true {
+                ErrorBanner(message: "Google Calendar: \(e)").padding(.horizontal).padding(.bottom, 6)
+            }
+            if conflictCount > 0 && mode != .month {
                 Label("\(conflictCount) overlapping item\(conflictCount == 1 ? "" : "s") in this view — shown with an orange outline.",
                       systemImage: "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(.orange).padding(.horizontal).padding(.bottom, 6)
             }
-            TimelineGrid(days: days, items: items, courses: courses,
-                         onSelect: open, onCreate: { newEventStart = $0 },
-                         onToggleDone: toggleDone, onDelete: delete)
+            if mode == .month {
+                MonthGrid(month: anchor, items: items, onSelectDay: { anchor = $0; mode = .day }, onSelect: open)
+            } else {
+                TimelineGrid(days: days, items: items, courses: courses,
+                             onSelect: open, onCreate: { newEventStart = $0 },
+                             onToggleDone: toggleDone, onDelete: delete)
+            }
         }
-        .navigationTitle("My Schedule")
+        .navigationTitle("Calendar")
         .task(id: "\(mode)|\(DayString.from(anchor))|\(events.dataVersion)") { await load() }
         .sheet(item: $editing) { ev in EventEditor(event: ev, start: nil) { events.dataChanged() } }
+        .sheet(item: $googleDetail) { d in GoogleEventDetailView(detail: d) }
         .sheet(item: Binding(get: { newEventStart.map { IdentifiedDate(date: $0) } }, set: { newEventStart = $0?.date })) {
             EventEditor(event: nil, start: $0.date) { events.dataChanged() }
         }
@@ -39,27 +52,60 @@ struct ScheduleView: View {
     private var header: some View {
         HStack(spacing: 10) {
             Picker("", selection: $mode) { ForEach(Mode.allCases) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 140)
+                .pickerStyle(.segmented).labelsHidden().frame(width: 200)
             Button { shift(-1) } label: { Image(systemName: "chevron.left") }
             Button("Today") { anchor = .now }
             Button { shift(1) } label: { Image(systemName: "chevron.right") }
             Text(title).font(.title3.weight(.semibold)).padding(.leading, 6)
             Spacer()
+            googleControls
             Button { newEventStart = defaultNewStart } label: { Label("New event", systemImage: "plus") }
         }
         .padding()
     }
 
+    @ViewBuilder private var googleControls: some View {
+        if let s = status, s.connected {
+            Text(s.syncedAt.map { "Synced \(AppTime.time($0))" } ?? "Not synced yet")
+                .font(.caption).foregroundStyle(.secondary)
+            Button { Task { await syncNow() } } label: {
+                Image(systemName: "arrow.triangle.2.circlepath").rotationEffect(.degrees(syncing ? 180 : 0))
+            }
+            .disabled(syncing).help("Sync with Google Calendar now")
+            Menu {
+                ForEach(calendars) { c in
+                    Toggle(isOn: Binding(get: { c.selected }, set: { v in Task { await select(c, v) } })) {
+                        Text(c.summary + (c.writable ? "" : " (read-only)"))
+                    }
+                }
+            } label: { Label("Calendars", systemImage: "calendar") }
+            .fixedSize()
+        } else if status?.needsReauth == true {
+            Text("Google access expired — reconnect in Settings").font(.caption).foregroundStyle(.orange)
+        } else if status?.clientConfigured == true {
+            Text("Google Calendar not connected (Settings)").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
     private var days: [Date] {
-        if mode == .day { return [cal.startOfDay(for: anchor)] }
-        let start = cal.dateInterval(of: .weekOfYear, for: anchor)!.start
-        return (0..<7).map { cal.date(byAdding: .day, value: $0, to: start)! }
+        switch mode {
+        case .day: return [cal.startOfDay(for: anchor)]
+        case .week:
+            let start = cal.dateInterval(of: .weekOfYear, for: anchor)!.start
+            return (0..<7).map { cal.date(byAdding: .day, value: $0, to: start)! }
+        case .month:
+            return MonthGrid.gridDays(for: anchor, calendar: cal)
+        }
     }
 
     private var title: String {
-        if mode == .day { return AppTime.longDate(anchor, year: false) }
-        let d = days
-        return "\(AppTime.date(d.first!)) – \(AppTime.date(d.last!, year: true))"
+        switch mode {
+        case .day: return AppTime.longDate(anchor, year: false)
+        case .week:
+            let d = days
+            return "\(AppTime.date(d.first!)) – \(AppTime.date(d.last!, year: true))"
+        case .month: return AppTime.format(anchor, .dateTime.month(.wide).year())
+        }
     }
 
     private var conflictCount: Int { items.filter { !$0.conflictsWith.isEmpty }.count }
@@ -71,7 +117,8 @@ struct ScheduleView: View {
     }
 
     private func shift(_ n: Int) {
-        anchor = cal.date(byAdding: mode == .day ? .day : .weekOfYear, value: n, to: anchor)!
+        let unit: Calendar.Component = mode == .day ? .day : mode == .week ? .weekOfYear : .month
+        anchor = cal.date(byAdding: unit, value: n, to: anchor)!
     }
 
     private func load() async {
@@ -80,14 +127,42 @@ struct ScheduleView: View {
             async let s: [ScheduleItem] = api.get("/schedule", query: ["start": DayString.from(days.first!),
                                                                      "end": DayString.from(days.last!)])
             async let c: [Course] = api.get("/courses")
+            async let st: CalendarStatus = api.get("/calendar/status")
             (items, courses) = try await (s, c)
+            status = try? await st
+            if status?.connected == true { calendars = (try? await api.get("/calendar/calendars")) ?? calendars }
             error = nil
         } catch is CancellationError {
         } catch { self.error = error.localizedDescription }
     }
 
+    private func syncNow() async {
+        guard let api else { return }
+        syncing = true
+        defer { syncing = false }
+        struct R: Decodable { let error: String? }
+        do {
+            let r: R = try await api.post("/calendar/sync", [String: String]())
+            if let e = r.error { error = e }
+            events.dataChanged()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func select(_ c: GoogleCalendarItem, _ on: Bool) async {
+        struct Body: Encodable { let id: String; let selected: Bool }
+        let _: GoogleCalendarItem? = try? await api?.patch("/calendar/calendars", Body(id: c.id, selected: on))
+        events.dataChanged()
+    }
+
     private func open(_ item: ScheduleItem) {
-        guard let id = item.eventId, let api else { return }
+        guard let api else { return }
+        if let ref = item.googleRef {
+            Task {
+                do { googleDetail = try await api.get("/calendar/events/\(ref)") } catch { self.error = error.localizedDescription }
+            }
+            return
+        }
+        guard let id = item.eventId else { return }
         Task {
             do { editing = try await api.get("/events/\(id)") } catch { self.error = error.localizedDescription }
         }
@@ -146,6 +221,7 @@ struct TimelineGrid: View {
                 }
             }
             .padding(.bottom, 6)
+            if items.contains(where: \.isAllDay) { allDayRow }
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
@@ -158,6 +234,34 @@ struct TimelineGrid: View {
                 .onAppear { proxy.scrollTo("hour-8", anchor: .top) }
             }
         }
+    }
+
+    private var allDayRow: some View {
+        HStack(alignment: .top, spacing: 0) {
+            Text("all-day").font(.caption2).foregroundStyle(.secondary).frame(width: gutter - 6, alignment: .trailing)
+                .padding(.trailing, 6)
+            ForEach(days, id: \.self) { day in
+                VStack(spacing: 2) {
+                    ForEach(items.filter { $0.isAllDay && covers($0, day) }) { item in
+                        Text(item.title).font(.caption2.weight(.medium)).lineLimit(1)
+                            .padding(.horizontal, 4).padding(.vertical, 2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color(hex: item.color).opacity(0.25), in: RoundedRectangle(cornerRadius: 4))
+                            .contentShape(Rectangle())
+                            .onTapGesture { onSelect(item) }
+                    }
+                }
+                .padding(.horizontal, 2)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.bottom, 6)
+    }
+
+    private func covers(_ item: ScheduleItem, _ day: Date) -> Bool {
+        let start = cal.startOfDay(for: day)
+        let end = cal.date(byAdding: .day, value: 1, to: start)!
+        return item.startAt < end && item.endAt > start
     }
 
     private var hourLabels: some View {
@@ -174,7 +278,7 @@ struct TimelineGrid: View {
     }
 
     private func dayColumn(_ day: Date) -> some View {
-        let dayItems = items.filter { cal.isDate($0.startAt, inSameDayAs: day) }
+        let dayItems = items.filter { !$0.isAllDay && cal.isDate($0.startAt, inSameDayAs: day) }
         let lanes = Self.lanes(for: dayItems)
         return GeometryReader { geo in
             ZStack(alignment: .topLeading) {
@@ -206,7 +310,7 @@ struct TimelineGrid: View {
     }
 
     private func block(_ item: ScheduleItem) -> some View {
-        let color = item.isClass ? courseColor(item.courseId) : categoryColor(item.category)
+        let color = item.isGoogle ? Color(hex: item.color) : item.isClass ? courseColor(item.courseId) : categoryColor(item.category)
         return VStack(alignment: .leading, spacing: 1) {
             Text(item.title).font(.caption.weight(.semibold)).lineLimit(2).strikethrough(item.completed)
             Text("\(AppTime.time(item.startAt))\(item.location.map { " · \($0)" } ?? "")")
@@ -219,9 +323,13 @@ struct TimelineGrid: View {
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(item.conflictsWith.isEmpty ? .clear : .orange, lineWidth: 1.5))
         .contentShape(Rectangle())
         .onTapGesture { onSelect(item) }
-        .help(item.isClass ? "\(item.title) (class — edit its times in School)" : item.title)
+        .help(item.isClass ? "\(item.title) (class — edit its times in School)"
+              : item.isGoogle ? "\(item.title) · \(item.calendarName ?? "Google Calendar")" : item.title)
+        .opacity(item.transparent == true ? 0.6 : 1)
         .contextMenu {
-            if !item.isClass {
+            if item.isGoogle {
+                Button("Details…") { onSelect(item) }
+            } else if !item.isClass {
                 Button("Edit…") { onSelect(item) }
                 Button(item.completed ? "Mark not done" : "Mark done") { onToggleDone(item) }
                 Divider()

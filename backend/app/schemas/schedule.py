@@ -55,7 +55,7 @@ class EventOut(BaseModel):
 class ScheduleItem(BaseModel):
     """One block on the calendar: a saved event, or a class meeting generated from a course's weekly schedule."""
     id: str  # "event-12" or "class-3-2026-11-27-0"
-    kind: Literal["event", "class"]
+    kind: Literal["event", "class", "google"]
     event_id: int | None = None
     course_id: int | None = None
     title: str
@@ -65,3 +65,12 @@ class ScheduleItem(BaseModel):
     location: str | None = None
     completed: bool = False
     conflicts_with: list[str] = []
+    # Google Calendar items
+    google_ref: int | None = None
+    calendar_id: str | None = None
+    calendar_name: str | None = None
+    color: str | None = None
+    all_day: bool = False
+    recurring: bool = False
+    transparent: bool = False  # "show as free" in Google: not busy
+    writable: bool = False
