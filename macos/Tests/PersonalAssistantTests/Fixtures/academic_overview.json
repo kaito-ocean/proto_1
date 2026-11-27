@@ -1,0 +1,163 @@
+{
+ "status": {
+  "active_courses": [
+   "Corporate Finance",
+   "Financial Accounting",
+   "Marketing Basics"
+  ],
+  "due_next_7_days": 3,
+  "per_course_next_7_days": {
+   "Financial Accounting": 1,
+   "Corporate Finance": 2
+  },
+  "overdue": [
+   {
+    "assignment_id": 122,
+    "course": "Corporate Finance",
+    "title": "Problem Set 2",
+    "type": "assignment",
+    "due": "Tue Nov 24, 07:15"
+   }
+  ],
+  "exams_next_3_weeks": [
+   {
+    "assignment_id": 124,
+    "course": "Corporate Finance",
+    "title": "Midterm Exam",
+    "type": "exam",
+    "due": "Wed Dec 2, 07:15",
+    "days_left": 5.0
+   }
+  ],
+  "flashcards_due": 1,
+  "study_hours_this_week": 0.0,
+  "planned_study_sessions": 0
+ },
+ "today": {
+  "date": "Friday, November 27",
+  "schedule": [],
+  "deadlines": [],
+  "study_sessions": []
+ },
+ "risks": {
+  "risks": [
+   {
+    "risk": "1 overdue item(s)",
+    "evidence": [
+     "Problem Set 2"
+    ],
+    "severity": "medium"
+   },
+   {
+    "risk": "no logged preparation for Midterm Exam (Corporate Finance)",
+    "evidence": [
+     "exam Wed Dec 2, 07:15"
+    ],
+    "severity": "medium"
+   }
+  ],
+  "falling_behind": "some risks",
+  "coverage": "Based on deadlines, steps, free time in your calendar, logged study and recorded grades. Studying you didn't log isn't visible."
+ },
+ "priorities": [
+  {
+   "assignment_id": 122,
+   "title": "Problem Set 2",
+   "course": "Corporate Finance",
+   "due": "Tue Nov 24, 07:15",
+   "score": 72.3,
+   "group": "overdue",
+   "why": "overdue by 3.0 days; worth 20 points; about 1 h 30 min of work left",
+   "factors": {
+    "deadline": 1.0,
+    "weight": 0.2,
+    "effort": 1.0,
+    "difficulty": 0.5,
+    "progress": 1.0,
+    "course": 0.33
+   },
+   "remaining_minutes": 90
+  },
+  {
+   "assignment_id": 127,
+   "title": "Journal entries",
+   "course": "Financial Accounting",
+   "due": "Sat Nov 28, 07:15",
+   "score": 72.1,
+   "group": "urgent",
+   "why": "due in 1.0 days; it's an assignment; about 1 h 30 min of work left",
+   "factors": {
+    "deadline": 0.93,
+    "weight": 0.5,
+    "effort": 0.75,
+    "difficulty": 0.5,
+    "progress": 1.0,
+    "course": 0.33
+   },
+   "remaining_minutes": 90
+  },
+  {
+   "assignment_id": 124,
+   "title": "Midterm Exam",
+   "course": "Corporate Finance",
+   "due": "Wed Dec 2, 07:15",
+   "score": 65.3,
+   "group": "exam preparation",
+   "why": "due in 5.0 days; worth 100 points; about 3 h 0 min of work left",
+   "factors": {
+    "deadline": 0.64,
+    "weight": 1.0,
+    "effort": 0.3,
+    "difficulty": 0.5,
+    "progress": 1.0,
+    "course": 0.33
+   },
+   "remaining_minutes": 180
+  },
+  {
+   "assignment_id": 121,
+   "title": "Problem Set 3",
+   "course": "Corporate Finance",
+   "due": "Sun Nov 29, 07:15",
+   "score": 58.0,
+   "group": "urgent",
+   "why": "due in 2.0 days; worth 20 points; about 1 h 30 min of work left",
+   "factors": {
+    "deadline": 0.86,
+    "weight": 0.2,
+    "effort": 0.38,
+    "difficulty": 0.5,
+    "progress": 1.0,
+    "course": 0.33
+   },
+   "remaining_minutes": 90
+  },
+  {
+   "assignment_id": 125,
+   "title": "Reflection (no date)",
+   "course": "Corporate Finance",
+   "due": null,
+   "score": 32.6,
+   "group": "low priority",
+   "why": "no due date; it's an assignment; about 1 h 30 min of work left",
+   "factors": {
+    "deadline": 0.1,
+    "weight": 0.5,
+    "effort": 0.05,
+    "difficulty": 0.5,
+    "progress": 1.0,
+    "course": 0.33
+   },
+   "remaining_minutes": 90
+  }
+ ],
+ "jobs": [],
+ "flashcards": {
+  "cards": 1,
+  "due_now": 1,
+  "mastered": 0,
+  "new": 1,
+  "reviews_last_30_days": 0,
+  "accuracy_last_30_days": null
+ }
+}

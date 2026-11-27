@@ -1,0 +1,91 @@
+{
+ "plan_id": "f6951f7f",
+ "window": "Fri Nov 27 \u2013 Thu Dec 3",
+ "shortfalls": [],
+ "sessions": [
+  {
+   "session_id": 1,
+   "title": "Study: Problem Set 2",
+   "status": "proposed",
+   "when": "Fri Nov 27, 09:00\u201309:50",
+   "why": "overdue, score 72.3: overdue by 3.0 days; worth 20 points; about 1 h 30 min of work left"
+  },
+  {
+   "session_id": 2,
+   "title": "Study: Problem Set 2",
+   "status": "proposed",
+   "when": "Fri Nov 27, 10:00\u201310:40",
+   "why": "overdue, score 72.3: overdue by 3.0 days; worth 20 points; about 1 h 30 min of work left"
+  },
+  {
+   "session_id": 3,
+   "title": "Study: Journal entries",
+   "status": "proposed",
+   "when": "Fri Nov 27, 10:50\u201311:40",
+   "why": "urgent, score 72.1: due in 1.0 days; it's an assignment; about 1 h 30 min of work left"
+  },
+  {
+   "session_id": 4,
+   "title": "Study: Journal entries",
+   "status": "proposed",
+   "when": "Fri Nov 27, 14:00\u201314:40",
+   "why": "urgent, score 72.1: due in 1.0 days; it's an assignment; about 1 h 30 min of work left"
+  },
+  {
+   "session_id": 5,
+   "title": "Study: Midterm Exam",
+   "status": "proposed",
+   "when": "Fri Nov 27, 14:50\u201315:40",
+   "why": "exam preparation, score 65.3: due in 5.0 days; worth 100 points; about 3 h 0 min of work left"
+  },
+  {
+   "session_id": 6,
+   "title": "Study: Midterm Exam",
+   "status": "proposed",
+   "when": "Fri Nov 27, 15:50\u201316:40",
+   "why": "exam preparation, score 65.3: due in 5.0 days; worth 100 points; about 3 h 0 min of work left"
+  },
+  {
+   "session_id": 7,
+   "title": "Study: Midterm Exam",
+   "status": "proposed",
+   "when": "Sat Nov 28, 09:00\u201309:50",
+   "why": "exam preparation, score 65.3: due in 5.0 days; worth 100 points; about 3 h 0 min of work left"
+  },
+  {
+   "session_id": 8,
+   "title": "Study: Midterm Exam",
+   "status": "proposed",
+   "when": "Sat Nov 28, 10:00\u201310:30",
+   "why": "exam preparation, score 65.3: due in 5.0 days; worth 100 points; about 3 h 0 min of work left"
+  },
+  {
+   "session_id": 9,
+   "title": "Study: Problem Set 3",
+   "status": "proposed",
+   "when": "Sat Nov 28, 10:40\u201311:30",
+   "why": "urgent, score 58.0: due in 2.0 days; worth 20 points; about 1 h 30 min of work left"
+  },
+  {
+   "session_id": 10,
+   "title": "Study: Problem Set 3",
+   "status": "proposed",
+   "when": "Sat Nov 28, 14:00\u201314:40",
+   "why": "urgent, score 58.0: due in 2.0 days; worth 20 points; about 1 h 30 min of work left"
+  },
+  {
+   "session_id": 11,
+   "title": "Study: Reflection (no date)",
+   "status": "proposed",
+   "when": "Sat Nov 28, 14:50\u201315:40",
+   "why": "low priority, score 32.6: no due date; it's an assignment; about 1 h 30 min of work left"
+  },
+  {
+   "session_id": 12,
+   "title": "Study: Reflection (no date)",
+   "status": "proposed",
+   "when": "Sat Nov 28, 15:50\u201316:30",
+   "why": "low priority, score 32.6: no due date; it's an assignment; about 1 h 30 min of work left"
+  }
+ ]
+}

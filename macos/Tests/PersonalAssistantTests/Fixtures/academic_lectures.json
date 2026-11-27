@@ -1,0 +1,14 @@
+[
+ {
+  "lecture_id": 1,
+  "title": "l",
+  "recorded_on": "2026-11-27",
+  "length": "21:00",
+  "status": "done",
+  "progress_percent": 100,
+  "error": null,
+  "document_id": 3,
+  "course_id": 1,
+  "summary": "## Overview\nBonds."
+ }
+]

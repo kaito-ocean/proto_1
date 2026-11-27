@@ -1,0 +1,44 @@
+[
+ {
+  "document_id": 3,
+  "title": "Lecture: l",
+  "filename": "l.txt",
+  "category": "transcript",
+  "course": "Corporate Finance",
+  "status": "indexed",
+  "version": 1,
+  "source": "lecture",
+  "uploaded": "2026-11-27"
+ },
+ {
+  "document_id": 2,
+  "title": "Week5",
+  "filename": "Week5.pdf",
+  "category": "slides",
+  "course": "Corporate Finance",
+  "status": "failed",
+  "version": 1,
+  "source": "upload",
+  "uploaded": "2026-11-27",
+  "error": "No readable text found (an empty or image-only file without recognisable text)."
+ },
+ {
+  "document_id": 1,
+  "title": "Syllabus \u2014 Financial Accounting",
+  "filename": "Syllabus  Financial Accounting.md",
+  "category": "syllabus",
+  "course": "Financial Accounting",
+  "status": "indexed",
+  "version": 1,
+  "source": "canvas",
+  "uploaded": "2026-11-27",
+  "topics": [
+   "Course Objectives",
+   "Grading",
+   "Exams",
+   "Late Policy",
+   "Required Textbook",
+   "Instructor"
+  ]
+ }
+]

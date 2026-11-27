@@ -39,7 +39,7 @@ GROUPS: dict[str, tuple[set[str], str]] = {
                r"how many days|days (do i have|left)|how long do i have|"
                r"what do i have|what('s| is) due|учеб|экзамен|домашк|дедлайн)"),
     "notes": ({"search_notes", "get_note", "create_note", "update_note", "delete_note"},
-              r"\b(note|notes|flashcard|summar|study guide|practice question|explain my|write down|"
+              r"\b(note|notes|summar|study guide|explain my|write down|"
               r"заметк)"),
     "habits": ({"get_habit_progress", "log_habit", "create_habit", "update_habit", "delete_habit", "unlog_habit"},
                r"\b(hab+it|habbits?|routine|streak|went to|i did|i ran|ran \d|workout|worked out|gym|read \d|meditat|sleep|"
@@ -95,6 +95,8 @@ def select_tools(messages: list[dict], lookback_turns: int = 2) -> set[str]:
     for g in groups:
         names |= GROUPS[g][0]
     latest = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
+    if "make_flashcards" in names and re.search(r"flashcard|\bcards?\b|\bquiz", latest, re.I):
+        names -= {"search_notes", "get_note"}  # flashcards/quizzes come from all materials (notes included)
     if {"canvas_assignments", "get_school_assignments"} <= names and not _EDIT.search(latest) and _canvas_ready():
         # canvas_assignments already lists Canvas work AND the user's own School items: offering both makes the
         # model count the same assignment twice. Editing still gets both (School ids come from either).

@@ -1,0 +1,94 @@
+{
+ "weights": {
+  "deadline": 35,
+  "weight": 20,
+  "effort": 15,
+  "difficulty": 10,
+  "progress": 10,
+  "course": 10
+ },
+ "session_minutes": 50,
+ "break_minutes": 10,
+ "min_session_minutes": 25,
+ "max_study_hours_per_day": 5,
+ "plan_days": 7,
+ "grading_scale": [
+  {
+   "letter": "A",
+   "min": 93,
+   "points": 4.0
+  },
+  {
+   "letter": "A-",
+   "min": 90,
+   "points": 3.7
+  },
+  {
+   "letter": "B+",
+   "min": 87,
+   "points": 3.3
+  },
+  {
+   "letter": "B",
+   "min": 83,
+   "points": 3.0
+  },
+  {
+   "letter": "B-",
+   "min": 80,
+   "points": 2.7
+  },
+  {
+   "letter": "C+",
+   "min": 77,
+   "points": 2.3
+  },
+  {
+   "letter": "C",
+   "min": 73,
+   "points": 2.0
+  },
+  {
+   "letter": "C-",
+   "min": 70,
+   "points": 1.7
+  },
+  {
+   "letter": "D+",
+   "min": 67,
+   "points": 1.3
+  },
+  {
+   "letter": "D",
+   "min": 63,
+   "points": 1.0
+  },
+  {
+   "letter": "D-",
+   "min": 60,
+   "points": 0.7
+  },
+  {
+   "letter": "F",
+   "min": 0,
+   "points": 0.0
+  }
+ ],
+ "reminder_days": [
+  7,
+  3,
+  1,
+  0
+ ],
+ "remind_assignments": true,
+ "remind_exams": true,
+ "remind_milestones": true,
+ "remind_sessions": true,
+ "remind_flashcards": true,
+ "weekly_report": true,
+ "monthly_report": true,
+ "embed_model": "nomic-embed-text",
+ "whisper_model": "small",
+ "whisper_device": "cpu",
+ "course_importance": {}
+}

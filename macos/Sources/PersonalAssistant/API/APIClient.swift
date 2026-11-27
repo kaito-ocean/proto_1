@@ -97,6 +97,19 @@ final class APIClient: Sendable {
         return try Self.decoder.decode(T.self, from: data)
     }
 
+    /// Upload a file as the raw request body (study materials, lecture recordings). No size limit from Telegram.
+    func upload<T: Decodable>(_ path: String, data: Data, filename: String, query: [String: String?] = [:]) async throws -> T {
+        var req = request("POST", path, query: query)
+        req.httpBody = data
+        req.timeoutInterval = 600
+        req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        req.setValue(filename.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "file",
+                     forHTTPHeaderField: "X-Filename")
+        let (respData, resp) = try await perform(req)
+        try check(respData, resp)
+        return try Self.decoder.decode(T.self, from: respData)
+    }
+
     func request(_ method: String, _ path: String, query: [String: String?] = [:]) -> URLRequest {
         var comps = URLComponents(url: baseURL.appending(path: "api" + path), resolvingAgainstBaseURL: false)!
         let items = query.compactMap { k, v in v.map { URLQueryItem(name: k, value: $0) } }

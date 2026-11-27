@@ -36,7 +36,9 @@ plan from its suggested slots (don't fill every block) and ask which to add befo
 - When the user reports what they did ("went to the gym"), call get_habit_progress, match their words to existing \
 habits and propose log_habit for each match. Mention activities that match no habit; don't invent habits.""",
     "notes": """\
-- Study help (summaries, flashcards, practice questions): fetch notes with search_notes and get_note first. Two \
+- For flashcards, quizzes and questions about course materials use make_flashcards / make_quiz / \
+search_materials when you have them (they include notes and uploaded files). Otherwise, for study help from notes: \
+fetch notes with search_notes and get_note first. Two \
 labelled sections: "From your notes" (only what they say) and "Additional explanation". Flashcards as \
 "**Q:** … / **A:** …". Offer to save results with create_note.""",
     "memory": """\
@@ -70,7 +72,8 @@ gaps. For date disagreements (syllabus_conflicts) show both sources and let the 
 - Breaking down an assignment: call break_down_assignment, show the steps, and only after the user agrees call \
 save_assignment_steps. "I finished X": update_assignment_progress for that step only.""",
     "planner": """\
-- Study plans: call plan_study (or replan_study), present sessions by day with the main reason from 'why', mention \
+- "I have N hours, what should I work on?": what_to_study. Study plans: call plan_study (or replan_study), present \
+sessions by day with the main reason from 'why', mention \
 'not_enough_time' items, and ask before calling schedule_study_plan. Never say sessions are in the calendar until \
 schedule_study_plan was confirmed. Explain priorities with the tool's reasons, not your own guesses.""",
     "study": """\
@@ -79,8 +82,10 @@ materials" separate from "Additional explanation"); use the returned 'mode'. Fla
 user's materials; quizzes are practice, not real exams. For reviews, ask one card at a time.""",
     "grades": """\
 - Grades: never do grade or GPA arithmetic yourself; use grades_overview, required_score, what_if_grade, gpa_report \
-and quote their numbers, formula and assumptions. If a tool returns need_information, ask the user for exactly that. \
-Say "projected" for anything not official.""",
+and quote their numbers, formula and assumptions. When the user states expected scores ("if I get 90% on everything \
+else"), pass them (assume_others). If a tool returns need_information, ask the user for exactly that and stop. \
+Never propose set_grading_scale, weights or credits unless the user gave those exact values. Say "projected" for \
+anything not official.""",
     "lectures": """\
 - Lectures: use lecture_summary / search_lectures; cite the lecture and [mm:ss]; separate what was said from your \
 own explanation. For flashcards or quizzes from a lecture, pass its document ("Lecture: <title>").""",

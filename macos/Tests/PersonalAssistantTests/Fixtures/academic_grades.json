@@ -1,0 +1,125 @@
+{
+ "courses": [
+  {
+   "course": "Corporate Finance",
+   "course_id": 1,
+   "entries": [
+    {
+     "grade_id": 1,
+     "title": "Problem Set 1",
+     "earned": 18.0,
+     "possible": 20.0,
+     "source": "canvas",
+     "excused": null,
+     "category": null
+    }
+   ],
+   "canvas_current_score": {
+    "percent": 91.5,
+    "grade": "A-",
+    "note": "Official, as Canvas calculates it"
+   },
+   "method": "unknown weights",
+   "points_percent": 90.0,
+   "note": "No grading weights are known for this course, so this is plain points (earned \u00f7 possible). If the course uses weighted categories, tell me the weights for a real calculation."
+  },
+  {
+   "course": "Financial Accounting",
+   "course_id": 2,
+   "entries": [],
+   "method": "weighted categories",
+   "categories": [
+    {
+     "category": "Exams",
+     "weight": 40.0,
+     "percent": null,
+     "source": "syllabus",
+     "confirmed": false
+    },
+    {
+     "category": "Homework",
+     "weight": 25.0,
+     "percent": null,
+     "source": "syllabus",
+     "confirmed": false
+    },
+    {
+     "category": "Project",
+     "weight": 20.0,
+     "percent": null,
+     "source": "syllabus",
+     "confirmed": false
+    },
+    {
+     "category": "Participation",
+     "weight": 15.0,
+     "percent": null,
+     "source": "syllabus",
+     "confirmed": false
+    }
+   ],
+   "weights_total": 100.0,
+   "graded_weight": 0.0,
+   "unconfirmed_weights": "Weights read from the syllabus aren't confirmed yet; results depend on them."
+  },
+  {
+   "course": "Marketing Basics",
+   "course_id": 3,
+   "entries": [],
+   "method": "weighted categories",
+   "categories": [
+    {
+     "category": "Exams",
+     "weight": 50.0,
+     "percent": null,
+     "source": "syllabus",
+     "confirmed": false
+    },
+    {
+     "category": "Campaign project",
+     "weight": 30.0,
+     "percent": null,
+     "source": "syllabus",
+     "confirmed": false
+    },
+    {
+     "category": "Quizzes",
+     "weight": 20.0,
+     "percent": null,
+     "source": "syllabus",
+     "confirmed": false
+    }
+   ],
+   "weights_total": 100.0,
+   "graded_weight": 0.0,
+   "unconfirmed_weights": "Weights read from the syllabus aren't confirmed yet; results depend on them."
+  }
+ ],
+ "gpa": {
+  "this_semester": {
+   "courses": [],
+   "projected_gpa": null
+  },
+  "past_terms": [],
+  "projected_cumulative_gpa": null,
+  "left_out": [
+   "Corporate Finance: credits unknown",
+   "Financial Accounting: no grades yet",
+   "Marketing Basics: no grades yet"
+  ],
+  "formula": "GPA = \u03a3(grade points \u00d7 credits) \u00f7 \u03a3 credits",
+  "note": "Projected from current grades \u2014 not an official university GPA."
+ },
+ "trends": {
+  "by_course": {
+   "Corporate Finance": {
+    "average_percent": 90.0,
+    "graded_items": 1,
+    "trend": null
+   }
+  },
+  "strongest": "Corporate Finance",
+  "weakest": null,
+  "note": "Averages of graded items (not weighted course grades)."
+ }
+}

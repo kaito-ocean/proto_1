@@ -315,6 +315,14 @@ backend/app/channels/telegram/canvas_commands.py   /courses … /canvas_status
 - Mac app: `MenuBarExtra`, `applicationShouldTerminateAfterLastWindowClosed` follows "keep running",
   `SMAppService.mainApp` for open at login.
 
+## 6f. Academic Intelligence System (v3.0)
+
+See [ACADEMIC_SYSTEM.md](ACADEMIC_SYSTEM.md). `backend/app/academic/` (manager, context, priority, planner, breakdown,
+syllabus_facts, documents, retrieval, study, grades, lectures, analytics, jobs, llm, settings), tools in
+`ai/academic_tools.py` (registered by topic group), Telegram commands in `channels/telegram/academic_commands.py`,
+API in `api/academic.py`, Mac screen `Features/Academics/`. Long work runs in `_academic_jobs_loop`. The
+`sudoai-helper` (Swift, Vision OCR) ships in the app's Resources. The backend bundle includes faster-whisper.
+
 ## 7. Native shell & packaging
 
 - **Schema changes**: until Alembic is introduced, startup runs a small forward-only step that adds

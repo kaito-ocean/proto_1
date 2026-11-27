@@ -1,5 +1,23 @@
 # Changelog
 
+## v3.0.0 — 2026-11-27
+**Academic Intelligence System.** See docs/ACADEMIC_SYSTEM.md.
+- Central academic manager with course context; Academics screen (overview, study plan, materials, lectures,
+  flashcards, grades) and Settings → Academics; ~35 Telegram commands; ~60 assistant tools, all permission-checked.
+- Smart study planner: explained priority scores, sessions in your free study hours with breaks and caps, approval
+  before anything goes into the calendar, replanning after missed sessions or changes, study logging, exam readiness.
+- Assignment breakdown from real instructions and rubrics, milestones with deadlines, progress tracking, workload.
+- Study assistant: PDF, DOCX, PPTX, XLSX, DOC/RTF, text, images and scans (on-device Vision OCR); hybrid keyword +
+  embedding search (nomic-embed-text) with page citations; summaries; flashcards with SM-2; practice quizzes graded
+  by code (and the model for short answers).
+- Grades: Canvas import + manual grades, weighted categories from syllabuses, required-score and what-if maths with
+  formulas, semester/cumulative/hypothetical GPA.
+- Syllabus intelligence: structured facts with source, section, confidence and verification; AI reading with
+  checked quotes; cross-course comparisons; syllabus-vs-Canvas date conflicts.
+- Lectures: local faster-whisper transcription (resumable), timestamped search, summaries of what was said.
+- Analytics: daily/weekly/monthly reports, risks, course attention; reminder digest at chosen days; Sunday report.
+- New dependencies (approved): faster-whisper (+ Whisper "small" model), Ollama nomic-embed-text.
+
 ## v2.2.0 — 2026-11-27
 **Daily Assistant: works in the background through the day.**
 - Morning briefing and evening review at times you set; check-ins every N hours (adjustable, 0.5–12 h) inside a

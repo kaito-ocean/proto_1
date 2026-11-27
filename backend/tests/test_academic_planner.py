@@ -131,3 +131,11 @@ def test_telegram_plan_and_priorities(school, tg):
     assert "Study plan" in out
     assert "Add" in tg.sent(OWNER)[-1]["reply_markup"]["inline_keyboard"][0][0]["text"]
     assert "Study, last 7 days" in said(tg, OWNER, "/study_time")
+
+
+def test_large_results_fit_what_the_model_receives():
+    import json
+    from app.ai.academic_tools import BUDGET, fit
+    big = {"sessions": [{"title": "x" * 200, "when": "Mon"} for _ in range(100)], "priorities": [1, 2]}
+    out = fit(big)
+    assert len(json.dumps(out)) <= BUDGET and out["sessions_omitted"] > 0 and "note_on_length" in out

@@ -49,6 +49,12 @@ Legend: [x] done & tested · [ ] not started · [~] in progress
 - [x] 16 backend + 3 Swift tests; packaged and acceptance-tested
 - [ ] Try a full day with it running (needs you)
 
+## v3.0.0 — Academic Intelligence System
+- [x] Phase 0: audit, plan, git checkpoint (tag v2.2.0, branch academic-intelligence); models installed
+- [x] Phases 1–8: foundation, syllabus, assignments, planner, study assistant, grades, lectures, analytics
+- [x] Phase 9: Mac app screen + API, integration tests, live tests with qwen3.5:9b, packaged app verified
+- [ ] Use it for a real week with your Canvas data and send me what to adjust
+
 ## Future (architecture ready, not built)
 - Desktop notifications (add a notification channel), voice input/output, Gmail,
   file/PDF upload and analysis, local semantic search over notes (embeddings via Ollama), Pomodoro,

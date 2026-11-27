@@ -50,3 +50,48 @@ backend/app/ai/academic_tools.py              assistant tools (routed by topic)
 backend/app/api/academic.py                   Mac app endpoints
 backend/app/channels/telegram/academic_commands.py   Telegram commands + uploads
 ```
+
+## What you can do (v3.0)
+
+Ask in the app chat or Telegram in plain language, or use the **Academics** screen (sidebar) and commands.
+
+| Area | Examples | Commands |
+|---|---|---|
+| Overview | "Am I falling behind?", "Which course needs more attention?" | /academic, /academic_today, /academic_week, /course_details, /report weekly |
+| Study planning | "Plan my week", "I have 3 hours today, what should I work on?", "Which assignment first?", "I missed my study session, re-plan" | /studyplan, /plan_today, /plan_week, /priorities, /replan, /study_time |
+| Assignments | "Break down my economics project", "I finished the research section", "How much work is left?" | /assignment_breakdown, /assignment_progress |
+| Materials | send a PDF/slides/photo to the bot (caption: course + type), "Explain chapter 5 like I'm a beginner", "Find everything about capital budgeting" | /academic_files, /search_materials, /study, /explain, /summarize |
+| Flashcards & quizzes | "Make 10 flashcards on bonds", "Quiz me on NPV", review with buttons | /flashcards, /review, /quiz |
+| Syllabus | "What percentage of my grade is homework across courses?", "Late policy in finance?", "Do syllabus dates match Canvas?" | /syllabus, /course_policies, /syllabus_conflicts, /exams |
+| Grades | "What do I need on the final for an A?", "What if I get 75% on the midterm?", "Projected GPA?" | /grades, /gpa, /grade_predictor finance A final |
+| Lectures | send a recording (≤20 MB in Telegram; any size in the app), "Summarize yesterday's lecture", "What did the professor say about the final?" | /lecture_upload, /transcribe, /lecture_summary, /lecture_search |
+| Settings | "Make study sessions 45 minutes", "Remind me 5, 2 and 0 days before exams" | /academic_settings, /academic_sync |
+
+Everything that changes your data or calendar shows a Confirm card first (in the app the buttons are the
+confirmation). Grades, GPA and reports are owner-only; approved people with "Academics" access can see courses,
+deadlines, syllabus facts and materials, never grades or your calendar details.
+
+### How things are decided
+- **Priority** = weighted factors (deadline, grade weight, work left vs. time, difficulty, progress, course
+  importance), all adjustable in Settings → Academics; every priority comes with its reasons.
+- **Study plans** fill only free time inside your study hours (Settings → Scheduling), after Google Calendar,
+  sudoAI events, classes and blocked times; sessions of your chosen length with breaks, at most N hours a day, at most
+  two sessions per assignment per day, all before the deadline. Nothing is added to a calendar until you approve.
+- **Grades** are computed in Python with the formula shown; syllabus weights are marked unconfirmed until you check
+  them; when weights are unknown sudoAI asks instead of assuming equal weights.
+- **Answers about materials** cite the document and page (or lecture time) and keep "From your materials" apart from
+  "Additional explanation". Flashcards and quizzes are made only from your materials and keep their source.
+
+### Known limitations
+- Speaker separation in lectures isn't done (not reliable without an extra model). Transcription takes about half
+  the recording's length on the CPU ("small" model).
+- OCR quality depends on the photo; handwriting is recognised less reliably than print.
+- Old binary .ppt/.xls files aren't read (save as .pptx/.xlsx). Telegram limits bot downloads to 20 MB.
+- The 9B model sometimes picks a less suitable tool or asks for something it could have used (e.g. "90% on everything
+  else"); calculations and data are always from code, and changes always need your confirmation.
+- Study time counts only sessions you logged or marked done.
+- Canvas course files beyond the syllabus aren't downloaded (students often can't list them); upload what you need.
+
+### Tests
+backend: 300 tests (`cd backend && uv run pytest`; `RUN_WHISPER=1` also runs a real transcription);
+Mac app: 41 tests (`cd macos && swift test`). Verified with the packaged app: transcription, OCR, acceptance 27/27.

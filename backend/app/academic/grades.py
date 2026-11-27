@@ -186,13 +186,14 @@ def required_score(db: Session, course: Course, target: str | float, item: str,
     assumed = assume_others if assume_others is not None else (current if current is not None else None)
     if others and assumed is None:
         raise NeedInfo("Some categories have no grades yet (" + ", ".join(assumed_list) + "). What percentage do you "
-                       "expect in them?")
+                       "expect in them? (pass it as assume_others)")
     x_done = _pct([e for e in entries if e.category_id == x_cat.id])
     needed = (t * total_w - graded - others * (assumed or 0)) / x_cat.weight
     verdict = ("already secured — even 0% reaches the target" if needed <= 0 else
                "not reachable, even with 100%" if needed > 100 else f"you need about {needed:.1f}% on {x_cat.name}")
     return {
         "course": course.name, "target": f"{t:g}% ({letter(t, scale)[0]})", "on": x_cat.name,
+        "grading_scale": ", ".join(f"{r['letter']} ≥{r['min']:g}%" for r in scale),
         "weight_of_item": x_cat.weight, "needed_percent": round(needed, 1), "verdict": verdict,
         "formula": (f"target×total weight = graded parts + {x_cat.weight:g}×x + ungraded others×assumed → "
                     f"{t:g}×{total_w:g} = {graded:.1f} + {x_cat.weight:g}x + {others:g}×{(assumed or 0):.1f}"),

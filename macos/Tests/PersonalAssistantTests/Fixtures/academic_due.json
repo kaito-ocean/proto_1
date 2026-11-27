@@ -1,0 +1,24 @@
+{
+ "cards": [
+  {
+   "card_id": 1,
+   "deck": "NPV",
+   "kind": "qa",
+   "front": "What is NPV?",
+   "choices": [
+    "a",
+    "b"
+   ],
+   "source": "Week5, p. 1",
+   "back": "Discounted CF"
+  }
+ ],
+ "stats": {
+  "cards": 1,
+  "due_now": 1,
+  "mastered": 0,
+  "new": 1,
+  "reviews_last_30_days": 0,
+  "accuracy_last_30_days": null
+ }
+}

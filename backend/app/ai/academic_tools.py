@@ -25,15 +25,45 @@ def register(tool: Tool, perm: Perm, category: Category | None = None) -> Tool:
     return tool
 
 
+BUDGET = 5500  # the agent passes at most 6000 characters of a tool result to the model
+
+
+def fit(result, budget: int = BUDGET):
+    """Shorten the longest lists (from the end) until the JSON fits, and say how much was left out."""
+    import json
+    if not isinstance(result, dict):
+        return result
+
+    def size():
+        return len(json.dumps(result, default=str))
+    guard = 0
+    while size() > budget and guard < 500:
+        guard += 1
+        lists = [(result, k) for k, v in result.items() if isinstance(v, list) and v]
+        lists += [(v, k2) for v in result.values() if isinstance(v, dict)
+                  for k2, v2 in v.items() if isinstance(v2, list) and v2]
+        if not lists:
+            for k, v in result.items():  # long text last
+                if isinstance(v, str) and len(v) > 1500:
+                    result[k] = v[:1500] + " …"
+            break
+        holder, key = max(lists, key=lambda hk: len(json.dumps(hk[0][hk[1]], default=str)))
+        holder[key].pop()
+        holder[f"{key}_omitted"] = holder.get(f"{key}_omitted", 0) + 1
+        result["note_on_length"] = "Shortened to fit; ask for a narrower range for the rest."
+    return result
+
+
 def safe(fn):
-    """Turn module errors (unknown course, model unavailable …) into messages the model can act on."""
+    """Turn module errors (unknown course, model unavailable …) into messages the model can act on, and keep results
+    under the size the model receives."""
     async def run(ctx: ToolContext, a):
         from app.academic.llm import ModelUnavailable
         try:
             out = fn(ctx, a)
             if hasattr(out, "__await__"):
                 out = await out
-            return out
+            return fit(out)
         except (actx.CourseNotFound, ModelUnavailable, LookupError) as e:
             raise ToolError(str(e))
     run.__name__ = fn.__name__
@@ -831,7 +861,8 @@ class RequiredArgs(ToolArgs):
     target: str = Field(description="Letter (A, B+) or percent (90)")
     item: str = Field(default="Final", description="The grade category the score is for, e.g. Final, Midterm")
     assume_others: float | None = Field(default=None, ge=0, le=100,
-                                        description="Expected % in other categories without grades yet")
+                                        description="The % the user expects in the other categories (e.g. 'if I get "
+                                                    "90% on everything else' → 90)")
 
 
 def required_score(ctx: ToolContext, a: RequiredArgs) -> dict:

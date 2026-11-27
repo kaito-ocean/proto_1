@@ -15,6 +15,8 @@ uv run pyinstaller run_backend.py \
   --target-arch arm64 \
   --collect-submodules uvicorn \
   --collect-submodules app \
+  --collect-all faster_whisper --collect-all ctranslate2 --collect-all av --collect-all tokenizers \
+  --collect-all onnxruntime --collect-submodules huggingface_hub \
   --exclude-module pytest --exclude-module tests --exclude-module tkinter
 
 echo "==> Smoke test: start the packaged backend and check /health"

@@ -27,4 +27,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    # In the packaged app, libraries used for lecture transcription may start helper processes; without this
+    # each helper would re-run this file and try to start a second server.
+    import multiprocessing
+    multiprocessing.freeze_support()
     main()
