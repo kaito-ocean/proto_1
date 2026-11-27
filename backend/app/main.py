@@ -11,7 +11,11 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import __version__
-from app.api import ai, chat, dashboard, habits, notion, schedule, school, settings, tasks
+import asyncio
+
+from app.api import ai, chat, dashboard, habits, notifications, notion, schedule, school, settings, tasks
+from app.db.session import SessionLocal
+from app.services import notifications as notifications_svc
 from app.config import Config, get_config
 from app.db.session import dispose_db, init_db
 from app.logging_setup import setup_logging
@@ -23,6 +27,24 @@ from app.watchdog import start_parent_watchdog
 log = logging.getLogger("sudoai")
 
 APP_ID = "sudoai"  # BackendManager checks this to recognise "our" backend on the port
+
+
+async def _reminder_loop(interval: float = 60.0) -> None:
+    """Create due reminders every minute, in a worker thread so the API stays responsive."""
+
+    def run_once():
+        with SessionLocal() as db:
+            notifications_svc.scan(db)
+            notifications_svc.prune(db)
+
+    while True:
+        try:
+            await asyncio.to_thread(run_once)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Reminder scan failed")
+        await asyncio.sleep(interval)
 
 
 def create_app(config: Config | None = None, db_url: str | None = None, notion_transport=None) -> FastAPI:
@@ -40,8 +62,11 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
             log.warning("SUDOAI_AUTH_TOKEN not set: API auth disabled (development only)")
         if config.parent_pid:
             start_parent_watchdog(config.parent_pid)
+        reminders = asyncio.create_task(_reminder_loop()) if config.reminders else None
         log.info("Backend started (instance %s, dev=%s)", instance_id[:8], config.dev)
         yield
+        if reminders:
+            reminders.cancel()
         await app.state.llm.aclose()
         if app.state.notion.client:
             await app.state.notion.client.aclose()
@@ -94,6 +119,6 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
         return {"app": APP_ID, "version": __version__, "instance_id": instance_id, "status": "ok"}
 
     for router in (tasks.router, chat.router, ai.router, settings.router, schedule.router, school.router,
-                   habits.router, dashboard.router, notion.router):
+                   habits.router, dashboard.router, notion.router, notifications.router):
         app.include_router(router, prefix="/api")
     return app

@@ -26,8 +26,12 @@ struct NotionSettingsSection: View {
             }
             if let error { ErrorBanner(message: error) { self.error = nil } }
             HStack {
-                SecureField(status?.configured == true ? "Replace token…" : "Integration token (ntn_…)", text: $tokenField)
-                    .textContentType(.password)
+                SecureField("Integration token", text: $tokenField,
+                            prompt: Text(status?.configured == true ? "Paste a new token to replace it" : "Paste your token (ntn_…)"))
+                    .labelsHidden()  // in a grouped Form the label would take the row and hide the input box
+                    .textFieldStyle(.roundedBorder)
+                    .frame(minWidth: 260, maxWidth: .infinity)
+                    .onSubmit { Task { await saveToken() } }
                 Button(working ? "Checking…" : "Save & Test") { Task { await saveToken() } }
                     .disabled(tokenField.trimmingCharacters(in: .whitespaces).isEmpty || working)
                 if status?.configured == true {
@@ -186,7 +190,9 @@ struct NotionMappingEditor: View {
         Form {
             Section("Notion database for \(entity.label.lowercased())") {
                 HStack {
-                    TextField("Search your shared databases", text: $query).onSubmit { Task { await search() } }
+                    TextField("Search", text: $query, prompt: Text("Search your shared databases"))
+                        .labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: .infinity)
+                        .onSubmit { Task { await search() } }
                     Button("Search") { Task { await search() } }
                 }
                 if databases.isEmpty {

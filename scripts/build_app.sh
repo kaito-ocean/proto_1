@@ -16,6 +16,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/PersonalAssistant"
 cp "$ROOT/macos/Info.plist" "$APP/Contents/Info.plist"
+cp "$ROOT/macos/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
 if [[ "$MODE" == "release" ]]; then
   BACKEND="$ROOT/backend/dist/sudoai-backend"

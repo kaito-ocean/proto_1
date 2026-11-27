@@ -1,61 +1,84 @@
 # sudoAI — Personal AI Productivity Assistant
 
-A local-first Mac app: AI assistant (Ollama), dashboard, tasks, schedule, school,
-notes, habits, goals, and Notion sync. Your data stays in a local SQLite file; AI
-runs on your Mac.
+A local-first Mac app: an AI assistant (running on your Mac through Ollama) plus a dashboard, tasks,
+schedule, school (courses, assignments, exams), notes, habits, goals, reminders, and optional Notion sync.
+Your data stays in a local SQLite database; nothing is sent to an AI service on the internet.
 
-Status: **Phase 6 done** — the assistant reads your data with tools and proposes changes you confirm. Next: polish, notifications and packaging (Phase 7).
+**Status: all 7 phases done.** Packaged app tested from /Applications (23/23 acceptance checks).
+See [CHECKLIST.md](CHECKLIST.md) for details and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it works.
 
-Notion setup: [docs/NOTION_SETUP.md](docs/NOTION_SETUP.md) See [CHECKLIST.md](CHECKLIST.md) and
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+## Install (everyday use)
+Requirements: a Mac with Apple Silicon and [Ollama](https://ollama.com/download) with a model that
+supports tools (tested: `qwen3.5:9b`). The app never downloads models by itself.
 
-## Using the assistant
-Ask in plain language: "What's due this week?", "Plan my day", "I went to the gym", "Summarize my
-accounting notes and make 10 flashcards". The assistant looks things up itself. Anything that would
-change your data appears as a card with **Confirm** / **Cancel**; nothing changes until you confirm.
-Saved preferences are under **Settings → Memory**.
+1. Open `dist/sudoAI.dmg` and drag **PersonalAssistant** into **Applications**
+   (or run `scripts/install_app.sh`).
+2. Open **PersonalAssistant** from Applications or Launchpad. A copy built on this Mac opens normally;
+   a copy downloaded from elsewhere needs right-click → **Open** → **Open** once (it's signed for personal use).
+3. The app starts its own backend, checks Ollama, and opens the dashboard. Quitting the app stops everything.
 
-## Tests
-```bash
-cd backend && uv run pytest     # 61 backend tests (model and Notion are faked)
-cd macos && swift test         # 16 Swift tests (incl. decoding real backend JSON)
-```
+Your data is in `~/Library/Application Support/sudoAI/` (database and logs). Installing a new version or
+reinstalling keeps it. Your Notion token (if any) is in the macOS Keychain.
 
-## Requirements
-- macOS on Apple Silicon
-- [Ollama](https://ollama.com) running, with a chat model that supports tools (tested: `qwen3.5:9b`)
-- For development only: Xcode, [uv](https://docs.astral.sh/uv/)
+## Using it
+- **⌘N** adds a task, event, note or habit from anywhere. The **bell** shows reminders.
+- **AI Assistant:** ask in plain language — "What's due this week?", "Plan my day",
+  "I went to the gym and studied two hours", "Summarize my accounting notes and make 10 flashcards",
+  "Give me my weekly report". The assistant looks things up itself; anything that would change your data
+  appears as a card with **Confirm / Cancel**, and nothing changes until you confirm.
+- **Settings:** AI model and connection test, time zone, theme, reminders, saved memories, Notion
+  ([setup guide](docs/NOTION_SETUP.md)).
 
-## Run the app (development)
+## Development
 One-time setup:
 ```bash
 cd ~/Desktop/sudoAI/backend && uv sync
 ```
-Then either:
-- **Xcode:** File → Open → `macos/Package.swift`, choose the *PersonalAssistant* scheme, press ⌘R.
-- **App bundle:** `scripts/build_app.sh --dev`, then open `dist/PersonalAssistant.app`.
+Run the app in development mode (backend from source with hot reload, data in `backend/data/`):
+- **Xcode:** File → Open → `macos/Package.swift`, scheme *PersonalAssistant*, ⌘R; or
+- `scripts/build_app.sh --dev`, then open `dist/PersonalAssistant.app`.
 
-The app starts the backend itself (with hot reload) and stops it when you quit — no Terminal needed.
+> **macOS Desktop permission (development builds only):** because the project is in `~/Desktop`, macOS asks
+> whether *PersonalAssistant* may access the Desktop folder the first time each new development build starts
+> its backend. Click **Allow** (if startup seems stuck, look for that dialog). The installed app doesn't need it.
 
-> **macOS Desktop permission (development only):** because this project lives in `~/Desktop`, macOS asks
-> whether *PersonalAssistant* may access the Desktop folder the first time each new development build
-> starts its backend. Click **Allow**. Running from Xcode avoids this, and the packaged app never needs it
-> (it keeps its data in Application Support).
-Development data lives in `backend/data/` (database + `logs/`).
+Backend only: `SUDOAI_DEV=1 uv run uvicorn --factory app.main:create_app --port 8765 --reload`
+(API docs at http://127.0.0.1:8765/docs; auth is off when `SUDOAI_AUTH_TOKEN` isn't set).
 
-## Backend only
+## Building the release
 ```bash
-cd backend
-cp .env.example .env
-uv sync
-uv run pytest                 # no Ollama needed (uses a fake model)
-SUDOAI_DEV=1 uv run uvicorn --factory app.main:create_app --port 8765 --reload
+scripts/build_backend.sh
 ```
-With `SUDOAI_DEV=1`, interactive API docs are at http://127.0.0.1:8765/docs.
-Without `SUDOAI_AUTH_TOKEN` set, auth is off (development only); the Mac app always sets it.
+Runs the tests, packages the backend with PyInstaller, and smoke-tests the result.
+```bash
+scripts/build_app.sh
+```
+Release Swift build + bundled backend + icon + ad-hoc signature → `dist/PersonalAssistant.app`.
+```bash
+scripts/install_app.sh
+```
+Copies the app into /Applications (your data is untouched).
+```bash
+scripts/make_dmg.sh
+```
+Creates `dist/sudoAI.dmg`.
+```bash
+scripts/acceptance_test.sh
+```
+Drives the installed app: startup, chat, persistence, Ollama failure, no leftover processes.
 
-## Acceptance tests for the packaged app
-1. Launch without starting Python manually · 2. Backend starts automatically ·
-3. AI chat works · 4. Quit and reopen · 5. Conversations/tasks persist ·
-6. Ollama down is handled · 7. No orphaned backend after quit ·
-8. Packaged .app works outside Xcode · 9. Works from /Applications
+## Tests
+```bash
+cd backend && uv run pytest
+```
+65 tests; the AI model and Notion are faked, so no accounts are needed.
+```bash
+cd macos && swift test
+```
+18 tests, including decoding real backend responses.
+
+## Privacy
+- The backend listens on 127.0.0.1 only and requires a per-launch secret that only the app knows.
+- AI runs in Ollama on this Mac. Notion receives only what you sync or ask the assistant to create.
+- Logs contain request paths and timings, never message text, note content, search terms or tokens.
+- Don't store other people's confidential information (e.g. student records) in this personal app.

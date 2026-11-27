@@ -493,6 +493,25 @@ async def get_daily_summary(ctx: ToolContext, a: NoArgs) -> dict:
     }
 
 
+class WeekArgs(ToolArgs):
+    weeks_ago: int = Field(default=0, ge=0, le=12, description="0 = this week, 1 = last week")
+
+
+async def get_weekly_report(ctx: ToolContext, a: WeekArgs) -> dict:
+    from app.services.analytics import week_report
+    r = week_report(ctx.db, a.weeks_ago)
+    return {
+        "week": f"{r.start} to {r.end}", "tasks_completed": r.tasks_completed,
+        "tasks_completed_previous_week": r.previous_week_tasks_completed, "tasks_created": r.tasks_created,
+        "tasks_overdue": r.tasks_overdue_now, "assignments_completed": r.assignments_completed,
+        "habit_completion": f"{round(r.habit_completion_rate * 100)}%", "most_consistent_habit": r.best_habit,
+        "habit_needing_attention": r.habit_to_focus_on,
+        "hours_scheduled_by_category": {k: round(v / 60, 1) for k, v in r.minutes_by_category.items()},
+        "per_day": [{"day": d.day.strftime("%a"), "tasks_done": d.tasks_completed,
+                     "habits": f"{d.habits_done}/{d.habits_total}"} for d in r.days],
+    }
+
+
 # ======================= memory =======================
 
 class SaveMemoryArgs(ToolArgs):
@@ -595,6 +614,8 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
     Tool("get_daily_summary", "Today's overview: schedule, free time, tasks needing attention, assignments due soon, habits.",
          NoArgs, "read", get_daily_summary),
     Tool("get_tasks", "List the user's tasks.", GetTasksArgs, "read", get_tasks),
+    Tool("get_weekly_report", "Weekly numbers for a progress report: tasks, habits, time by category, trends.",
+         WeekArgs, "read", get_weekly_report),
     Tool("create_task", "Propose adding a task (user confirms).", CreateTaskArgs, "write", create_task, describe_create_task),
     Tool("update_task", "Propose changing a task, e.g. status=completed (user confirms). Needs task_id from get_tasks.",
          UpdateTaskArgs, "write", update_task, describe_update_task),

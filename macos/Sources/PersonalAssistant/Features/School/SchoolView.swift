@@ -329,7 +329,8 @@ private struct MeetingRow: View {
             DatePicker("", selection: timeBinding(\.start), displayedComponents: .hourAndMinute).labelsHidden()
             Text("–")
             DatePicker("", selection: timeBinding(\.end), displayedComponents: .hourAndMinute).labelsHidden()
-            TextField("Room", text: Binding($meeting.location, default: "")).frame(width: 80)
+            TextField("Room", text: Binding($meeting.location, default: ""), prompt: Text("Room"))
+                .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 90)
             Button(role: .destructive, action: onRemove) { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
         }
     }

@@ -314,3 +314,50 @@ enum DayString {
         return Calendar.current.date(from: DateComponents(year: p[0], month: p[1], day: p[2]))
     }
 }
+
+// MARK: Notifications & analytics
+
+struct AppNotification: Codable, Identifiable, Hashable, Sendable {
+    var id: Int
+    var kind: String
+    var title: String
+    var body: String?
+    var link: String?
+    var read: Bool
+    var createdAt: Date
+}
+
+struct NotificationSettings: Codable, Equatable, Sendable {
+    var assignments: Bool
+    var assignmentHoursBefore: Int
+    var overdueTasks: Bool
+    var events: Bool
+    var eventMinutesBefore: Int
+    var habits: Bool
+    var habitReminderTime: String
+    var dailyPlan: Bool
+    var dailyPlanTime: String
+}
+
+struct DayStat: Codable, Hashable, Sendable {
+    var day: String
+    var tasksCompleted: Int
+    var habitsDone: Int
+    var habitsTotal: Int
+    var scheduledMinutes: Int
+}
+
+struct WeekReport: Codable, Sendable {
+    var start: String
+    var end: String
+    var days: [DayStat]
+    var minutesByCategory: [String: Int]
+    var tasksCompleted: Int
+    var tasksCreated: Int
+    var tasksOverdueNow: Int
+    var assignmentsCompleted: Int
+    var habitCompletionRate: Double
+    var bestHabit: String?
+    var habitToFocusOn: String?
+    var previousWeekTasksCompleted: Int
+}

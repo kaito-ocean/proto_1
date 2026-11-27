@@ -68,6 +68,22 @@ Legend: [x] done & tested · [ ] not started · [~] in progress
 - [ ] Known limit: 9B model sometimes miscounts durations in day plans (try Thinking mode in Settings for planning)
 
 ## Phase 7 – Polish & packaging
-- [ ] Notifications · [ ] Analytics · [ ] Error handling pass · [ ] Docs
-- [ ] PyInstaller backend · [ ] Release .app · [ ] DMG
-- [ ] Acceptance tests 1–9 (see README) run on the packaged app
+- [x] Reminders: assignments due soon, overdue tasks, upcoming events/classes, habits left today, daily planning — created once (dedupe keys), every minute, configurable in Settings → Reminders
+- [x] Notification bell with unread badge; clicking opens the right screen; pluggable channels (desktop notifications later)
+- [x] Weekly analytics (tasks, habit days, time by category, trend vs last week) on the dashboard + AI `get_weekly_report`
+- [x] Friendlier errors when the backend is briefly unreachable; Desktop-permission hint for dev builds
+- [x] App icon
+- [x] Backend packaged with PyInstaller (onedir, arm64, 40 MB): no external libraries, runs with an empty environment
+- [x] Release .app (47 MB) with bundled backend, data in Application Support, ad-hoc signed
+- [x] Installed to /Applications; DMG (26 MB) built and verified
+- [x] Acceptance tests on the installed app — 23/23 passed (`scripts/acceptance_test.sh`):
+  1. launch without starting Python · 2. backend starts automatically · 3. AI chat works (incl. tool use) ·
+  4. quit and reopen · 5. tasks and conversations persist · 6. Ollama failure handled and recovers ·
+  7. no orphaned processes (normal quit and force-kill) · 8. packaged app outside Xcode · 9. runs from /Applications
+- [ ] Visual review of all screens by you (I can't take screenshots on this Mac)
+
+## Future (architecture ready, not built)
+- Desktop notifications (add a notification channel), voice input/output, Google Calendar/Gmail,
+  file/PDF upload and analysis, local semantic search over notes (embeddings via Ollama), Pomodoro,
+  finance tracking, iOS app (reuse SwiftUI + backend API), Alembic migrations when the schema needs
+  more than new nullable columns, a real Developer ID signature if the app is shared with others.

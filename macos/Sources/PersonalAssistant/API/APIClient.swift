@@ -60,8 +60,20 @@ final class APIClient: Sendable {
     }
 
     func delete(_ path: String) async throws {
-        let (data, resp) = try await session.data(for: request("DELETE", path))
+        let (data, resp) = try await perform(request("DELETE", path))
         try check(data, resp)
+    }
+
+    /// Turns "connection refused" etc. into a message people understand.
+    private func perform(_ req: URLRequest) async throws -> (Data, URLResponse) {
+        do {
+            return try await session.data(for: req)
+        } catch let e as URLError where [.cannotConnectToHost, .networkConnectionLost, .timedOut,
+                                          .notConnectedToInternet, .cannotFindHost].contains(e.code) {
+            throw APIError(status: 0, message: e.code == .timedOut
+                ? "The backend took too long to answer. Try again."
+                : "Can't reach the sudoAI backend right now. It may be restarting — try again in a moment.")
+        }
     }
 
     private func send<T: Decodable, B: Encodable>(_ method: String, _ path: String,
@@ -71,7 +83,7 @@ final class APIClient: Sendable {
             req.httpBody = try Self.encoder.encode(body)
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let (data, resp) = try await session.data(for: req)
+        let (data, resp) = try await perform(req)
         try check(data, resp)
         return try Self.decoder.decode(T.self, from: data)
     }

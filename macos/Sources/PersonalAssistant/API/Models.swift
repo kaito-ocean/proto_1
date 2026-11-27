@@ -137,6 +137,7 @@ struct AISettings: Codable, Equatable, Sendable {
 }
 
 struct GeneralSettings: Codable, Equatable, Sendable {
+    var userName: String?  // what the assistant calls you; "" clears it
     var timezone: String
     var dateFormat: String
     var weekStart: String

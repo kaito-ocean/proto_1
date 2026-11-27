@@ -40,3 +40,12 @@ import Testing
     #expect(port > 1024)
     #expect(BackendManager.randomToken().count == 64)
 }
+
+@Test func generalSettingsNameRoundTrip() throws {
+    let withNull = #"{"user_name":null,"timezone":"UTC","date_format":"MDY","week_start":"monday"}"#
+    var g = try APIClient.decoder.decode(GeneralSettings.self, from: Data(withNull.utf8))
+    #expect(g.userName == nil)
+    g.userName = "Aru"
+    let obj = try #require(JSONSerialization.jsonObject(with: APIClient.encoder.encode(g)) as? [String: Any])
+    #expect(obj["user_name"] as? String == "Aru")  // snake_case key the backend expects
+}

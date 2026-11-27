@@ -9,6 +9,8 @@ struct SettingsView: View {
     @State private var ai: AISettings?
     @State private var savedAI: AISettings?
     @State private var general: GeneralSettings?
+    @State private var savedGeneral: GeneralSettings?
+    @Environment(DataEvents.self) private var events
     @State private var models: [OllamaModel] = []
     @State private var status: AIStatus?
     @State private var testing = false
@@ -27,6 +29,7 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
             }
+            NotificationSettingsSection()
             MemorySettingsSection()
             NotionSettingsSection()
             backendSection
@@ -92,6 +95,11 @@ struct SettingsView: View {
     @ViewBuilder private var generalSection: some View {
         Section("General") {
             if let binding = Binding($general) {
+                TextField("Your name", text: Binding(get: { binding.wrappedValue.userName ?? "" },
+                                                     set: { binding.wrappedValue.userName = $0 }),
+                          prompt: Text("What should the assistant call you?"))
+                Text("The assistant calls you by this name. Changes apply from your next message.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Picker("Time zone", selection: binding.timezone) {
                     ForEach(TimeZone.knownTimeZoneIdentifiers.sorted(), id: \.self) { Text($0).tag($0) }
                 }
@@ -106,8 +114,12 @@ struct SettingsView: View {
                 }
             }
         }
-        .onChange(of: general) { old, new in
-            if old != nil, let new { Task { await saveGeneral(new) } }
+        .task(id: general) {
+            // Save shortly after you stop typing (not on every keystroke).
+            guard let g = general, let saved = savedGeneral, g != saved else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            if Task.isCancelled { return }
+            await saveGeneral(g)
         }
     }
 
@@ -134,6 +146,7 @@ struct SettingsView: View {
             ai = s.ai
             savedAI = s.ai
             general = s.general
+            savedGeneral = s.general
         } catch { self.error = error.localizedDescription }
         await test()
     }
@@ -159,7 +172,12 @@ struct SettingsView: View {
 
     private func saveGeneral(_ g: GeneralSettings) async {
         do {
-            let _: GeneralSettings = try await api!.patch("/settings/general", g)
+            var body = g
+            body.userName = g.userName ?? ""  // always send it, so clearing the field clears the name
+            let saved: GeneralSettings = try await api!.patch("/settings/general", body)
+            savedGeneral = saved
+            if general == g { general = saved }  // show the cleaned-up name (extra spaces removed)
+            events.dataChanged()
             flash("Saved")
         } catch { self.error = error.localizedDescription }
     }

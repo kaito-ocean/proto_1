@@ -277,8 +277,10 @@ struct HabitEditor: View {
             Toggle("Measure an amount", isOn: $hasTarget)
             if hasTarget {
                 HStack {
-                    TextField("Target", text: $targetText).frame(width: 80)
-                    TextField("Unit (minutes, pages…)", text: Binding($input.unit, default: ""))
+                    TextField("Target", text: $targetText, prompt: Text("Target, e.g. 120"))
+                        .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 140)
+                    TextField("Unit", text: Binding($input.unit, default: ""), prompt: Text("Unit (minutes, pages…)"))
+                        .labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: .infinity)
                 }
             }
             if habit != nil { Toggle("Active", isOn: $input.active) }

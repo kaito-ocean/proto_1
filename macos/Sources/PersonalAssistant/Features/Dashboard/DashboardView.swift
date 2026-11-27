@@ -7,7 +7,8 @@ struct DashboardView: View {
     var openSection: (SidebarItem) -> Void
 
     @State private var summary: TodaySummary?
-    @State private var tasks: [TaskItem] = []
+    @State private var week: WeekReport?
+    @State private var userName: String?
     @State private var aiStatus: AIStatus?
     @State private var error: String?
     @State private var checkingAI = false
@@ -46,7 +47,7 @@ struct DashboardView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(greeting).font(.largeTitle.weight(.semibold))
+            Text(greeting + (userName.map { ", \($0)" } ?? (isLate ? ", night owl" : ""))).font(.largeTitle.weight(.semibold))
             Text(Date.now.formatted(date: .complete, time: .omitted)).foregroundStyle(.secondary)
         }
     }
@@ -164,17 +165,63 @@ struct DashboardView: View {
     }
 
     private var weekCard: some View {
-        Card(title: "This week", icon: "chart.bar") {
-            Chart(completedPerDay, id: \.day) { item in
-                BarMark(x: .value("Day", item.day, unit: .day), y: .value("Completed", item.count))
-                    .foregroundStyle(Color.accentColor.gradient)
-                    .cornerRadius(4)
+        Card(title: "Insights · this week", icon: "chart.bar") {
+            if let w = week {
+                HStack(spacing: 18) {
+                    insight("\(w.tasksCompleted)", "tasks done", trend(w.tasksCompleted, w.previousWeekTasksCompleted))
+                    insight("\(Int(w.habitCompletionRate * 100))%", "habit days", nil)
+                    insight(hours(w.minutesByCategory["study"] ?? 0), "studying", nil)
+                    insight("\(w.assignmentsCompleted)", "assignments done", nil)
+                }
+                Chart {
+                    ForEach(w.days, id: \.day) { d in
+                        BarMark(x: .value("Day", DayString.date(d.day) ?? .now, unit: .day),
+                                y: .value("Tasks", d.tasksCompleted))
+                            .foregroundStyle(by: .value("Series", "Tasks done"))
+                        if d.habitsTotal > 0 {
+                            LineMark(x: .value("Day", DayString.date(d.day) ?? .now, unit: .day),
+                                     y: .value("Habits", Double(d.habitsDone)))
+                                .foregroundStyle(by: .value("Series", "Habits done"))
+                                .symbol(.circle)
+                        }
+                    }
+                }
+                .chartForegroundStyleScale(["Tasks done": Color.accentColor, "Habits done": Color.green])
+                .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.abbreviated)) } }
+                .frame(height: 130)
+                if !w.minutesByCategory.isEmpty {
+                    Text("Scheduled: " + w.minutesByCategory.sorted { $0.value > $1.value }
+                        .map { "\($0.key.capitalized) \(hours($0.value))" }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if let best = w.bestHabit {
+                    Text("Most consistent habit: \(best)" + (w.habitToFocusOn.map { ". Could use some love: \($0)." } ?? "."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Button("Ask for a weekly report") { openSection(.assistant) }.buttonStyle(.link)
+            } else {
+                ProgressView()
             }
-            .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.abbreviated)) } }
-            .chartYAxis { AxisMarks(position: .leading) { _ in AxisGridLine(); AxisValueLabel() } }
-            .frame(height: 130)
-            Text("Tasks completed per day, last 7 days").font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    private func insight(_ value: String, _ label: String, _ trend: String?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value).font(.title3.weight(.semibold)).monospacedDigit()
+                if let trend { Text(trend).font(.caption).foregroundStyle(.secondary) }
+            }
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func trend(_ now: Int, _ before: Int) -> String? {
+        guard before > 0 || now > 0 else { return nil }
+        return now == before ? "= last wk" : now > before ? "↑ from \(before)" : "↓ from \(before)"
+    }
+
+    private func hours(_ minutes: Int) -> String {
+        minutes < 60 ? "\(minutes)m" : String(format: "%.1fh", Double(minutes) / 60)
     }
 
     private var aiCard: some View {
@@ -197,35 +244,25 @@ struct DashboardView: View {
 
     // MARK: Data
 
+    private var isLate: Bool { !(5..<22).contains(Calendar.current.component(.hour, from: .now)) }
+
     private var greeting: String {
         switch Calendar.current.component(.hour, from: .now) {
         case 5..<12: "Good morning"
         case 12..<17: "Good afternoon"
         case 17..<22: "Good evening"
-        default: "Hello, night owl"
-        }
-    }
-
-    private var completedPerDay: [(day: Date, count: Int)] {
-        let cal = Calendar.current
-        let today = cal.startOfDay(for: .now)
-        return (0..<7).reversed().map { offset in
-            let day = cal.date(byAdding: .day, value: -offset, to: today)!
-            let count = tasks.filter { $0.completedAt.map { cal.isDate($0, inSameDayAs: day) } ?? false }.count
-            return (day, count)
+        default: "Hello"
         }
     }
 
     private func load() async {
         guard let api else { return }
         do {
-            let weekAgo = Calendar.current.date(byAdding: .day, value: -7, to: .now)!
             async let s: TodaySummary = api.get("/dashboard/today")
-            async let t: [TaskItem] = api.get("/tasks", query: ["status": "completed", "limit": "1000",
-                                                               "sort": "-created_at"])
-            let (sum, done) = try await (s, t)
-            summary = sum
-            tasks = done.filter { ($0.completedAt ?? .distantPast) >= weekAgo }
+            async let w: WeekReport = api.get("/analytics/week")
+            async let st: AllSettings = api.get("/settings")
+            (summary, week) = try await (s, w)
+            userName = (try? await st)?.general.userName
             error = nil
         } catch is CancellationError {
         } catch { self.error = error.localizedDescription }

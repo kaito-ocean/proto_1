@@ -220,11 +220,17 @@ saved as a new note (via a confirmed `create_note`).
   5. On quit: send SIGTERM, wait up to ~5 s for uvicorn's graceful shutdown (DB sessions
      closed), then SIGKILL only if needed. The backend also exits on its own if its parent
      process disappears (guards against orphans if the app crashes).
+- **Reminders**: a background task in the backend scans every minute and inserts `notifications`
+  rows with a unique `dedupe_key`, so a reminder is never created twice (also across restarts).
+  Delivery goes through a `Channel` list (only in-app today), so desktop notifications can be added
+  without touching the scanner.
 - **Packaging the backend: PyInstaller (`--onedir`)**. Chosen over Nuitka because it is
   the most widely used and predictable on Apple Silicon, builds in seconds rather than
   minutes, and FastAPI/uvicorn/SQLAlchemy are well supported. `--onedir` (not `--onefile`)
   avoids unpacking to a temp folder on every launch → faster start, fewer Gatekeeper issues.
-  The folder goes in `PersonalAssistant.app/Contents/Resources/backend/`.
+  The folder goes in `PersonalAssistant.app/Contents/Resources/backend/`. `scripts/build_backend.sh`
+  runs the tests, packages, then starts the result once as a smoke test. Verified: it links only macOS
+  system libraries and runs with an empty environment.
 - **Data location**: production → `~/Library/Application Support/sudoAI/` (DB, logs);
   survives updates/reinstalls. Development → `backend/data/`.
 - **Dev vs prod**: In Debug builds, BackendManager runs `backend/.venv/bin/python run_backend.py`
@@ -233,8 +239,12 @@ saved as a new note (via a confirmed `create_note`).
   Set `SUDOAI_USE_BUNDLED=1` to test the packaged backend from a Debug build. Release builds
   run the bundled PyInstaller backend with data in Application Support.
 - **Distribution**: `scripts/build_app.sh` → `.app`; `scripts/make_dmg.sh` → DMG via
-  `hdiutil` (built into macOS). The app is signed ad-hoc for personal use (no paid Apple
-  developer account needed); first launch needs right-click → Open.
+  `hdiutil` (built into macOS); `scripts/install_app.sh` copies into /Applications. The app is
+  signed ad-hoc for personal use (no paid Apple developer account needed). A copy built on this Mac
+  opens normally; a downloaded copy would need right-click → Open once.
+- **Acceptance tests**: `scripts/acceptance_test.sh` launches the installed app and checks startup,
+  chat (incl. a tool call), persistence across restarts, Ollama-failure handling, graceful shutdown,
+  and that a force-killed app doesn't leave its backend running.
 
 ## 8. Security & privacy
 

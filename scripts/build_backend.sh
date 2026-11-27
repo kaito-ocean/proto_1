@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Packages the FastAPI backend into a self-contained folder (no Python install needed) using PyInstaller.
+# Output: backend/dist/sudoai-backend/sudoai-backend
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT/backend"
+
+echo "==> Running backend tests first"
+uv run pytest -q
+
+echo "==> Packaging with PyInstaller (onedir: starts faster and is more reliable than onefile)"
+uv run pyinstaller run_backend.py \
+  --name sudoai-backend --onedir --noconfirm --clean --log-level WARN \
+  --distpath dist --workpath build --specpath build \
+  --target-arch arm64 \
+  --collect-submodules uvicorn \
+  --collect-submodules app \
+  --exclude-module pytest --exclude-module tests --exclude-module tkinter
+
+echo "==> Smoke test: start the packaged backend and check /health"
+TMP="$(mktemp -d)"
+PORT=8799
+SUDOAI_DATA_DIR="$TMP" SUDOAI_PORT=$PORT SUDOAI_REMINDERS=0 ./dist/sudoai-backend/sudoai-backend >"$TMP/out.log" 2>&1 &
+PID=$!
+for _ in $(seq 1 60); do curl -sf "127.0.0.1:$PORT/health" >/dev/null && break; sleep 0.25; done
+if curl -sf "127.0.0.1:$PORT/health" | grep -q '"app":"sudoai"'; then
+  echo "    healthy"
+else
+  echo "error: packaged backend didn't start:"; cat "$TMP/out.log"; kill $PID 2>/dev/null; exit 1
+fi
+kill -TERM $PID; wait $PID 2>/dev/null || true
+rm -rf "$TMP"
+du -sh dist/sudoai-backend | awk '{print "==> Built backend/dist/sudoai-backend (" $1 ")"}'

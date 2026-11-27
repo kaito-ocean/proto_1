@@ -92,19 +92,21 @@ struct MainView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
-                Section {
-                    ForEach(SidebarItem.allCases.filter { $0 != .settings }) { item in
-                        Label(item.title, systemImage: item.icon).tag(item)
-                    }
+                ForEach(SidebarItem.allCases.filter { $0 != .settings }) { item in
+                    Label(item.title, systemImage: item.icon).tag(item)
                 }
-                Section {
-                    Label(SidebarItem.settings.title, systemImage: SidebarItem.settings.icon).tag(SidebarItem.settings)
-                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                // Pinned below the list so it always sits at the bottom of the sidebar.
+                SidebarBottomButton(item: .settings, selected: selection == .settings) { selection = .settings }
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210)
         } detail: {
             detail
                 .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        NotificationBell { selection = $0 }
+                    }
                     ToolbarItem(placement: .primaryAction) {
                         Button { showQuickAdd = true } label: { Label("Quick Add", systemImage: "plus") }
                             .keyboardShortcut("n", modifiers: [.command])
@@ -128,6 +130,33 @@ struct MainView: View {
         case .notes: NotesView(selected: $selectedNote)
         case .habits: HabitsView()
         case .goals: GoalsView()
+        }
+    }
+}
+
+private struct SidebarBottomButton: View {
+    let item: SidebarItem
+    let selected: Bool
+    var action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider()
+            Button(action: action) {
+                Label(item.title, systemImage: item.icon)
+                    .foregroundStyle(selected ? Color.white : Color.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8).padding(.vertical, 6)
+                    .background(selected ? Color.accentColor : hovering ? Color.primary.opacity(0.08) : .clear,
+                                in: RoundedRectangle(cornerRadius: 6))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .keyboardShortcut(",", modifiers: .command)
+            .help("Settings (⌘,)")
+            .padding(.horizontal, 10).padding(.vertical, 8)
         }
     }
 }

@@ -301,23 +301,34 @@ private struct ChatPane: View {
                 .lineLimit(1...8)
                 .focused($inputFocused)
                 .onSubmit(send)
-                .padding(10)
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .frame(minHeight: inputHeight)
                 .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator.opacity(0.6)))
             if model.isStreaming {
-                Button { model.stop() } label: { Image(systemName: "stop.circle.fill").font(.title2) }
+                Button { model.stop() } label: { sendIcon("stop.circle.fill") }
                     .buttonStyle(.borderless).help("Stop generating")
             } else {
-                Button(action: send) { Image(systemName: "arrow.up.circle.fill").font(.title2) }
+                Button(action: send) { sendIcon("arrow.up.circle.fill") }
                     .buttonStyle(.borderless)
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .help("Send")
+                    .help("Send (⏎)")
             }
         }
         .padding(14)
         .frame(maxWidth: 860)
         .frame(maxWidth: .infinity)
     }
+
+    /// Same height as a one-line message box, so the button lines up with it (and with the last line when it grows).
+    private func sendIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .resizable().scaledToFit()
+            .frame(width: 30, height: 30)
+            .frame(width: 38, height: inputHeight)
+    }
+
+    private let inputHeight: CGFloat = 38
 
     private func send() {
         guard !model.isStreaming else { return }

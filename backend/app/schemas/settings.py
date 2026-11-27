@@ -21,7 +21,17 @@ class AISettings(BaseModel):
         return v.rstrip("/")
 
 
+def _clean_name(v: str | None) -> str | None:
+    if v is None:
+        return None
+    v = " ".join(v.split())  # trim and collapse spaces; an empty name means "not set"
+    if len(v) > 50:
+        raise ValueError("Name must be 50 characters or fewer")
+    return v or None
+
+
 class GeneralSettings(BaseModel):
+    user_name: str | None = None  # what the assistant calls the user
     timezone: str = "UTC"
     date_format: Literal["MDY", "DMY", "YMD"] = "MDY"
     week_start: Literal["monday", "sunday"] = "monday"
@@ -32,6 +42,8 @@ class GeneralSettings(BaseModel):
         if v not in available_timezones():
             raise ValueError(f"Unknown time zone: {v}")
         return v
+
+    _name = field_validator("user_name")(classmethod(lambda cls, v: _clean_name(v)))
 
 
 class AISettingsPatch(BaseModel):
@@ -44,6 +56,7 @@ class AISettingsPatch(BaseModel):
 
 
 class GeneralSettingsPatch(BaseModel):
+    user_name: str | None = None
     timezone: str | None = None
     date_format: Literal["MDY", "DMY", "YMD"] | None = None
     week_start: Literal["monday", "sunday"] | None = None

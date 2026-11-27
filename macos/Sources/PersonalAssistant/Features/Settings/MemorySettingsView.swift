@@ -18,7 +18,9 @@ struct MemorySettingsSection: View {
             ForEach(memories) { m in
                 HStack {
                     if editing == m.id {
-                        TextField("Memory", text: $editText).onSubmit { Task { await save(m) } }
+                        TextField("Memory", text: $editText)
+                            .labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: .infinity)
+                            .onSubmit { Task { await save(m) } }
                         Button("Save") { Task { await save(m) } }
                         Button("Cancel") { editing = nil }
                     } else {
@@ -34,7 +36,8 @@ struct MemorySettingsSection: View {
                 }
             }
             HStack {
-                TextField("Add something to remember (e.g. “I study best before noon”)", text: $newMemory)
+                TextField("New memory", text: $newMemory, prompt: Text("Add something to remember (e.g. “I study best before noon”)"))
+                    .labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: .infinity)
                     .onSubmit { Task { await add() } }
                 Button("Add") { Task { await add() } }.disabled(newMemory.trimmingCharacters(in: .whitespaces).count < 3)
             }

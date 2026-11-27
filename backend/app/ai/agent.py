@@ -93,10 +93,17 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
     """Yields SSE events: delta, thinking, tool, action, done, error."""
     with SessionLocal() as db:
         tz = user_tz(db)
-        tz_name = settings_svc.get_general(db).timezone
+        general = settings_svc.get_general(db)
         memories = [m.content for m in db.scalars(select(Memory).order_by(Memory.id))]
-        prompt = system_prompt(tz_name, memories=memories, snapshot=_snapshot(db, tz))
+        # Rebuilt for every message, so a name change in Settings applies from the next message on.
+        prompt = system_prompt(general.timezone, memories=memories, snapshot=_snapshot(db, tz),
+                               user_name=general.user_name)
         messages = [{"role": "system", "content": prompt}] + _history(db, conv_id)
+        if general.user_name and messages[-1]["role"] == "user":
+            # Small models copy names from earlier replies. A note next to the newest message (sent to the
+            # model only, never saved) makes a name change in Settings stick immediately.
+            messages[-1] = {**messages[-1], "content": messages[-1]["content"]
+                            + f"\n\n[Note from the app, not the user: address the user as {general.user_name}.]"}
         tools = tool_schemas(notion_client is not None)
         ctx = ToolContext(db=db, tz=tz, notion=notion_client)
         proposed: dict[str, int] = {}  # dedupe identical proposals within one turn

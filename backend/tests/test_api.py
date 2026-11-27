@@ -130,3 +130,28 @@ def test_logs_never_contain_query_strings_or_content(client, tmp_path):
     log = (tmp_path / "logs" / "backend.log").read_text()
     assert "/api/tasks" in log
     assert "secret-search-term" not in log and "private-title" not in log
+
+
+def test_user_name_setting_and_prompt(client):
+    assert client.get("/api/settings").json()["general"]["user_name"] is None
+    conv = client.post("/api/conversations", json={}).json()["id"]
+    client.post(f"/api/conversations/{conv}/messages", json={"content": "hi"})
+    assert "don't guess one" in client.app.state.llm.last_messages[0]["content"]
+
+    assert client.patch("/api/settings/general", json={"user_name": "  Aru   B  "}).json()["user_name"] == "Aru B"
+    client.post(f"/api/conversations/{conv}/messages", json={"content": "hi again"})
+    assert "Always call them Aru B" in client.app.state.llm.last_messages[0]["content"]
+
+    # changing it applies to the very next message, even in the same conversation
+    client.patch("/api/settings/general", json={"user_name": "Aru"})
+    client.post(f"/api/conversations/{conv}/messages", json={"content": "and now?"})
+    prompt = client.app.state.llm.last_messages[0]["content"]
+    assert "Always call them Aru (" in prompt and "Aru B" not in prompt
+    assert client.app.state.llm.last_messages[-1]["content"].endswith("address the user as Aru.]")
+    # the note is never saved into the conversation
+    saved = [m["content"] for m in client.get(f"/api/conversations/{conv}").json()["messages"] if m["role"] == "user"]
+    assert saved == ["hi", "hi again", "and now?"]
+
+    assert client.patch("/api/settings/general", json={"user_name": "x" * 51}).status_code == 422
+    assert client.patch("/api/settings/general", json={"user_name": "   "}).json()["user_name"] is None  # cleared
+    assert client.patch("/api/settings/general", json={"timezone": "UTC"}).json()["user_name"] is None

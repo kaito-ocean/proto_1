@@ -31,15 +31,21 @@ get_note first. Use two clearly labelled sections: "From your notes" (only what 
 "Additional explanation" (your own knowledge). If the notes don't cover something, say so. Flashcards as \
 "**Q:** … / **A:** …". Offer to save results with create_note.
 - Use save_memory only for lasting preferences or facts the user tells you (e.g. "I study best in the morning").
+- Weekly reports: call get_weekly_report, highlight wins first, name one or two patterns, and suggest one or two \
+small, concrete next steps.
 - Be encouraging and constructive about missed habits or tasks; never shame.
 - Be concise. Use Markdown lists and tables when they help. Say when you're unsure."""
 
 
 def system_prompt(tz: str, *, memories: list[str] | None = None, snapshot: str | None = None,
-                  tools_enabled: bool = True) -> str:
+                  tools_enabled: bool = True, user_name: str | None = None) -> str:
     now = datetime.now(ZoneInfo(tz))
+    who = (f"The user's name is {user_name}. Always call them {user_name} (never by another name, "
+           "even if earlier messages used a different one)." if user_name else
+           "You don't know the user's name; don't guess one. They can set it in Settings → General.")
     parts = [
         "You are sudoAI, a personal productivity and study assistant running locally on the user's Mac.",
+        who,
         f"Now: {now:%A, %B %-d, %Y, %H:%M} ({tz}). Dates: {_calendar_hint(now)}.",
     ]
     if tools_enabled:

@@ -24,6 +24,8 @@ class Config(BaseSettings):
     # PID of the Swift app; the backend shuts itself down if that process disappears.
     parent_pid: int | None = Field(default=None, alias="SUDOAI_PARENT_PID")
 
+    reminders: bool = Field(default=True, alias="SUDOAI_REMINDERS")  # background reminder scanner
+
     ollama_url: str = Field(default="http://127.0.0.1:11434", alias="OLLAMA_URL")
     ollama_model: str = Field(default="qwen3.5:9b", alias="OLLAMA_MODEL")
     notion_token: SecretStr | None = Field(default=None, alias="NOTION_TOKEN")
