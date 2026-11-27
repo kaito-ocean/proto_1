@@ -46,6 +46,11 @@ struct TelegramSettingsSection: View {
                         set: { on in Task { await setSharing(true, inGroups: on) } }))
                         .padding(.leading, 20)
                         .help("Everyone in the group sees the answer, including event details. Off: groups only get free/busy times.")
+                    Toggle("Also people I haven't approved", isOn: Binding(
+                        get: { sharing?.scheduleEveryone == true },
+                        set: { on in Task { await setSharing(true, everyone: on) } }))
+                        .padding(.leading, 20)
+                        .help("Anyone who messages the bot (except blocked people) can ask about your schedule, without your approval. They get nothing else.")
                 }
                 Toggle("Pause for everyone except me", isOn: Binding(
                     get: { status?.paused == true },
@@ -176,8 +181,11 @@ struct TelegramSettingsSection: View {
         do { status = try await api?.put("/telegram/pause", Body(paused: on)) } catch { self.error = error.localizedDescription }
     }
 
-    private func setSharing(_ on: Bool, inGroups: Bool? = nil) async {
-        do { sharing = try await api?.put("/telegram/sharing", SharingSettings(schedule: on, scheduleInGroups: inGroups ?? (on ? sharing?.scheduleInGroups : false))) }
+    private func setSharing(_ on: Bool, inGroups: Bool? = nil, everyone: Bool? = nil) async {
+        let body = SharingSettings(schedule: on,
+                                   scheduleInGroups: inGroups ?? (on ? sharing?.scheduleInGroups : false),
+                                   scheduleEveryone: everyone ?? (on ? sharing?.scheduleEveryone : false))
+        do { sharing = try await api?.put("/telegram/sharing", body) }
         catch { self.error = error.localizedDescription }
     }
 

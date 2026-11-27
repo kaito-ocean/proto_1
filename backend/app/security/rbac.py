@@ -63,6 +63,7 @@ CATEGORY_LABELS = {
 OWNER_SETTING = "telegram_owner_id"
 SHARE_SCHEDULE_SETTING = "share_schedule_with_approved"
 SHARE_SCHEDULE_GROUPS_SETTING = "share_schedule_in_groups"
+SHARE_SCHEDULE_PUBLIC_SETTING = "share_schedule_with_everyone"
 SCHEDULE = frozenset({Category.CALENDAR_DETAILS, Category.CALENDAR_AVAILABILITY})
 
 
@@ -121,6 +122,12 @@ def schedule_in_groups(db: Session) -> bool:
     return bool(row and row.value)
 
 
+def schedule_public(db: Session) -> bool:
+    """Owner's choice: people waiting for approval may ask about the calendar too (and nothing else)."""
+    row = db.get(Setting, SHARE_SCHEDULE_PUBLIC_SETTING)
+    return bool(row and row.value) and schedule_shared(db)
+
+
 def _set_flag(db: Session, key: str, on: bool) -> None:
     row = db.get(Setting, key)
     if row:
@@ -130,10 +137,12 @@ def _set_flag(db: Session, key: str, on: bool) -> None:
     db.commit()
 
 
-def set_schedule_shared(db: Session, on: bool, in_groups: bool | None = None) -> None:
+def set_schedule_shared(db: Session, on: bool, in_groups: bool | None = None, everyone: bool | None = None) -> None:
     _set_flag(db, SHARE_SCHEDULE_SETTING, on)
     if in_groups is not None:
         _set_flag(db, SHARE_SCHEDULE_GROUPS_SETTING, in_groups)
+    if everyone is not None:
+        _set_flag(db, SHARE_SCHEDULE_PUBLIC_SETTING, everyone)
 
 
 # ---------- resolving who's asking ----------
@@ -164,6 +173,11 @@ def resolve(db: Session, telegram_user_id: int) -> Principal:
     if u is None:
         return Principal(role=Role.PENDING, telegram_user_id=telegram_user_id, display="unknown")
     role = Role(u.role) if u.role in (r.value for r in Role) and u.role != Role.SUPER_USER.value else Role.BLOCKED
+    if role == Role.PENDING and schedule_public(db):
+        # Not approved, but the owner lets anyone ask about the schedule: chat limited to the calendar.
+        return Principal(role=Role.READ_ONLY, telegram_user_id=telegram_user_id, user_id=u.id,
+                         categories=frozenset({Category.GENERAL_AI}) | SCHEDULE,
+                         display=name or str(telegram_user_id), group_extra=extra)
     cats = frozenset(Category(p.category) for p in u.permissions if p.category in Category._value2member_map_) \
         if role == Role.READ_ONLY else frozenset()
     if Category.GENERAL_AI in cats and schedule_shared(db):

@@ -287,7 +287,7 @@ def test_schedule_sharing_applies_to_approved_people_only(env):
         p = user(db, GUEST)  # general AI only
         assert not rbac.authorize(p, Perm.AUTHORIZED_READ, Category.CALENDAR_DETAILS)[0]
         r = env.put("/api/telegram/sharing", json={"schedule": True})
-        assert r.json() == {"schedule": True, "schedule_in_groups": False}
+        assert r.json() == {"schedule": True, "schedule_in_groups": False, "schedule_everyone": False}
         p = rbac.resolve(db, GUEST)
         assert rbac.authorize(p, Perm.AUTHORIZED_READ, Category.CALENDAR_DETAILS)[0]
         assert rbac.authorize(p, Perm.AUTHORIZED_READ, Category.CALENDAR_AVAILABILITY)[0]
@@ -304,7 +304,8 @@ def test_schedule_sharing_applies_to_approved_people_only(env):
         env.put("/api/telegram/sharing", json={"schedule": False})
         rbac.set_categories(db, u.id, [Category.GENERAL_AI])
         assert not rbac.authorize(rbac.resolve(db, GUEST), Perm.AUTHORIZED_READ, Category.CALENDAR_DETAILS)[0]
-    assert env.get("/api/telegram/sharing").json() == {"schedule": False, "schedule_in_groups": False}
+    assert env.get("/api/telegram/sharing").json() == {"schedule": False, "schedule_in_groups": False,
+                                                       "schedule_everyone": False}
 
 
 def test_schedule_details_in_groups_only_when_owner_allows(env):
@@ -314,7 +315,7 @@ def test_schedule_details_in_groups_only_when_owner_allows(env):
         assert not rbac.authorize(rbac.in_group(rbac.resolve(db, GUEST), -1), Perm.AUTHORIZED_READ,
                                   Category.CALENDAR_DETAILS)[0]
         r = env.put("/api/telegram/sharing", json={"schedule": True, "schedule_in_groups": True})
-        assert r.json() == {"schedule": True, "schedule_in_groups": True}
+        assert r.json() == {"schedule": True, "schedule_in_groups": True, "schedule_everyone": False}
         g = rbac.in_group(rbac.resolve(db, GUEST), -1)
         assert rbac.authorize(g, Perm.AUTHORIZED_READ, Category.CALENDAR_DETAILS)[0]
         assert not rbac.authorize(g, Perm.AUTHORIZED_READ, Category.TASKS)[0]
@@ -324,3 +325,23 @@ def test_schedule_details_in_groups_only_when_owner_allows(env):
         env.put("/api/telegram/sharing", json={"schedule": False})  # main switch off: groups off too
         g = rbac.in_group(rbac.resolve(db, GUEST), -1)
         assert not rbac.authorize(g, Perm.AUTHORIZED_READ, Category.CALENDAR_DETAILS)[0]
+
+
+def test_anyone_can_see_schedule_without_approval_when_owner_allows(env):
+    with SessionLocal() as db:
+        rbac.register(db, STRANGER, display_name="New person")
+        assert rbac.resolve(db, STRANGER).role == Role.PENDING
+        env.put("/api/telegram/sharing", json={"schedule": True, "schedule_in_groups": True, "schedule_everyone": True})
+        p = rbac.resolve(db, STRANGER)
+        assert p.role == Role.READ_ONLY and guest_chat.gate(p) is None  # may chat now
+        assert rbac.authorize(p, Perm.AUTHORIZED_READ, Category.CALENDAR_DETAILS)[0]
+        for cat in (Category.TASKS, Category.NOTES_PERSONAL, Category.ACADEMICS, Category.GROUP_SUMMARIES):
+            assert not rbac.authorize(p, Perm.AUTHORIZED_READ, cat)[0]  # schedule only
+        assert not rbac.authorize(p, Perm.OWNER_WRITE, None)[0] and not rbac.authorize(p, Perm.OWNER_READ, None)[0]
+        assert rbac.authorize(rbac.in_group(p, -1), Perm.AUTHORIZED_READ, Category.CALENDAR_DETAILS)[0]
+        u = rbac.register(db, GUEST, display_name="Blocked person")
+        rbac.block(db, u.id)
+        assert rbac.resolve(db, GUEST).role == Role.BLOCKED  # blocked stays blocked
+        r = env.put("/api/telegram/sharing", json={"schedule": False, "schedule_everyone": True})
+        assert r.json()["schedule_everyone"] is False  # needs the main switch
+        assert rbac.resolve(db, STRANGER).role == Role.PENDING
