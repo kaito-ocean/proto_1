@@ -15,7 +15,7 @@ from sqlalchemy import select
 from app.ai.agent import resolve_action
 from app.channels import guest_chat
 from app.channels.telegram.client import TelegramClient, TelegramError
-from app.channels.telegram import canvas_commands
+from app.channels.telegram import academic_commands, canvas_commands
 from app.channels.telegram.format import esc, md_to_html, split
 from app.db.models import AssistantUser, Conversation, Setting, UserApprovalRequest
 from app.db.session import SessionLocal
@@ -41,6 +41,10 @@ HELP_OWNER = ("<b>Owner commands</b>\n/pending: people waiting for approval\n/us
               "/newchat: start a fresh conversation\nAnything else: talk to your assistant as usual. "
               "Changes come with Confirm / Cancel buttons.\n\n" + canvas_commands.OWNER_HELP_LINE)
 
+
+def academic_help() -> str:
+    return "<b>Academics</b>\n" + "\n".join(academic_commands.HELP)
+
 COMMANDS: dict[str, Perm] = {
     "start": Perm.PUBLIC_READ, "help": Perm.PUBLIC_READ,
     "admin": Perm.OWNER_ADMIN, "pending": Perm.OWNER_ADMIN, "users": Perm.OWNER_ADMIN,
@@ -53,6 +57,11 @@ COMMANDS: dict[str, Perm] = {
     **{c: Perm.OWNER_ADMIN for c in canvas_commands.OWNER_COMMANDS},
 }
 COMMAND_CATEGORIES: dict[str, Category] = {c: Category.ACADEMICS for c in canvas_commands.READ_COMMANDS}
+for _name, (_perm, _cat, _fn) in academic_commands.HANDLERS.items():
+    if _name not in COMMANDS:  # never shadow an existing command
+        COMMANDS[_name] = _perm
+        if _cat is not None:
+            COMMAND_CATEGORIES[_name] = _cat
 
 
 def _get_state() -> dict:
@@ -491,8 +500,21 @@ class TelegramBot:
         if name in canvas_commands.READ_COMMANDS or name in canvas_commands.OWNER_COMMANDS:
             await self._cmd_canvas(name, principal, chat_id, args)
             return
+        if name in academic_commands.HANDLERS:
+            await self._cmd_academic(name, principal, chat_id, args)
+            return
         handler = getattr(self, f"_cmd_{name}")
         await handler(principal, chat_id, args)
+
+    async def _cmd_academic(self, name: str, p: Principal, chat_id: int, args) -> None:
+        """Academic commands (already authorized). A failure never breaks the bot."""
+        try:
+            text = await academic_commands.HANDLERS[name][2](self.app, p, list(args))
+        except Exception:
+            log.exception("Academic command /%s failed", name)
+            text = "⚠️ That isn't available right now. Try again later."
+        for chunk in split(text):
+            await self.client.send(chat_id, chunk)
 
     async def _cmd_canvas(self, name: str, p: Principal, chat_id: int, args) -> None:
         """Canvas commands (already authorized above). Never lets a Canvas problem break the bot."""
@@ -520,7 +542,8 @@ class TelegramBot:
 
     async def _cmd_help(self, p: Principal, chat_id: int, args) -> None:
         if p.is_owner:
-            await self.client.send(chat_id, HELP_OWNER)
+            for chunk in split(HELP_OWNER + "\n\n" + academic_help()):
+                await self.client.send(chat_id, chunk)
             return
         if p.role == Role.PENDING:
             await self.client.send(chat_id, esc(guest_chat.PENDING_TEXT))

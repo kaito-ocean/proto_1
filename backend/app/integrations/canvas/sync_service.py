@@ -254,6 +254,12 @@ class CanvasSync:
                 db.rollback()
                 log.exception("Copying Canvas into School failed")
                 problems.append("Copying into the School page failed (see backend log)")
+        try:
+            from app.academic.manager import after_canvas_sync
+            changes["academic"] = after_canvas_sync(db)
+        except Exception:
+            db.rollback()
+            log.exception("Academic follow-up after Canvas sync failed")
         run.changes = changes
         db.commit()
         return problems

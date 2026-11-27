@@ -13,6 +13,7 @@ from datetime import date, datetime, timezone
 
 from sqlalchemy import (
     BigInteger,
+    LargeBinary,
     JSON,
     Boolean,
     Date,
@@ -148,6 +149,7 @@ class Course(TimestampMixin, Base):
     # wrote, so edits made in sudoAI are kept until Canvas itself changes that field.
     canvas_course_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
     canvas_snapshot: Mapped[dict | None] = mapped_column(JSON)
+    credits: Mapped[float | None] = mapped_column(Float)          # for GPA (v3.0)
 
     assignments: Mapped[list[Assignment]] = relationship(back_populates="course", cascade="all, delete-orphan")
     notes: Mapped[list[Note]] = relationship(back_populates="course")
@@ -166,7 +168,12 @@ class Assignment(TimestampMixin, Base):
     materials: Mapped[list | None] = mapped_column(JSON)  # links / file paths (uploads come later)
     canvas_assignment_id: Mapped[int | None] = mapped_column(BigInteger, index=True)  # copied from Canvas (v2.1)
     canvas_snapshot: Mapped[dict | None] = mapped_column(JSON)
+    # Academic planning (v3.0): your own estimates override the automatic ones
+    difficulty: Mapped[int | None] = mapped_column(Integer)          # 1 (easy) … 5 (hard)
+    estimate_minutes: Mapped[int | None] = mapped_column(Integer)
     course: Mapped[Course] = relationship(back_populates="assignments")
+    milestones: Mapped[list[Milestone]] = relationship(back_populates="assignment", cascade="all, delete-orphan",
+                                                       order_by="Milestone.ordinal")
 
     @property
     def course_name(self) -> str | None:
@@ -554,3 +561,229 @@ class CanvasSyncRun(Base):
     changes: Mapped[dict | None] = mapped_column(JSON)               # {"new_assignments": n, "deadline_changes": [...]}
     requests: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(String(500))
+
+
+# ---------- Academic Intelligence (v3.0) ----------
+# Courses and assignments are the School rows above (hand-made or copied from Canvas): one identity everywhere.
+
+class Milestone(TimestampMixin, Base):
+    """A step of an assignment (from its instructions, or added by you)."""
+    __tablename__ = "academic_milestones"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    assignment_id: Mapped[int] = mapped_column(ForeignKey("assignments.id", ondelete="CASCADE"), index=True)
+    ordinal: Mapped[int] = mapped_column(Integer, default=0)
+    title: Mapped[str] = mapped_column(String(300))
+    detail: Mapped[str | None] = mapped_column(Text)
+    minutes: Mapped[int] = mapped_column(Integer, default=30)
+    due_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    depends_on: Mapped[list | None] = mapped_column(JSON)          # ordinals of earlier steps
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+    done_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    source: Mapped[str] = mapped_column(String(20), default="ai")   # ai | template | manual
+    assignment: Mapped[Assignment] = relationship(back_populates="milestones")
+
+
+class StudySession(TimestampMixin, Base):
+    """Planned or logged study time. Planned sessions become calendar events only after you confirm."""
+    __tablename__ = "academic_study_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    assignment_id: Mapped[int | None] = mapped_column(ForeignKey("assignments.id", ondelete="SET NULL"), index=True)
+    course_id: Mapped[int | None] = mapped_column(ForeignKey("courses.id", ondelete="SET NULL"), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    start_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    end_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    status: Mapped[str] = mapped_column(String(20), default="proposed")  # proposed | scheduled | done | missed | skipped
+    plan_id: Mapped[str | None] = mapped_column(String(40), index=True)  # sessions proposed together
+    event_id: Mapped[int | None] = mapped_column(Integer)               # local event, once scheduled
+    google_event_id: Mapped[str | None] = mapped_column(String(1024))   # Google event, once scheduled
+    minutes_done: Mapped[int | None] = mapped_column(Integer)
+    reason: Mapped[str | None] = mapped_column(String(500))             # why this was planned (priority explanation)
+
+
+class AcademicDocument(TimestampMixin, Base):
+    __tablename__ = "academic_documents"
+    __table_args__ = (UniqueConstraint("sha256", name="uq_document_content"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    course_id: Mapped[int | None] = mapped_column(ForeignKey("courses.id", ondelete="SET NULL"), index=True)
+    title: Mapped[str] = mapped_column(String(500))
+    filename: Mapped[str] = mapped_column(String(500))
+    category: Mapped[str] = mapped_column(String(30), default="notes")  # lecture_notes | textbook | slides | homework |
+    #                                         study_guide | exam_review | paper | notes | syllabus | transcript | other
+    mime: Mapped[str | None] = mapped_column(String(120))
+    source: Mapped[str] = mapped_column(String(20), default="upload")  # upload | telegram | canvas | lecture
+    semester: Mapped[str | None] = mapped_column(String(50))
+    topics: Mapped[list | None] = mapped_column(JSON)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    replaces_id: Mapped[int | None] = mapped_column(Integer)          # earlier version of the same file
+    sha256: Mapped[str] = mapped_column(String(64))
+    path: Mapped[str | None] = mapped_column(String(1000))            # stored copy in the data folder
+    pages: Mapped[int | None] = mapped_column(Integer)
+    chars: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | indexed | failed
+    error: Mapped[str | None] = mapped_column(String(500))
+    ocr: Mapped[bool] = mapped_column(Boolean, default=False)
+    lecture_id: Mapped[int | None] = mapped_column(Integer)
+    chunks: Mapped[list[DocumentChunk]] = relationship(back_populates="document", cascade="all, delete-orphan")
+
+
+class DocumentChunk(Base):
+    __tablename__ = "academic_document_chunks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("academic_documents.id", ondelete="CASCADE"), index=True)
+    ordinal: Mapped[int] = mapped_column(Integer)
+    page: Mapped[int | None] = mapped_column(Integer)                 # page / slide / sheet number
+    section: Mapped[str | None] = mapped_column(String(300))
+    start_s: Mapped[float | None] = mapped_column(Float)              # transcripts: seconds into the recording
+    text: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[bytes | None] = mapped_column(LargeBinary)
+    embed_model: Mapped[str | None] = mapped_column(String(100))
+    document: Mapped[AcademicDocument] = relationship(back_populates="chunks")
+
+
+class Flashcard(TimestampMixin, Base):
+    __tablename__ = "academic_flashcards"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    course_id: Mapped[int | None] = mapped_column(ForeignKey("courses.id", ondelete="SET NULL"), index=True)
+    document_id: Mapped[int | None] = mapped_column(ForeignKey("academic_documents.id", ondelete="SET NULL"))
+    deck: Mapped[str] = mapped_column(String(200), default="General")
+    kind: Mapped[str] = mapped_column(String(20), default="qa")       # qa | definition | formula | mcq | compare
+    front: Mapped[str] = mapped_column(Text)
+    back: Mapped[str] = mapped_column(Text)
+    choices: Mapped[list | None] = mapped_column(JSON)
+    source_ref: Mapped[str | None] = mapped_column(String(500))       # "Lecture 3.pdf, p. 4"
+    # SM-2 state
+    ease: Mapped[float] = mapped_column(Float, default=2.5)
+    interval_days: Mapped[float] = mapped_column(Float, default=0)
+    repetitions: Mapped[int] = mapped_column(Integer, default=0)
+    due_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+    last_reviewed: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    correct: Mapped[int] = mapped_column(Integer, default=0)
+    incorrect: Mapped[int] = mapped_column(Integer, default=0)
+    suspended: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class FlashcardReview(Base):
+    __tablename__ = "academic_flashcard_reviews"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    card_id: Mapped[int] = mapped_column(ForeignKey("academic_flashcards.id", ondelete="CASCADE"), index=True)
+    grade: Mapped[int] = mapped_column(Integer)                       # 0..5 (SM-2)
+    interval_after: Mapped[float] = mapped_column(Float)
+    reviewed_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+
+
+class Quiz(TimestampMixin, Base):
+    __tablename__ = "academic_quizzes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    course_id: Mapped[int | None] = mapped_column(ForeignKey("courses.id", ondelete="SET NULL"), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    questions: Mapped[list] = mapped_column(JSON)                     # [{q, type, choices?, answer, explanation, source}]
+    sources: Mapped[list | None] = mapped_column(JSON)
+
+
+class QuizAttempt(Base):
+    __tablename__ = "academic_quiz_attempts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    quiz_id: Mapped[int] = mapped_column(ForeignKey("academic_quizzes.id", ondelete="CASCADE"), index=True)
+    answers: Mapped[list] = mapped_column(JSON)
+    results: Mapped[list] = mapped_column(JSON)                       # [{correct, feedback}]
+    score: Mapped[float] = mapped_column(Float)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class GradeCategory(TimestampMixin, Base):
+    __tablename__ = "academic_grade_categories"
+    __table_args__ = (UniqueConstraint("course_id", "name", name="uq_grade_category"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    weight: Mapped[float] = mapped_column(Float)                      # percent of the course grade
+    drop_lowest: Mapped[int] = mapped_column(Integer, default=0)
+    source: Mapped[str] = mapped_column(String(20), default="manual") # syllabus | manual
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=False)   # syllabus extraction you checked
+    match: Mapped[list | None] = mapped_column(JSON)                  # words that put an assignment in this category
+
+
+class GradeEntry(TimestampMixin, Base):
+    __tablename__ = "academic_grades"
+    __table_args__ = (UniqueConstraint("canvas_assignment_id", name="uq_grade_canvas"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    category_id: Mapped[int | None] = mapped_column(ForeignKey("academic_grade_categories.id", ondelete="SET NULL"))
+    title: Mapped[str] = mapped_column(String(300))
+    points_earned: Mapped[float | None] = mapped_column(Float)       # None = not graded yet (planned / what-if)
+    points_possible: Mapped[float] = mapped_column(Float)
+    graded_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    source: Mapped[str] = mapped_column(String(20), default="manual") # canvas | manual
+    canvas_assignment_id: Mapped[int | None] = mapped_column(BigInteger)
+    excused: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class PastTerm(Base):
+    """Earlier semesters for cumulative GPA (entered by you)."""
+    __tablename__ = "academic_past_terms"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    credits: Mapped[float] = mapped_column(Float)
+    gpa: Mapped[float] = mapped_column(Float)
+    official: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class SyllabusFact(TimestampMixin, Base):
+    __tablename__ = "academic_syllabus_facts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    category: Mapped[str] = mapped_column(String(40), index=True)    # grading | exam_date | late_policy | …
+    label: Mapped[str | None] = mapped_column(String(200))            # e.g. "Midterm", "Homework"
+    value: Mapped[str] = mapped_column(Text)
+    number: Mapped[float | None] = mapped_column(Float)               # e.g. a percentage
+    date: Mapped[str | None] = mapped_column(String(10))              # YYYY-MM-DD when a date was resolved
+    source: Mapped[str] = mapped_column(String(300))                  # "Canvas syllabus page" / file name
+    section: Mapped[str | None] = mapped_column(String(300))          # heading or page where it was found
+    excerpt: Mapped[str | None] = mapped_column(Text)                 # the original words
+    confidence: Mapped[str] = mapped_column(String(10), default="medium")  # high | medium | low
+    method: Mapped[str] = mapped_column(String(20), default="pattern")     # pattern | ai | manual
+    verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    superseded: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Lecture(TimestampMixin, Base):
+    __tablename__ = "academic_lectures"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    course_id: Mapped[int | None] = mapped_column(ForeignKey("courses.id", ondelete="SET NULL"), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    recorded_on: Mapped[date | None] = mapped_column(Date)
+    audio_path: Mapped[str] = mapped_column(String(1000))
+    sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    duration_s: Mapped[float | None] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(String(20), default="queued")  # queued | transcribing | summarizing | done | failed
+    progress: Mapped[float] = mapped_column(Float, default=0)
+    done_until_s: Mapped[float] = mapped_column(Float, default=0)     # resume point
+    error: Mapped[str | None] = mapped_column(String(500))
+    summary: Mapped[str | None] = mapped_column(Text)
+    document_id: Mapped[int | None] = mapped_column(Integer)          # the transcript as a searchable document
+    segments: Mapped[list[TranscriptSegment]] = relationship(back_populates="lecture", cascade="all, delete-orphan",
+                                                              order_by="TranscriptSegment.start_s")
+
+
+class TranscriptSegment(Base):
+    __tablename__ = "academic_transcript_segments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    lecture_id: Mapped[int] = mapped_column(ForeignKey("academic_lectures.id", ondelete="CASCADE"), index=True)
+    start_s: Mapped[float] = mapped_column(Float)
+    end_s: Mapped[float] = mapped_column(Float)
+    speaker: Mapped[str | None] = mapped_column(String(40))
+    text: Mapped[str] = mapped_column(Text)
+    corrected: Mapped[bool] = mapped_column(Boolean, default=False)
+    lecture: Mapped[Lecture] = relationship(back_populates="segments")
+
+
+class AcademicJob(TimestampMixin, Base):
+    """Long work in the background (indexing, transcription) with progress; resumed after a restart."""
+    __tablename__ = "academic_jobs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(30))                     # index_document | transcribe | embed
+    ref_id: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)  # queued | running | done | failed
+    progress: Mapped[float] = mapped_column(Float, default=0)
+    message: Mapped[str | None] = mapped_column(String(500))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)

@@ -113,6 +113,8 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
                 CalendarSync.clear_all(db)
         app.state.on_google_disconnect = _forget_google
         app.state.canvas = CanvasState(config, transport=canvas_transport)
+        from app.academic import bootstrap as academic_bootstrap
+        academic_bootstrap.start(app.state)
         app.state.telegram = TelegramBot(app.state, transport=telegram_transport)
         if config.auth_token is None:
             log.warning("SUDOAI_AUTH_TOKEN not set: API auth disabled (development only)")

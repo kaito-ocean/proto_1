@@ -53,6 +53,17 @@ GROUPS: dict[str, tuple[set[str], str]] = {
     "programs": ({"list_programs", "run_program"},
                  r"\b(open|launch|run|start|program|app|quit|script|запусти|открой)\b"),
 }
+
+
+def register_group(name: str, tools: set[str], regex: str) -> None:
+    """Modules (e.g. the academic system) add their own tool groups."""
+    tools = set(tools) | (GROUPS[name][0] if name in GROUPS else set())
+    GROUPS[name] = (tools, regex)
+    _COMPILED[name] = re.compile(regex, re.I)
+    for t in tools:
+        _TOOL_GROUP[t] = name
+
+
 ALWAYS = {"get_daily_summary"}  # cheap, and lets the model look things up when nothing else matched
 _COMPILED = {g: re.compile(rx, re.I) for g, (_, rx) in GROUPS.items()}
 _TOOL_GROUP = {t: g for g, (tools, _) in GROUPS.items() for t in tools}

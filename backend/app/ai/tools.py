@@ -837,6 +837,9 @@ TOOLS.update({t.name: t for t in CANVAS_TOOLS})
 from app.ai.crud_tools import CRUD_TOOLS  # noqa: E402
 
 TOOLS.update({t.name: t for t in CRUD_TOOLS})
+from app.ai.academic_tools import ACADEMIC_PERMISSIONS, ACADEMIC_TOOLS  # noqa: E402
+
+TOOLS.update({t.name: t for t in ACADEMIC_TOOLS})
 
 
 # ---------- permission classification of every tool ----------
@@ -879,6 +882,7 @@ TOOL_PERMISSIONS: dict[str, tuple[Perm, Category | None]] = {
     "canvas_calendar": (A, Category.ACADEMICS), "canvas_syllabus": (A, Category.ACADEMICS),
     "academic_workload": (R, None),
 }
+TOOL_PERMISSIONS.update(ACADEMIC_PERMISSIONS)
 _missing = set(TOOLS) - set(TOOL_PERMISSIONS)
 if _missing:
     raise RuntimeError(f"Tools without a permission classification: {sorted(_missing)}")

@@ -17,5 +17,6 @@ def setup_logging(log_dir: Path, dev: bool) -> None:
     root.setLevel(logging.DEBUG if dev else logging.INFO)
     # These log full URLs (query strings can contain search text) or low-level HTTP chatter.
     # Our own middleware logs method, path, status and timing instead.
-    for noisy in ("httpx", "httpcore", "uvicorn.access"):
+    # (httpx2 comes with huggingface-hub, used to fetch Whisper models; it logs full URLs incl. tokens at INFO)
+    for noisy in ("httpx", "httpx2", "httpcore", "httpcore2", "huggingface_hub", "faster_whisper", "uvicorn.access"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
