@@ -17,6 +17,7 @@ struct DashboardView: View {
     @State private var telegramBusy = false
     @State private var error: String?
     @State private var checkingAI = false
+    @State private var editingHabit: Habit?
 
     var body: some View {
         ScrollView {
@@ -43,6 +44,7 @@ struct DashboardView: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Dashboard")
+        .sheet(item: $editingHabit) { HabitEditor(habit: $0) { events.dataChanged() } }
         .task(id: events.dataVersion) { await load() }
         .task { await checkAI() }
     }
@@ -150,7 +152,7 @@ struct DashboardView: View {
                 }
                 VStack(spacing: 6) {
                     ForEach(today) { h in
-                        HabitCheckRow(habit: h.asHabit)
+                        HabitCheckRow(habit: h.asHabit, onEdit: { editingHabit = h.asHabit })
                     }
                 }
             }

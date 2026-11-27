@@ -8,8 +8,7 @@ struct HabitsView: View {
     @State private var habits: [Habit] = []
     @State private var completion: [DayCompletion] = []
     @State private var showInactive = false
-    @State private var editing: Habit?
-    @State private var creating = false
+    @State private var sheet: HabitSheet?
     @State private var error: String?
 
     var body: some View {
@@ -18,7 +17,7 @@ struct HabitsView: View {
                 HStack {
                     Toggle("Show paused habits", isOn: $showInactive).toggleStyle(.checkbox)
                     Spacer()
-                    Button { creating = true } label: { Label("New habit", systemImage: "plus") }
+                    Button { sheet = .new } label: { Label("New habit", systemImage: "plus") }
                 }
                 if let error { ErrorBanner(message: error) { self.error = nil } }
                 if habits.isEmpty {
@@ -27,7 +26,7 @@ struct HabitsView: View {
                     } description: {
                         Text("Track routines like exercise, reading or sleep. Missed days are fine; streaks just start again.")
                     } actions: {
-                        Button("Add Habit") { creating = true }
+                        Button("Add Habit") { sheet = .new }
                     }
                     .frame(minHeight: 300)
                 } else {
@@ -35,7 +34,7 @@ struct HabitsView: View {
                     trendCard
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: 16)], spacing: 16) {
                         ForEach(habits) { h in
-                            HabitCard(habit: h, onEdit: { editing = h })
+                            HabitCard(habit: h, onEdit: { sheet = .edit(h) })
                         }
                     }
                 }
@@ -44,8 +43,12 @@ struct HabitsView: View {
         }
         .navigationTitle("Habits")
         .task(id: "\(showInactive)|\(events.dataVersion)") { await load() }
-        .sheet(isPresented: $creating) { HabitEditor(habit: nil) { events.dataChanged() } }
-        .sheet(item: $editing) { HabitEditor(habit: $0) { events.dataChanged() } }
+        .sheet(item: $sheet) { s in
+            switch s {
+            case .new: HabitEditor(habit: nil) { events.dataChanged() }
+            case .edit(let h): HabitEditor(habit: h) { events.dataChanged() }
+            }
+        }
     }
 
     private var active: [Habit] { habits.filter(\.active) }
@@ -55,7 +58,7 @@ struct HabitsView: View {
         return Card(title: "Today · \(done) of \(active.count) done", icon: "checklist") {
             ProgressView(value: Double(done), total: Double(max(active.count, 1)))
             VStack(spacing: 6) {
-                ForEach(active) { HabitCheckRow(habit: $0) }
+                ForEach(active) { h in HabitCheckRow(habit: h, onEdit: { sheet = .edit(h) }) }
             }
         }
     }
@@ -85,11 +88,20 @@ struct HabitsView: View {
     }
 }
 
+/// Which habit form is open (one sheet for both, so it always opens reliably).
+enum HabitSheet: Identifiable {
+    case new
+    case edit(Habit)
+    var id: String { if case .edit(let h) = self { "edit-\(h.id)" } else { "new" } }
+}
+
 /// Check off a habit for today. Habits with a numeric target ask for the amount.
+/// Click the habit's name (or right-click → Edit) to change it.
 struct HabitCheckRow: View {
     @Environment(\.api) private var api
     @Environment(DataEvents.self) private var events
     let habit: Habit
+    var onEdit: (() -> Void)? = nil
     @State private var askValue = false
     @State private var value = ""
 
@@ -102,7 +114,13 @@ struct HabitCheckRow: View {
                     .font(.title3).foregroundStyle(done ? Color.green : .secondary)
             }
             .buttonStyle(.plain)
-            Text(habit.name)
+            if let onEdit {
+                Button(action: onEdit) { Text(habit.name).foregroundStyle(.primary) }
+                    .buttonStyle(.plain)
+                    .help("Edit this habit")
+            } else {
+                Text(habit.name)
+            }
             if let t = habit.targetValue {
                 Text("\(fmt(habit.stats?.todayValue ?? 0)) / \(fmt(t)) \(habit.unit ?? "")")
                     .font(.caption).foregroundStyle(.secondary)
@@ -115,6 +133,15 @@ struct HabitCheckRow: View {
                 Label("\(s.currentStreak)", systemImage: "flame.fill").font(.caption).foregroundStyle(.orange)
                     .help("Current streak: \(s.currentStreak) \(s.streakUnit)")
             }
+            if let onEdit {
+                Button(action: onEdit) { Image(systemName: "pencil") }
+                    .buttonStyle(.borderless)
+                    .help("Edit this habit")
+            }
+        }
+        .contentShape(Rectangle())
+        .contextMenu {
+            if let onEdit { Button("Edit Habit…", action: onEdit) }
         }
         .popover(isPresented: $askValue) {
             HStack {
@@ -164,13 +191,19 @@ private struct HabitCard: View {
     var body: some View {
         Card {
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(habit.name).font(.headline)
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                Button(action: onEdit) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(habit.name).font(.headline).foregroundStyle(.primary)
+                        Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
+                .buttonStyle(.plain)
+                .help("Edit this habit")
                 Spacer()
                 if !habit.active { Text("Paused").font(.caption).foregroundStyle(.secondary) }
-                Button("Edit", action: onEdit).buttonStyle(.borderless)
+                Button(action: onEdit) { Label("Edit", systemImage: "pencil") }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
             }
             if let s = habit.stats {
                 HStack(spacing: 18) {
@@ -181,6 +214,10 @@ private struct HabitCard: View {
                 }
             }
             HabitCalendar(logs: logs) { day in Task { await toggle(day) } }
+        }
+        .contextMenu {
+            Button("Edit Habit…", action: onEdit)
+            Button(habit.active ? "Pause Habit" : "Resume Habit") { Task { await setActive(!habit.active) } }
         }
         .task(id: events.dataVersion) { await loadLogs() }
     }
@@ -197,6 +234,11 @@ private struct HabitCard: View {
             Text(value).font(.title3.weight(.semibold)).monospacedDigit()
             Text(label).font(.caption2).foregroundStyle(.secondary)
         }
+    }
+
+    private func setActive(_ on: Bool) async {
+        let _: Habit? = try? await api?.patch("/habits/\(habit.id)", ["active": on])
+        events.dataChanged()
     }
 
     private func loadLogs() async {
@@ -303,13 +345,19 @@ struct HabitEditor: View {
         .confirmationDialog("Delete \(habit?.name ?? "habit") and its history?", isPresented: $confirmDelete) {
             Button("Delete", role: .destructive) { Task { await delete() } }
         } message: { Text("To keep its history, turn off “Active” instead.") }
-        .onAppear {
-            guard let h = habit else { return }
-            input = HabitInput(name: h.name, description: h.description, category: h.category, frequency: h.frequency,
-                               targetPerPeriod: h.targetPerPeriod, targetValue: h.targetValue, unit: h.unit, active: h.active)
-            hasTarget = h.targetValue != nil
-            targetText = h.targetValue.map { String(Int($0)) } ?? ""
+        .onAppear { if let habit { fill(habit) } }
+        .task {
+            // Use the saved habit (the Dashboard only has a summary), so saving never blanks other fields.
+            guard let habit, let api, let full: Habit = try? await api.get("/habits/\(habit.id)") else { return }
+            fill(full)
         }
+    }
+
+    private func fill(_ h: Habit) {
+        input = HabitInput(name: h.name, description: h.description, category: h.category, frequency: h.frequency,
+                           targetPerPeriod: h.targetPerPeriod, targetValue: h.targetValue, unit: h.unit, active: h.active)
+        hasTarget = h.targetValue != nil
+        targetText = h.targetValue.map { $0 == $0.rounded() ? String(Int($0)) : String($0) } ?? ""
     }
 
     private func save() async {
@@ -317,7 +365,9 @@ struct HabitEditor: View {
         var body = input
         if input.frequency == "daily" { body.targetPerPeriod = 1 }
         if hasTarget {
-            guard let t = Double(targetText), t > 0 else { error = "Enter a target number greater than 0"; return }
+            guard let t = Double(targetText.replacingOccurrences(of: ",", with: ".")), t > 0 else {
+                error = "Enter a target number greater than 0"; return
+            }
             body.targetValue = t
         } else {
             body.targetValue = nil
