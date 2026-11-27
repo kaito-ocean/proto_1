@@ -20,6 +20,11 @@ struct AssistantUser: Codable, Sendable, Identifiable, Equatable {
     var role: String
     var isOwner: Bool
     var categories: [String]
+    var lastSeenAt: Date?
+    var createdAt: Date?
+    var request: Request?
+
+    struct Request: Codable, Sendable, Equatable { var firstMessage: String?; var status: String }
 
     var name: String { displayName ?? username.map { "@\($0)" } ?? String(telegramUserId) }
 }
@@ -32,3 +37,17 @@ enum TelegramSecrets {
         let _: TelegramStatus? = try? await api.put("/telegram/token", Body(token: token, validateToken: false))
     }
 }
+
+struct PermissionCategory: Codable, Sendable, Identifiable, Hashable { var key: String; var label: String; var id: String { key } }
+
+struct AccessLogEntry: Codable, Sendable, Hashable {
+    var telegramUserId: Int64?
+    var operation: String
+    var permission: String?
+    var category: String?
+    var allowed: Bool
+    var reason: String
+    var createdAt: Date
+}
+
+struct GuestMessage: Codable, Sendable, Hashable { var role: String; var content: String; var createdAt: Date }

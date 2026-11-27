@@ -52,7 +52,7 @@ private struct StartupErrorView: View {
 }
 
 enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
-    case dashboard, assistant, schedule, tasks, school, notes, habits, goals, settings
+    case dashboard, assistant, schedule, tasks, school, notes, habits, goals, users, settings
     var id: String { rawValue }
 
     var title: String {
@@ -65,6 +65,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
         case .notes: "Notes"
         case .habits: "Habits"
         case .goals: "Goals"
+        case .users: "Users"
         case .settings: "Settings"
         }
     }
@@ -79,6 +80,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
         case .notes: "note.text"
         case .habits: "flame"
         case .goals: "target"
+        case .users: "person.2"
         case .settings: "gearshape"
         }
     }
@@ -165,6 +167,7 @@ struct MainView: View {
         case .notes: NotesView(selected: $selectedNote)
         case .habits: HabitsView()
         case .goals: GoalsView()
+        case .users: UsersView()
         }
     }
 }
