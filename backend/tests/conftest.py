@@ -15,11 +15,28 @@ class FakeLLM:
         self.reply = ["Hello", ", world"]
         self.fail: str | None = None
         self.last_messages = None
+        self.last_tools = None
+        # Scripted rounds: each item is either a string (text reply) or a list of (tool_name, args) calls.
+        self.script: list | None = None
+        self.calls = 0
 
     async def stream_chat(self, messages, opts, tools=None):
-        self.last_messages = messages
+        self.last_messages = [dict(m) for m in messages]
+        self.last_tools = tools
+        self.calls += 1
         if self.fail:
             raise LLMError(self.fail)
+        if self.script is not None:
+            step = self.script.pop(0) if self.script else "(script finished)"
+            if isinstance(step, str):
+                yield ChatChunk(content=step)
+            elif isinstance(step, dict):  # {"text": "...", "calls": [(name, args), ...]}
+                yield ChatChunk(content=step["text"])
+                yield ChatChunk(tool_calls=[{"function": {"name": n, "arguments": a}} for n, a in step["calls"]])
+            else:
+                yield ChatChunk(tool_calls=[{"function": {"name": n, "arguments": a}} for n, a in step])
+            yield ChatChunk(done=True)
+            return
         for part in self.reply:
             yield ChatChunk(content=part)
         yield ChatChunk(done=True)

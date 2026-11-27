@@ -102,8 +102,8 @@ def test_chat_stream_and_history(client):
     # system prompt carries the date and the honesty rule; history is sent on the next turn
     client.post(f"/api/conversations/{conv['id']}/messages", json={"content": "next"})
     sent = client.app.state.llm.last_messages
-    assert sent[0]["role"] == "system" and "Current local date" in sent[0]["content"]
-    assert "Never claim you did something" in sent[0]["content"]
+    assert sent[0]["role"] == "system" and "Now:" in sent[0]["content"] and "tomorrow = " in sent[0]["content"]
+    assert "Never say something was added" in sent[0]["content"]
     assert [m["content"] for m in sent[1:]] == ["Plan my study day please", "Hello, world", "next"]
 
 

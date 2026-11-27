@@ -75,20 +75,41 @@ struct ChatMessage: Codable, Identifiable, Hashable, Sendable {
     var createdAt: Date
 }
 
+struct ActionItem: Codable, Identifiable, Hashable, Sendable {
+    var id: Int
+    var tool: String
+    var summary: String
+    var status: String  // pending | executed | rejected | failed
+    var destructive: Bool
+    var messageId: Int?
+    var error: String?
+}
+
 struct ConversationDetail: Codable, Sendable {
     var id: Int
     var title: String
     var messages: [ChatMessage]
+    var actions: [ActionItem]?
+}
+
+struct MemoryItem: Codable, Identifiable, Hashable, Sendable {
+    var id: Int
+    var content: String
+    var category: String
 }
 
 /// One Server-Sent Event from POST /conversations/{id}/messages.
 struct ChatEvent: Decodable, Sendable {
-    var type: String  // start | thinking | delta | done | error
+    var type: String  // start | thinking | delta | tool | action | done | error
     var content: String?
     var message: String?
     var title: String?
     var userMessageId: Int?
     var assistantMessageId: Int?
+    var name: String?    // tool
+    var status: String?  // tool: done | error
+    var label: String?   // tool: short description of what was looked up
+    var action: ActionItem?
 }
 
 struct AIStatus: Codable, Sendable {

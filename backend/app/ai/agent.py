@@ -1,0 +1,225 @@
+"""The chat agent loop: stream the model's reply, run read tools, turn write tools into confirm cards."""
+
+import json
+import logging
+import re
+from collections.abc import AsyncIterator
+from typing import Any
+
+from pydantic import ValidationError
+from sqlalchemy import select
+
+from app.ai.prompts import system_prompt
+from app.ai.tools import TOOLS, ToolContext, ToolError, execute, parse_args, tool_schemas
+from app.db.models import ActionStatus, Conversation, Memory, Message, PendingAction, utcnow
+from app.db.session import SessionLocal
+from app.services import settings as settings_svc
+from app.services.common import user_tz
+from app.services.dashboard import today_summary
+from app.services.llm.base import LLMError, ModelOptions
+
+log = logging.getLogger(__name__)
+
+MAX_ROUNDS = 6  # model calls per user message (each tool round is one)
+HISTORY_LIMIT = 40
+TOOL_RESULT_LIMIT = 6000  # characters of a tool result sent to the model
+
+
+# Phrases that only make sense if a change was proposed (or made) in this turn.
+_PROMISE = re.compile(r"confirm (it |them |these |this |the [a-z ]+)?below|i(?:'ve| have) proposed|i'?ll propose|"
+                      r"proposing:|press confirm", re.I)
+_CLAIM = re.compile(r"\b(i(?:'ve| have)|i) (added|created|logged|scheduled|deleted|saved|updated|marked)\b", re.I)
+
+NUDGE = ("[Automatic check by the app, not the user] Your last reply mentions proposing or making changes, "
+         "but you did not call any tool, so nothing was proposed and nothing changed. If changes are needed, "
+         "call the tools now. Otherwise reply with one short sentence correcting what you said.")
+
+
+def needs_nudge(text: str, proposed_any: bool) -> bool:
+    return not proposed_any and bool(_PROMISE.search(text) or _CLAIM.search(text))
+
+
+def action_out(pa: PendingAction) -> dict:
+    tool = TOOLS.get(pa.tool_name)
+    result = pa.result or {}
+    return {"id": pa.id, "tool": pa.tool_name, "summary": pa.summary, "status": pa.status.value,
+            "destructive": bool(tool and tool.destructive), "message_id": pa.message_id,
+            "error": result.get("error")}
+
+
+def _snapshot(db, tz) -> str:
+    try:
+        s = today_summary(db)
+    except Exception:  # never let the snapshot break chat
+        log.exception("snapshot failed")
+        return ""
+    lines = [f"Tasks: {s.task_counts.open} open, {s.task_counts.overdue} overdue, {s.task_counts.due_today} due today."]
+    if s.schedule:
+        lines.append("Today: " + "; ".join(f"{i.start_at.astimezone(tz):%H:%M} {i.title}" for i in s.schedule[:8]))
+    else:
+        lines.append("Today: nothing scheduled.")
+    if s.habits:
+        done = sum(1 for h in s.habits if h.stats.done_today)
+        lines.append(f"Habits: {done}/{len(s.habits)} done today.")
+    if s.assignments:
+        lines.append(f"Assignments due in 14 days: {len(s.assignments)}.")
+    return "\n".join(lines)
+
+
+def _history(db, conv_id: int) -> list[dict]:
+    rows = list(db.scalars(select(Message).where(Message.conversation_id == conv_id)
+                           .order_by(Message.id.desc()).limit(HISTORY_LIMIT)))[::-1]
+    while rows and rows[0].role != "user":  # never start mid tool-exchange
+        rows.pop(0)
+    out = []
+    for m in rows:
+        if m.role == "tool":
+            out.append({"role": "tool", "tool_name": m.tool_name or "", "content": m.content[:TOOL_RESULT_LIMIT]})
+        elif m.role == "assistant" and m.tool_calls:
+            out.append({"role": "assistant", "content": m.content, "tool_calls": m.tool_calls})
+        else:
+            out.append({"role": m.role, "content": m.content})
+    return out
+
+
+def _call_label(name: str, result: dict | None, error: str | None) -> str:
+    if error:
+        return f"{name}: {error}"
+    counts = [f"{len(v)} {k.replace('_', ' ')}" for k, v in (result or {}).items() if isinstance(v, list)]
+    return name.replace("_", " ") + (f" ({', '.join(counts)})" if counts else "")
+
+
+async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, notion_client) -> AsyncIterator[dict]:
+    """Yields SSE events: delta, thinking, tool, action, done, error."""
+    with SessionLocal() as db:
+        tz = user_tz(db)
+        tz_name = settings_svc.get_general(db).timezone
+        memories = [m.content for m in db.scalars(select(Memory).order_by(Memory.id))]
+        prompt = system_prompt(tz_name, memories=memories, snapshot=_snapshot(db, tz))
+        messages = [{"role": "system", "content": prompt}] + _history(db, conv_id)
+        tools = tool_schemas(notion_client is not None)
+        ctx = ToolContext(db=db, tz=tz, notion=notion_client)
+        proposed: dict[str, int] = {}  # dedupe identical proposals within one turn
+        last_text_id = None
+        wrote_text = False  # separates text from different rounds with a blank line
+        nudged = False
+
+        for _round in range(MAX_ROUNDS):
+            text, calls = [], []
+            try:
+                async for chunk in llm.stream_chat(messages, opts, tools=tools):
+                    if chunk.thinking:
+                        yield {"type": "thinking", "content": chunk.thinking}
+                    if chunk.content:
+                        piece = chunk.content
+                        if not text and wrote_text:
+                            piece = "\n\n" + piece.lstrip()
+                        text.append(piece)
+                        yield {"type": "delta", "content": piece}
+                    calls += chunk.tool_calls
+            except LLMError as e:
+                yield {"type": "error", "message": str(e)}
+                return
+            finally:
+                content = "".join(text)
+                wrote_text = wrote_text or bool(content.strip())
+                if content or calls:
+                    msg = Message(conversation_id=conv_id, role="assistant", content=content,
+                                  tool_calls=[{"function": c["function"]} for c in calls] or None)
+                    db.add(msg)
+                    db.commit()
+                    if content:
+                        last_text_id = msg.id
+
+            if not calls:
+                if not nudged and needs_nudge(content, bool(proposed)):
+                    # The model said it proposed/did something without calling a tool. Ask it once to fix that.
+                    nudged = True
+                    log.info("Nudging model: promised changes without tool calls")
+                    messages.append({"role": "assistant", "content": content})
+                    messages.append({"role": "user", "content": NUDGE})
+                    continue
+                break
+            messages.append({"role": "assistant", "content": content,
+                             "tool_calls": [{"function": c["function"]} for c in calls]})
+
+            for call in calls:
+                fn = call.get("function", {})
+                name, raw = fn.get("name", ""), fn.get("arguments", {})
+                tool = TOOLS.get(name)
+                result: dict[str, Any]
+                if tool is None:
+                    result = {"error": f"Unknown tool '{name}'"}
+                    yield {"type": "tool", "name": name, "status": "error", "label": result["error"]}
+                else:
+                    try:
+                        args = parse_args(tool, raw, tz)
+                        if tool.kind == "read":
+                            result = await execute(tool, ctx, args)
+                            yield {"type": "tool", "name": name, "status": "done", "label": _call_label(name, result, None)}
+                        else:
+                            key = name + json.dumps(args.model_dump(mode="json"), sort_keys=True)
+                            if key in proposed:
+                                pa = db.get(PendingAction, proposed[key])
+                            else:
+                                summary = tool.describe(ctx, args) if tool.describe else name
+                                pa = PendingAction(conversation_id=conv_id, message_id=user_msg_id, tool_name=name,
+                                                   arguments=args.model_dump(mode="json", exclude_unset=True),
+                                                   summary=summary[:500])
+                                db.add(pa)
+                                db.commit()
+                                proposed[key] = pa.id
+                                yield {"type": "action", "action": action_out(pa)}
+                            result = {"status": "proposed_awaiting_user_confirmation", "action_id": pa.id,
+                                      "summary": pa.summary, "note": "Not done yet. The user must press Confirm."}
+                    except ValidationError as e:
+                        errs = "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()[:5])
+                        result = {"error": f"Invalid arguments: {errs}"}
+                        yield {"type": "tool", "name": name, "status": "error", "label": f"{name}: invalid arguments"}
+                    except (ToolError, json.JSONDecodeError) as e:
+                        result = {"error": str(e)}
+                        yield {"type": "tool", "name": name, "status": "error", "label": _call_label(name, None, str(e))}
+                payload = json.dumps(result, default=str)
+                db.add(Message(conversation_id=conv_id, role="tool", tool_name=name, content=payload))
+                db.commit()
+                messages.append({"role": "tool", "tool_name": name, "content": payload[:TOOL_RESULT_LIMIT]})
+        else:
+            note = "\n\n*(Stopped: too many tool steps for one message. Try asking in smaller parts.)*"
+            db.add(Message(conversation_id=conv_id, role="assistant", content=note))
+            yield {"type": "delta", "content": note}
+
+        conv = db.get(Conversation, conv_id)
+        if conv:
+            conv.updated_at = utcnow()
+        db.commit()
+        yield {"type": "done", "assistant_message_id": last_text_id}
+
+
+async def resolve_action(action_id: int, confirm: bool, notion_client) -> dict:
+    """Run (or cancel) a proposed action and record the real outcome in the conversation."""
+    with SessionLocal() as db:
+        pa = db.get(PendingAction, action_id)
+        if pa is None:
+            raise LookupError("Action not found")
+        if pa.status != ActionStatus.pending:
+            return action_out(pa)  # already handled: confirming twice never runs it twice
+        tool = TOOLS[pa.tool_name]
+        tz = user_tz(db)
+        if not confirm:
+            pa.status = ActionStatus.rejected
+            note = {"status": "cancelled_by_user", "summary": pa.summary}
+        else:
+            try:
+                args = parse_args(tool, pa.arguments, tz)
+                result = await execute(tool, ToolContext(db=db, tz=tz, notion=notion_client), args)
+                pa.status, pa.result = ActionStatus.executed, result
+                note = {"status": "confirmed_and_executed", "summary": pa.summary, "result": result}
+            except (ToolError, ValidationError) as e:
+                db.rollback()
+                pa = db.get(PendingAction, action_id)
+                pa.status, pa.result = ActionStatus.failed, {"error": str(e)}
+                note = {"status": "failed", "summary": pa.summary, "error": str(e)}
+        db.add(Message(conversation_id=pa.conversation_id, role="tool", tool_name=pa.tool_name,
+                       content=json.dumps(note, default=str)))
+        db.commit()
+        return action_out(pa)

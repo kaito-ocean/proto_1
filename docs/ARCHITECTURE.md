@@ -145,6 +145,16 @@ through Ollama's `/api/chat` (`tools` parameter) at ~25 tokens/s.
 This makes "the AI must not pretend to have done something" a property of the code,
 not something we hope the model obeys: the model has no way to write data on its own.
 
+### Guard rails (added after live testing with qwen3.5:9b)
+- If the reply says it proposed/confirmed/added something but no tool was called in that turn, the app
+  sends the model one automatic correction request (never saved as a user message).
+- Identical proposals in one turn are merged; at most 6 model rounds per message.
+- Search falls back to word matching ("emailing" finds "Email", "accounting notes" matches the course).
+- Free time for today starts from the current time and every slot carries its length in minutes, so
+  the model doesn't do time arithmetic.
+- Confirm/cancel results are written into the conversation as tool messages, so the model knows what
+  really happened on the next turn.
+
 ### Tool definitions
 Each tool = Pydantic argument model + `kind` (read/write/destructive) + a function
 calling the same service layer the REST API uses. The JSON schema sent to Ollama

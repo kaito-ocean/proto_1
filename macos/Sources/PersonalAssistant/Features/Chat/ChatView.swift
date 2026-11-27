@@ -5,6 +5,7 @@ struct DisplayMessage: Identifiable, Equatable {
     let id: String
     var role: String
     var content: String
+    var turn: Int?  // id of the user message that started this turn
 }
 
 @MainActor
@@ -13,11 +14,15 @@ final class ChatModel {
     var conversations: [Conversation] = []
     var selectedId: Int?
     var messages: [DisplayMessage] = []
+    var actions: [ActionItem] = []
     var streamingText = ""
+    var activity: [(label: String, ok: Bool)] = []  // what the assistant looked up during this reply
+    var streamingTurn: Int?
     var isThinking = false
     var isStreaming = false
     var error: String?
     var aiStatus: AIStatus?
+    var onDataChanged: (() -> Void)?
 
     private var streamTask: Task<Void, Never>?
     var api: APIClient?
@@ -35,10 +40,16 @@ final class ChatModel {
         stop()
         selectedId = id
         messages = []
+        actions = []
         guard let id, let api else { return }
         do {
             let detail: ConversationDetail = try await api.get("/conversations/\(id)")
-            messages = detail.messages.map { DisplayMessage(id: "\($0.id)", role: $0.role, content: $0.content) }
+            var turn: Int?
+            messages = detail.messages.map { m in
+                if m.role == "user" { turn = m.id }
+                return DisplayMessage(id: "\(m.id)", role: m.role, content: m.content, turn: turn)
+            }
+            actions = detail.actions ?? []
         } catch { self.error = error.localizedDescription }
     }
 
@@ -46,6 +57,7 @@ final class ChatModel {
         stop()
         selectedId = nil
         messages = []
+        actions = []
     }
 
     func rename(_ conv: Conversation, to title: String) async {
@@ -71,7 +83,10 @@ final class ChatModel {
         error = nil
         isStreaming = true
         streamingText = ""
-        messages.append(DisplayMessage(id: UUID().uuidString, role: "user", content: content))
+        activity = []
+        streamingTurn = nil
+        let localId = UUID().uuidString
+        messages.append(DisplayMessage(id: localId, role: "user", content: content, turn: nil))
 
         streamTask = Task {
             do {
@@ -85,11 +100,18 @@ final class ChatModel {
                 }
                 for try await event in api.streamMessage(conversationId: convId, content: content) {
                     switch event.type {
-                    case "start": await loadConversations()
+                    case "start":
+                        streamingTurn = event.userMessageId
+                        if let i = messages.firstIndex(where: { $0.id == localId }) { messages[i].turn = event.userMessageId }
+                        await loadConversations()
                     case "thinking": isThinking = true
                     case "delta":
                         isThinking = false
                         streamingText += event.content ?? ""
+                    case "tool":
+                        activity.append((event.label ?? event.name ?? "lookup", event.status != "error"))
+                    case "action":
+                        if let a = event.action, !actions.contains(where: { $0.id == a.id }) { actions.append(a) }
                     case "error": error = event.message
                     default: break
                     }
@@ -112,17 +134,43 @@ final class ChatModel {
 
     private func finishStreaming() {
         if !streamingText.isEmpty {
-            messages.append(DisplayMessage(id: UUID().uuidString, role: "assistant", content: streamingText))
+            messages.append(DisplayMessage(id: UUID().uuidString, role: "assistant", content: streamingText, turn: streamingTurn))
         }
         streamingText = ""
         isStreaming = false
         isThinking = false
+        streamingTurn = nil
         Task { await loadConversations() }
+    }
+
+    func resolve(_ action: ActionItem, confirm: Bool) async {
+        guard let api else { return }
+        do {
+            let updated: ActionItem = try await api.post("/actions/\(action.id)/\(confirm ? "confirm" : "reject")",
+                                                         [String: String]())
+            if let i = actions.firstIndex(where: { $0.id == action.id }) { actions[i] = updated }
+            if updated.status == "executed" { onDataChanged?() }
+        } catch { self.error = error.localizedDescription }
+    }
+
+    /// Actions shown after a message: only after the last message of its turn.
+    func actions(after index: Int) -> [ActionItem] {
+        let m = messages[index]
+        guard let turn = m.turn, turn != streamingTurn || !isStreaming else { return [] }
+        let next = index + 1 < messages.count ? messages[index + 1] : nil
+        guard next == nil || next?.turn != turn else { return [] }
+        return actions.filter { $0.messageId == turn }
+    }
+
+    var liveActions: [ActionItem] {
+        guard isStreaming, let t = streamingTurn else { return [] }
+        return actions.filter { $0.messageId == t }
     }
 }
 
 struct ChatView: View {
     @Environment(\.api) private var api
+    @Environment(DataEvents.self) private var events
     @State private var model = ChatModel()
     @State private var renaming: Conversation?
     @State private var renameText = ""
@@ -135,6 +183,7 @@ struct ChatView: View {
         .navigationTitle("AI Assistant")
         .task {
             model.api = api
+            model.onDataChanged = { events.tasksChanged() }
             await model.loadConversations()
             await model.checkAI()
         }
@@ -183,19 +232,13 @@ private struct ChatPane: View {
             }
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 18) {
+                    LazyVStack(alignment: .leading, spacing: 16) {
                         if model.messages.isEmpty && !model.isStreaming { emptyState }
-                        ForEach(model.messages) { MessageBubble(message: $0) }
-                        if model.isStreaming {
-                            if model.streamingText.isEmpty {
-                                HStack(spacing: 8) {
-                                    ProgressView().controlSize(.small)
-                                    Text(model.isThinking ? "Thinking…" : "Waiting for the model…").foregroundStyle(.secondary)
-                                }
-                            } else {
-                                MessageBubble(message: DisplayMessage(id: "streaming", role: "assistant", content: model.streamingText))
-                            }
+                        ForEach(Array(model.messages.enumerated()), id: \.element.id) { i, m in
+                            MessageBubble(message: m)
+                            ForEach(model.actions(after: i)) { a in ActionCard(action: a, model: model) }
                         }
+                        if model.isStreaming { live }
                         Color.clear.frame(height: 1).id("bottom")
                     }
                     .padding(20)
@@ -204,6 +247,7 @@ private struct ChatPane: View {
                 }
                 .onChange(of: model.streamingText) { proxy.scrollTo("bottom") }
                 .onChange(of: model.messages) { proxy.scrollTo("bottom") }
+                .onChange(of: model.actions) { proxy.scrollTo("bottom") }
             }
             if let error = model.error {
                 ErrorBanner(message: error) { model.error = nil }.padding(.horizontal)
@@ -213,13 +257,41 @@ private struct ChatPane: View {
         .onAppear { inputFocused = true }
     }
 
-    private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("How can I help?").font(.title2.weight(.semibold))
-            Text("Ask a question, plan your day, or work through study material. In this version the assistant can't read or change your tasks yet — that arrives in Phase 6.")
-                .foregroundStyle(.secondary)
+    @ViewBuilder private var live: some View {
+        if !model.activity.isEmpty {
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(Array(model.activity.enumerated()), id: \.offset) { _, a in
+                    Label(a.label, systemImage: a.ok ? "magnifyingglass" : "exclamationmark.circle")
+                        .font(.caption).foregroundStyle(a.ok ? Color.secondary : Color.orange)
+                }
+            }
         }
-        .padding(.top, 60)
+        if model.streamingText.isEmpty {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(model.isThinking ? "Thinking…" : model.activity.isEmpty ? "Waiting for the model…" : "Working…")
+                    .foregroundStyle(.secondary)
+            }
+        } else {
+            MessageBubble(message: DisplayMessage(id: "streaming", role: "assistant", content: model.streamingText, turn: nil))
+        }
+        ForEach(model.liveActions) { a in ActionCard(action: a, model: model) }
+    }
+
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("How can I help?").font(.title2.weight(.semibold))
+            Text("I can look up your tasks, schedule, courses, notes and habits, and propose changes. Nothing changes until you press Confirm.")
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(["What's on my plate today?", "Remind me to study finance tomorrow at 10 AM",
+                         "I went to the gym and studied for two hours", "Summarize my latest notes and make 10 flashcards"], id: \.self) { s in
+                    Button { model.send(s) } label: { Label(s, systemImage: "text.bubble") }
+                        .buttonStyle(.link)
+                }
+            }
+        }
+        .padding(.top, 50)
     }
 
     private var inputBar: some View {
@@ -252,6 +324,66 @@ private struct ChatPane: View {
         let text = draft
         draft = ""
         model.send(text)
+    }
+}
+
+/// A change the assistant proposed. Nothing happens until Confirm.
+private struct ActionCard: View {
+    let action: ActionItem
+    let model: ChatModel
+    @State private var working = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon).font(.title3).foregroundStyle(color)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(action.summary).fixedSize(horizontal: false, vertical: true)
+                switch action.status {
+                case "pending":
+                    HStack {
+                        Button(action.destructive ? "Delete" : "Confirm") { run(true) }
+                            .buttonStyle(.borderedProminent)
+                            .tint(action.destructive ? .red : .accentColor)
+                            .disabled(working)
+                        Button("Cancel") { run(false) }.disabled(working)
+                        if working { ProgressView().controlSize(.small) }
+                    }
+                case "executed": Text("Done").font(.caption).foregroundStyle(.green)
+                case "rejected": Text("Cancelled — nothing was changed").font(.caption).foregroundStyle(.secondary)
+                default: Text("Failed: \(action.error ?? "unknown error")").font(.caption).foregroundStyle(.red)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(color.opacity(action.status == "pending" ? 0.5 : 0.2)))
+    }
+
+    private var color: Color {
+        switch action.status {
+        case "executed": .green
+        case "failed": .red
+        case "rejected": .gray
+        default: action.destructive ? .red : .accentColor
+        }
+    }
+
+    private var icon: String {
+        switch action.status {
+        case "executed": "checkmark.circle.fill"
+        case "failed": "xmark.octagon.fill"
+        case "rejected": "minus.circle"
+        default: action.destructive ? "trash" : "hand.raised"
+        }
+    }
+
+    private func run(_ confirm: Bool) {
+        working = true
+        Task {
+            await model.resolve(action, confirm: confirm)
+            working = false
+        }
     }
 }
 

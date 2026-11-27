@@ -27,8 +27,19 @@ class MessageOut(BaseModel):
     created_at: datetime
 
 
+class ActionOut(BaseModel):
+    id: int
+    tool: str
+    summary: str
+    status: str  # pending | executed | rejected | failed
+    destructive: bool
+    message_id: int | None
+    error: str | None = None
+
+
 class ConversationDetail(ConversationOut):
     messages: list[MessageOut]
+    actions: list[ActionOut] = []
 
 
 class SendMessage(BaseModel):

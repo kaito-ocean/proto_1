@@ -27,6 +27,7 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
             }
+            MemorySettingsSection()
             NotionSettingsSection()
             backendSection
         }
@@ -61,7 +62,7 @@ struct SettingsView: View {
                     ForEach([4096, 8192, 16384, 32768], id: \.self) { Text("\($0 / 1024)K tokens").tag($0) }
                 }
                 Toggle("Thinking mode (slower, better for hard problems)", isOn: binding.think)
-                Text("Larger context windows use more memory. On a 16 GB Mac, 8K–16K is a good balance.")
+                Text("The assistant's tools and your notes need room: 16K is recommended. Larger windows use more memory; on a 16 GB Mac, stay at 16K or below.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     connectionStatus

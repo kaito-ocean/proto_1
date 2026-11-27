@@ -1,0 +1,12 @@
+data: {"type": "start", "user_message_id": 1, "title": "replace my essay task"}
+
+data: {"type": "tool", "name": "get_tasks", "status": "done", "label": "get tasks (1 tasks)"}
+
+data: {"type": "action", "action": {"id": 1, "tool": "delete_task", "summary": "Delete task \u201cOld essay\u201d permanently", "status": "pending", "destructive": true, "message_id": 1, "error": null}}
+
+data: {"type": "action", "action": {"id": 2, "tool": "create_task", "summary": "Add task \u201cNew essay\u201d", "status": "pending", "destructive": false, "message_id": 1, "error": null}}
+
+data: {"type": "delta", "content": "Confirm below."}
+
+data: {"type": "done", "assistant_message_id": 7}
+

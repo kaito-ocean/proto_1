@@ -10,7 +10,7 @@ class AISettings(BaseModel):
     model: str = "qwen3.5:9b"
     temperature: float = Field(default=0.7, ge=0, le=2)
     max_tokens: int = Field(default=2048, ge=64, le=16384)
-    context_length: int = Field(default=8192, ge=2048, le=131072)
+    context_length: int = Field(default=16384, ge=2048, le=131072)  # tools + notes need room
     think: bool = False  # qwen3.5 "thinking" mode: smarter on hard problems, much slower
 
     @field_validator("ollama_url")

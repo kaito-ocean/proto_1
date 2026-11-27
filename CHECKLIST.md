@@ -55,9 +55,17 @@ Legend: [x] done & tested · [ ] not started · [~] in progress
 - [ ] Pull sync (Notion → app) — deliberately not built; import covers one-off copies
 
 ## Phase 6 – AI capabilities
-- [ ] Tool registry + confirm/reject flow · [ ] Context builder
-- [ ] Tasks/schedule/habits via chat · [ ] Summaries, flashcards, study guides
-- [ ] Memories (propose, review, edit, delete)
+- [x] 20 tools (read: tasks, schedule, notes, assignments, habits, daily summary, Notion search/read; write: tasks, events, notes, assignments, habit logs, memories, Notion pages)
+- [x] Write tools only propose → confirm card → executed by the app → real result recorded (model can't change data on its own)
+- [x] Destructive actions flagged (red Delete button); confirming twice never runs twice; cancelled actions can't be confirmed later
+- [x] Context: date + next 7 days spelled out, memories, today snapshot; tool results fed back; history incl. tool outcomes
+- [x] Safety net: if the reply promises/claims changes without a tool call, the model is asked once to correct itself
+- [x] Tolerant search (word forms, course names); free time only from now, with durations
+- [x] Study help: summaries/flashcards/practice questions with "From your notes" vs "Additional explanation"; save as note
+- [x] Memory: propose via chat, review/edit/delete/add in Settings → Memory
+- [x] Chat UI: tool activity lines, confirm cards, suggestions
+- [x] Tests: 61 backend (scripted model), 16 Swift; live runs with qwen3.5:9b for all 6 example requests
+- [ ] Known limit: 9B model sometimes miscounts durations in day plans (try Thinking mode in Settings for planning)
 
 ## Phase 7 – Polish & packaging
 - [ ] Notifications · [ ] Analytics · [ ] Error handling pass · [ ] Docs

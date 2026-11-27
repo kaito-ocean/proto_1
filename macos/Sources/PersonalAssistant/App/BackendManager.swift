@@ -136,7 +136,12 @@ final class BackendManager {
             try await Task.sleep(for: .milliseconds(300))
         }
         p.terminate()
-        throw LaunchError(message: "The backend didn't become ready in time. Details: \(outURL.path)")
+        var hint = ""
+        if launch.isDevelopment && launch.workingDirectory?.path.contains("/Desktop/") == true {
+            hint = "\n\nIf macOS asked whether PersonalAssistant may access your Desktop folder, click Allow, then Try Again. "
+                + "(Development builds read the project from the Desktop; each rebuild asks once.)"
+        }
+        throw LaunchError(message: "The backend didn't become ready in time.\(hint)\nDetails: \(outURL.path)")
     }
 
     // MARK: Monitoring & restart

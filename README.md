@@ -4,15 +4,21 @@ A local-first Mac app: AI assistant (Ollama), dashboard, tasks, schedule, school
 notes, habits, goals, and Notion sync. Your data stays in a local SQLite file; AI
 runs on your Mac.
 
-Status: **Phase 5 done** — everything from Phase 4 plus Notion (Keychain token, search, import, database mapping, push sync). Next: AI tools (Phase 6).
+Status: **Phase 6 done** — the assistant reads your data with tools and proposes changes you confirm. Next: polish, notifications and packaging (Phase 7).
 
 Notion setup: [docs/NOTION_SETUP.md](docs/NOTION_SETUP.md) See [CHECKLIST.md](CHECKLIST.md) and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Using the assistant
+Ask in plain language: "What's due this week?", "Plan my day", "I went to the gym", "Summarize my
+accounting notes and make 10 flashcards". The assistant looks things up itself. Anything that would
+change your data appears as a card with **Confirm** / **Cancel**; nothing changes until you confirm.
+Saved preferences are under **Settings → Memory**.
+
 ## Tests
 ```bash
-cd backend && uv run pytest     # 39 backend tests (Notion is faked, no account needed)
-cd macos && swift test         # 14 Swift tests (incl. decoding real backend JSON)
+cd backend && uv run pytest     # 61 backend tests (model and Notion are faked)
+cd macos && swift test         # 16 Swift tests (incl. decoding real backend JSON)
 ```
 
 ## Requirements
@@ -30,6 +36,11 @@ Then either:
 - **App bundle:** `scripts/build_app.sh --dev`, then open `dist/PersonalAssistant.app`.
 
 The app starts the backend itself (with hot reload) and stops it when you quit — no Terminal needed.
+
+> **macOS Desktop permission (development only):** because this project lives in `~/Desktop`, macOS asks
+> whether *PersonalAssistant* may access the Desktop folder the first time each new development build
+> starts its backend. Click **Allow**. Running from Xcode avoids this, and the packaged app never needs it
+> (it keeps its data in Application Support).
 Development data lives in `backend/data/` (database + `logs/`).
 
 ## Backend only

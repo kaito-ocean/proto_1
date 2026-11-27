@@ -109,6 +109,7 @@ class PendingAction(TimestampMixin, Base):
     __tablename__ = "pending_actions"
     id: Mapped[int] = mapped_column(primary_key=True)
     conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), index=True)
+    message_id: Mapped[int | None] = mapped_column(Integer)  # the user message whose turn proposed this
     tool_name: Mapped[str] = mapped_column(String(64))
     arguments: Mapped[dict] = mapped_column(JSON)
     summary: Mapped[str] = mapped_column(String(500))  # human-readable "Add event ... at 10:00?"

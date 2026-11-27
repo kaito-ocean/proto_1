@@ -2,24 +2,25 @@
 
 import json
 import logging
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.ai.prompts import system_prompt
-from app.db.models import Conversation, Message, utcnow
-from app.db.session import SessionLocal, get_db
+from app.ai.agent import action_out, resolve_action, run_turn
+from app.db.models import Conversation, Memory, Message, PendingAction, utcnow
+from app.db.session import get_db
 from app.schemas.chat import ConversationCreate, ConversationDetail, ConversationOut, ConversationUpdate, SendMessage
 from app.services import settings as settings_svc
-from app.services.llm.base import LLMError, ModelOptions
+from app.services.llm.base import ModelOptions
 
 router = APIRouter(tags=["chat"])
 log = logging.getLogger(__name__)
 
 DEFAULT_TITLE = "New conversation"
-HISTORY_LIMIT = 30  # most recent messages sent to the model; keeps prompts within the context window
 
 
 def _get_conv(db: Session, conv_id: int) -> Conversation:
@@ -45,10 +46,11 @@ def create_conversation(data: ConversationCreate, db: Session = Depends(get_db))
 @router.get("/conversations/{conv_id}", response_model=ConversationDetail)
 def get_conversation(conv_id: int, db: Session = Depends(get_db)):
     conv = _get_conv(db, conv_id)
-    # Only show user/assistant turns in the UI; tool messages are internal.
-    conv_messages = [m for m in conv.messages if m.role in ("user", "assistant")]
+    # Show user messages and assistant text; tool calls/results are internal (actions are listed separately).
+    conv_messages = [m for m in conv.messages if m.role == "user" or (m.role == "assistant" and m.content)]
+    actions = db.scalars(select(PendingAction).where(PendingAction.conversation_id == conv.id).order_by(PendingAction.id))
     return ConversationDetail.model_validate({**ConversationOut.model_validate(conv).model_dump(),
-                                              "messages": conv_messages})
+                                              "messages": conv_messages, "actions": [action_out(a) for a in actions]})
 
 
 @router.patch("/conversations/{conv_id}", response_model=ConversationOut)
@@ -77,7 +79,6 @@ async def send_message(conv_id: int, data: SendMessage, request: Request, db: Se
     conv = _get_conv(db, conv_id)
     config = request.app.state.config
     ai = settings_svc.get_ai(db, config)
-    tz = settings_svc.get_general(db).timezone
 
     user_msg = Message(conversation_id=conv.id, role="user", content=data.content)
     db.add(user_msg)
@@ -88,48 +89,83 @@ async def send_message(conv_id: int, data: SendMessage, request: Request, db: Se
     conv.model = ai.model
     db.commit()
 
-    history = list(db.scalars(
-        select(Message).where(Message.conversation_id == conv.id, Message.role.in_(("user", "assistant")))
-        .order_by(Message.id.desc()).limit(HISTORY_LIMIT)))[::-1]
-    messages = [{"role": "system", "content": system_prompt(tz)}] + [
-        {"role": m.role, "content": m.content} for m in history]
     opts = ModelOptions(model=ai.model, base_url=ai.ollama_url, temperature=ai.temperature,
                         max_tokens=ai.max_tokens, context_length=ai.context_length, think=ai.think)
     llm = request.app.state.llm
+    notion_client = request.app.state.notion.client
     conv_id, user_msg_id, title = conv.id, user_msg.id, conv.title
 
     async def stream():
         yield _sse({"type": "start", "user_message_id": user_msg_id, "title": title})
-        parts: list[str] = []
-        finished = False
-        try:
-            async for chunk in llm.stream_chat(messages, opts):
-                if chunk.thinking:
-                    yield _sse({"type": "thinking", "content": chunk.thinking})
-                if chunk.content:
-                    parts.append(chunk.content)
-                    yield _sse({"type": "delta", "content": chunk.content})
-            finished = True
-        except LLMError as e:
-            yield _sse({"type": "error", "message": str(e)})
-            return
-        finally:
-            # Runs on success, error, and when the client disconnects mid-stream:
-            # whatever was generated is saved so history matches what the user saw.
-            text = "".join(parts)
-            if text:
-                with SessionLocal() as s:
-                    msg = Message(conversation_id=conv_id, role="assistant", content=text)
-                    s.add(msg)
-                    c = s.get(Conversation, conv_id)
-                    if c:
-                        c.updated_at = utcnow()
-                    s.commit()
-                    saved_id = msg.id
-            else:
-                saved_id = None
-        if finished:
-            yield _sse({"type": "done", "assistant_message_id": saved_id})
+        async for event in run_turn(conv_id=conv_id, user_msg_id=user_msg_id, llm=llm, opts=opts,
+                                    notion_client=notion_client):
+            yield _sse(event)
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ---------- confirm / cancel proposed actions ----------
+
+@router.post("/actions/{action_id}/confirm")
+async def confirm_action(action_id: int, request: Request):
+    try:
+        return await resolve_action(action_id, True, request.app.state.notion.client)
+    except LookupError:
+        raise HTTPException(404, "Action not found")
+
+
+@router.post("/actions/{action_id}/reject")
+async def reject_action(action_id: int, request: Request):
+    try:
+        return await resolve_action(action_id, False, request.app.state.notion.client)
+    except LookupError:
+        raise HTTPException(404, "Action not found")
+
+
+# ---------- memories (review, edit, delete) ----------
+
+class MemoryIn(BaseModel):
+    content: str = Field(min_length=3, max_length=500)
+    category: str = Field(default="general", max_length=50)
+
+
+class MemoryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    content: str
+    category: str
+    created_at: datetime
+
+
+@router.get("/memories", response_model=list[MemoryOut])
+def list_memories(db: Session = Depends(get_db)):
+    return db.scalars(select(Memory).order_by(Memory.id))
+
+
+@router.post("/memories", response_model=MemoryOut, status_code=201)
+def add_memory(data: MemoryIn, db: Session = Depends(get_db)):
+    m = Memory(**data.model_dump())
+    db.add(m)
+    db.commit()
+    return m
+
+
+@router.patch("/memories/{memory_id}", response_model=MemoryOut)
+def edit_memory(memory_id: int, data: MemoryIn, db: Session = Depends(get_db)):
+    m = db.get(Memory, memory_id)
+    if m is None:
+        raise HTTPException(404, "Memory not found")
+    m.content, m.category = data.content, data.category
+    db.commit()
+    return m
+
+
+@router.delete("/memories/{memory_id}", status_code=204)
+def delete_memory(memory_id: int, db: Session = Depends(get_db)):
+    m = db.get(Memory, memory_id)
+    if m is None:
+        raise HTTPException(404, "Memory not found")
+    db.delete(m)
+    db.commit()
+    return Response(status_code=204)
