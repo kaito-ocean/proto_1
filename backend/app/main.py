@@ -14,8 +14,9 @@ from app import __version__
 import asyncio
 
 from app.api import ai, calendar, chat, dashboard, google, habits, notifications, notion, schedule, school, settings, tasks
-from app.integrations.google_calendar.auth import GoogleAuth
-from app.integrations.google_calendar.client import GoogleCalendarClient
+from app.integrations.google_calendar.auth import GoogleAuth, GoogleAuthError
+from app.integrations.google_calendar.event_service import NeedsScope
+from app.integrations.google_calendar.client import GoogleApiError, GoogleCalendarClient
 from app.integrations.google_calendar.sync_service import CalendarSync
 from app.db.session import SessionLocal
 from app.services import notifications as notifications_svc
@@ -128,6 +129,18 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
     @app.exception_handler(Invalid)
     async def invalid(request: Request, exc: Invalid):
         return JSONResponse({"detail": str(exc)}, status_code=422)
+
+    @app.exception_handler(GoogleApiError)
+    async def google_api_error(request: Request, exc: GoogleApiError):
+        return JSONResponse({"detail": str(exc)}, status_code=502 if (exc.status or 500) >= 500 else 400)
+
+    @app.exception_handler(GoogleAuthError)
+    async def google_auth_error(request: Request, exc: GoogleAuthError):
+        return JSONResponse({"detail": str(exc), "needs_reauth": exc.reauth}, status_code=400)
+
+    @app.exception_handler(NeedsScope)
+    async def needs_scope(request: Request, exc: NeedsScope):
+        return JSONResponse({"detail": str(exc), "needs_scope": True}, status_code=409)
 
     @app.exception_handler(IntegrityError)
     async def integrity(request: Request, exc: IntegrityError):

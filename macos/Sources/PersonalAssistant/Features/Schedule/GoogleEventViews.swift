@@ -85,9 +85,21 @@ struct MonthGrid: View {
 /// Details of a Google Calendar event.
 struct GoogleEventDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.api) private var api
     let detail: GoogleEventDetail
+    var onChanged: () -> Void = {}
+    @State private var editing = false
+    @State private var calendars: [GoogleCalendarItem] = []
 
     var body: some View {
+        if editing {
+            GoogleEventEditor(detail: detail, start: nil, calendars: calendars) { onChanged(); dismiss() }
+        } else {
+            details
+        }
+    }
+
+    private var details: some View {
         Form {
             Section {
                 LabeledContent("When", value: whenText)
@@ -118,8 +130,18 @@ struct GoogleEventDetailView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
             if let link = detail.htmlLink, let url = URL(string: link) {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .automatic) {
                     Button("Open in Google Calendar") { NSWorkspace.shared.open(url) }
+                }
+            }
+            if detail.writable {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Edit…") {
+                        Task {
+                            calendars = (try? await api?.get("/calendar/calendars")) ?? []
+                            editing = true
+                        }
+                    }
                 }
             }
         }

@@ -110,6 +110,13 @@ class FakeGoogle:
             return httpx.Response(200, json={"items": list(self.calendars.values())})
         if path == "/freeBusy" and method == "POST":
             return self._freebusy(body)
+        m = re.fullmatch(r"/calendars/([^/]+)/events/([^/]+)/instances", path)
+        if m and method == "GET":
+            cid, sid = m.group(1).replace("%40", "@"), m.group(2)
+            inst = [i for i in self._expand(cid) if i.get("recurringEventId") == sid and i["status"] != "cancelled"]
+            if not inst and sid not in self.events.get(cid, {}):
+                return self._404()
+            return httpx.Response(200, json={"items": [self._public(i) for i in inst]})
         m = re.fullmatch(r"/calendars/([^/]+)/events(?:/([^/]+))?", path)
         if m:
             cid = m.group(1).replace("%40", "@")

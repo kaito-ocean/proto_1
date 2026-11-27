@@ -51,6 +51,15 @@ final class APIClient: Sendable {
         try await send("POST", path, body: body)
     }
 
+    func patch<T: Decodable, B: Encodable>(_ path: String, _ body: B, query: [String: String?]) async throws -> T {
+        try await send("PATCH", path, query: query, body: body)
+    }
+
+    /// DELETE that returns a JSON body.
+    func deleting<T: Decodable>(_ path: String, query: [String: String?] = [:]) async throws -> T {
+        try await send("DELETE", path, query: query, body: Optional<Int>.none)
+    }
+
     func patch<T: Decodable, B: Encodable>(_ path: String, _ body: B) async throws -> T {
         try await send("PATCH", path, body: body)
     }
@@ -91,7 +100,11 @@ final class APIClient: Sendable {
     func request(_ method: String, _ path: String, query: [String: String?] = [:]) -> URLRequest {
         var comps = URLComponents(url: baseURL.appending(path: "api" + path), resolvingAgainstBaseURL: false)!
         let items = query.compactMap { k, v in v.map { URLQueryItem(name: k, value: $0) } }
-        if !items.isEmpty { comps.queryItems = items }
+        if !items.isEmpty {
+            comps.queryItems = items
+            // "+" (e.g. a +05:30 time zone offset) would be read as a space by the server; encode it.
+            comps.percentEncodedQuery = comps.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        }
         var req = URLRequest(url: comps.url!)
         req.httpMethod = method
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

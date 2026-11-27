@@ -43,9 +43,9 @@ struct ScheduleView: View {
         .navigationTitle("Calendar")
         .task(id: "\(mode)|\(DayString.from(anchor))|\(events.dataVersion)") { await load() }
         .sheet(item: $editing) { ev in EventEditor(event: ev, start: nil) { events.dataChanged() } }
-        .sheet(item: $googleDetail) { d in GoogleEventDetailView(detail: d) }
+        .sheet(item: $googleDetail) { d in GoogleEventDetailView(detail: d) { events.dataChanged() } }
         .sheet(item: Binding(get: { newEventStart.map { IdentifiedDate(date: $0) } }, set: { newEventStart = $0?.date })) {
-            EventEditor(event: nil, start: $0.date) { events.dataChanged() }
+            NewEventSheet(start: $0.date) { events.dataChanged() }
         }
     }
 

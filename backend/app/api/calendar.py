@@ -1,12 +1,18 @@
 """Google Calendar: status, calendar selection, manual sync, event details."""
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from datetime import datetime
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.db.models import GoogleCalendar
 from app.db.session import get_db
 from app.integrations.google_calendar import calendar_service as cal_svc
+from app.integrations.google_calendar import event_service as ev_svc
+from app.services import schedule as schedule_svc
+from app.services.common import user_tz
 
 router = APIRouter(prefix="/calendar", tags=["calendar"])
 
@@ -59,3 +65,49 @@ async def sync_now(request: Request):
 @router.get("/events/{ref}")
 async def event(ref: int, request: Request, db: Session = Depends(get_db)):
     return await cal_svc.event_detail(db, request.app.state.gcal, ref)
+
+
+def _connected(request: Request):
+    if not request.app.state.google.connected:
+        raise HTTPException(400, "Google Calendar isn't connected. Connect it in Settings → Google Calendar.")
+    return request.app.state.gcal
+
+
+@router.post("/events", status_code=201)
+async def create_event(data: ev_svc.EventCreateIn, request: Request, db: Session = Depends(get_db)):
+    client = _connected(request)
+    await request.app.state.gsync.ensure_fresh()
+    item = await ev_svc.create_event(db, client, data)
+    await request.app.state.gsync.ensure_fresh(force=True)  # cheap incremental sync (fills repeating occurrences)
+    return {"event_id": item["id"], "calendar_id": item["_calendar_id"], "html_link": item.get("htmlLink")}
+
+
+@router.patch("/events/{ref}")
+async def update_event(ref: int, data: ev_svc.EventFields, request: Request,
+                       scope: Literal["this", "series"] | None = None, db: Session = Depends(get_db)):
+    client = _connected(request)
+    item = await ev_svc.update_event(db, client, ref, data, scope)
+    await request.app.state.gsync.ensure_fresh(force=True)
+    return {"event_id": item["id"], "calendar_id": item["_calendar_id"]}
+
+
+@router.delete("/events/{ref}")
+async def delete_event(ref: int, request: Request, scope: Literal["this", "series"] | None = None,
+                       db: Session = Depends(get_db)):
+    client = _connected(request)
+    result = await ev_svc.delete_event(db, client, ref, scope)
+    await request.app.state.gsync.ensure_fresh(force=True)
+    return result
+
+
+@router.get("/conflicts")
+async def conflicts(start: datetime, end: datetime, request: Request, exclude_ref: int | None = None,
+                    db: Session = Depends(get_db)):
+    """What's already scheduled in [start, end) (local events, classes, Google events)."""
+    if end <= start:
+        raise HTTPException(422, "end must be after start")
+    await request.app.state.gsync.ensure_fresh()
+    items = schedule_svc.get_schedule(db, start, end, user_tz(db))
+    return [{"title": i.title, "start_at": i.start_at, "end_at": i.end_at, "kind": i.kind}
+            for i in items if schedule_svc.is_busy(i) and i.google_ref != exclude_ref
+            and i.start_at < end and i.end_at > start]

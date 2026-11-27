@@ -307,7 +307,7 @@ struct QuickAddSheet: View {
             Group {
                 switch kind {
                 case "Task": TaskEditor(task: nil) { events.tasksChanged() }
-                case "Event": EventEditor(event: nil, start: nil) { events.dataChanged() }
+                case "Event": NewEventSheet(start: nil) { events.dataChanged() }
                 case "Habit": HabitEditor(habit: nil) { events.dataChanged() }
                 default: noteForm
                 }
