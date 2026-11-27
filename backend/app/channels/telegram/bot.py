@@ -117,13 +117,34 @@ class TelegramBot:
     async def set_enabled(self, on: bool) -> dict:
         """Disconnect the bot from the assistant (or reconnect it). The token stays saved, the app's own AI keeps
         working, and the choice survives restarts."""
+        was_on = self.running
         _set_state(disabled=not on)
         if on:
             self.error = None
             self.start()
+            if not was_on and self.running:
+                await self._announce(f"🟢 I'm back online. Mention @{esc((self.me or {}).get('username') or 'me')} "
+                                     "or reply to my message to ask something.")
         else:
+            if was_on:
+                await self._announce("🔴 I'm going offline for now and won't answer until my owner turns me back on.")
             await self.stop()
         return self.status()
+
+    async def _announce(self, text: str) -> int:
+        """Tell every allowed group about a change (the owner switching the bot on or off). Returns how many got it."""
+        if not self.client:
+            return 0
+        sent = 0
+        for gid, g in self._groups().items():
+            if g.get("status") != "allowed":
+                continue
+            try:
+                await self.client.send(int(gid), text)
+                sent += 1
+            except TelegramError as e:
+                log.info("Couldn't notify a group (%s)", e.status)  # e.g. the bot was removed from it
+        return sent
 
     async def stop(self) -> None:
         if self.task:

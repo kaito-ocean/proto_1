@@ -367,3 +367,19 @@ def test_disconnect_bot_keeps_token_and_app_ai(client):
     on = client.put("/api/telegram/enabled", json={"enabled": True}).json()
     assert on["running"] is True and on["enabled"] is True
     client.delete("/api/telegram/token")
+
+
+def test_groups_are_told_when_the_bot_is_switched_off_and_on(client):
+    fake = FakeTelegram()
+    bot = client.app.state.telegram
+    bot.transport = httpx.MockTransport(fake.handler)
+    client.put("/api/telegram/token", json={"token": GOOD})
+    bot._save_group({"id": GROUP, "title": "Study group"}, "allowed")
+    bot._save_group({"id": -100999, "title": "Not allowed"}, "pending")
+    client.put("/api/telegram/enabled", json={"enabled": False})
+    client.put("/api/telegram/enabled", json={"enabled": False})  # already off: no second message
+    client.put("/api/telegram/enabled", json={"enabled": True})
+    texts = fake.texts(GROUP)
+    assert len(texts) == 2 and "offline" in texts[0] and "back online" in texts[1] and "@sudo_test_bot" in texts[1]
+    assert fake.texts(-100999) == []  # only allowed groups
+    client.delete("/api/telegram/token")
