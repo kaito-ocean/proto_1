@@ -4,15 +4,33 @@ A local-first Mac app: AI assistant (Ollama), dashboard, tasks, schedule, school
 notes, habits, goals, and Notion sync. Your data stays in a local SQLite file; AI
 runs on your Mac.
 
-Status: **Phase 3 in progress — backend MVP done, SwiftUI app next.** See [CHECKLIST.md](CHECKLIST.md) and
+Status: **Phase 3 (MVP) done** — dashboard, AI chat, tasks, settings, automatic backend. See [CHECKLIST.md](CHECKLIST.md) and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Tests
+```bash
+cd backend && uv run pytest     # 14 backend tests
+cd macos && swift test         # 5 Swift tests
+```
 
 ## Requirements
 - macOS on Apple Silicon
 - [Ollama](https://ollama.com) running, with a chat model that supports tools (tested: `qwen3.5:9b`)
 - For development only: Xcode, [uv](https://docs.astral.sh/uv/)
 
-## Development
+## Run the app (development)
+One-time setup:
+```bash
+cd ~/Desktop/sudoAI/backend && uv sync
+```
+Then either:
+- **Xcode:** File → Open → `macos/Package.swift`, choose the *PersonalAssistant* scheme, press ⌘R.
+- **App bundle:** `scripts/build_app.sh --dev`, then open `dist/PersonalAssistant.app`.
+
+The app starts the backend itself (with hot reload) and stops it when you quit — no Terminal needed.
+Development data lives in `backend/data/` (database + `logs/`).
+
+## Backend only
 ```bash
 cd backend
 cp .env.example .env

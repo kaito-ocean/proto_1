@@ -57,7 +57,7 @@ sudoAI/
 │   │   └── ai/               tool registry, agent loop, context builder, prompts
 │   ├── tests/
 │   └── run_backend.py        entrypoint used by PyInstaller
-├── macos/                    Xcode project: PersonalAssistant (SwiftUI)
+├── macos/                    Swift Package (opens in Xcode): PersonalAssistant (SwiftUI)
 │   └── PersonalAssistant/
 │       ├── App/              app entry, BackendManager, KeychainStore
 │       ├── API/              APIClient (async/await), Codable models, SSE stream reader
@@ -185,11 +185,15 @@ saved as a new note (via a confirmed `create_note`).
 
 ## 7. Native shell & packaging
 
-- **BackendManager (Swift, `actor`)**:
-  1. Check `GET http://127.0.0.1:<port>/health`. If a healthy sudoAI backend answers
-     (another instance), *use it but don't own it* — never kill it.
-  2. Otherwise spawn the bundled backend (`Process`), passing a data directory,
-     port, and a random per-launch **auth token** via environment variables.
+- **Why a Swift Package instead of an `.xcodeproj`?** Xcode opens `Package.swift`
+  directly and runs it with ⌘R, the files are plain text (easy to review in git), and
+  `scripts/build_app.sh` assembles the `.app` bundle (Info.plist, bundled backend, signing).
+- **BackendManager (Swift, `@MainActor @Observable` class)**:
+  1. Read `backend.lock.json` (owner-only permissions) in the data folder. If another app
+     instance owns a healthy backend that accepts its token, *use it but don't own it* —
+     never stop it. Stale locks from crashes are removed.
+  2. Otherwise spawn the backend (`Process`) on a free port with a random per-launch
+     **auth token**, passing data directory, port, token and the app's PID via environment variables.
   3. Poll `/health` until ready (timeout → readable error screen with log location).
   4. Watch for unexpected exit → restart with backoff (max 3 tries), then show error.
   5. On quit: send SIGTERM, wait up to ~5 s for uvicorn's graceful shutdown (DB sessions
@@ -202,8 +206,10 @@ saved as a new note (via a confirmed `create_note`).
   The folder goes in `PersonalAssistant.app/Contents/Resources/backend/`.
 - **Data location**: production → `~/Library/Application Support/sudoAI/` (DB, logs);
   survives updates/reinstalls. Development → `backend/data/`.
-- **Dev vs prod**: In Xcode Debug builds, BackendManager runs `uv run uvicorn --reload`
-  from the repo (backend hot reload, verbose logs, data in `backend/data/`). Release builds
+- **Dev vs prod**: In Debug builds, BackendManager runs `backend/.venv/bin/python run_backend.py`
+  with `SUDOAI_RELOAD=1` (hot reload, verbose logs, data in `backend/data/`). It runs the venv
+  Python directly rather than `uv run` so no in-between process can be orphaned.
+  Set `SUDOAI_USE_BUNDLED=1` to test the packaged backend from a Debug build. Release builds
   run the bundled PyInstaller backend with data in Application Support.
 - **Distribution**: `scripts/build_app.sh` → `.app`; `scripts/make_dmg.sh` → DMG via
   `hdiutil` (built into macOS). The app is signed ad-hoc for personal use (no paid Apple

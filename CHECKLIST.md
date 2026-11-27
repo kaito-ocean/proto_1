@@ -22,10 +22,17 @@ Legend: [x] done & tested · [ ] not started · [~] in progress
 - [x] Chat API: SSE streaming, conversation CRUD, auto-title, history — tested live with qwen3.5:9b
 - [x] AI & general settings API (no secrets returned)
 - [x] Graceful SIGTERM shutdown; self-exit when parent app dies (tested)
-- [ ] SwiftUI app: layout, sidebar, dashboard, chat, tasks
-- [ ] BackendManager (dev mode)
+- [x] SwiftUI app (Swift Package): sidebar, dashboard (stats, needs-attention, weekly chart, AI status), quick add (tasks)
+- [x] Chat UI: streaming, stop, conversations (new/rename/delete), Markdown + code blocks, copy
+- [x] Tasks UI: filter (open/today/week/overdue/status), priority filter, search, sort, edit sheet, complete, delete
+- [x] Settings UI: Ollama URL/model/temperature/length/context/thinking, test connection, time zone, date format, week start, theme
+- [x] BackendManager: auto-start, health check, crash restart (max 3), shared-instance lock, graceful stop — tested
+- [x] Lifecycle tests on dev .app: launch, quit (no orphans), reopen + persistence, backend kill -> restart, app force-kill -> backend exits, second instance shares backend
+- [ ] Visual check of the UI by you (I can't take screenshots on this Mac)
 
 ## Phase 4 – Productivity
+- [ ] Dashboard: today's schedule, assignments, habits cards
+- [ ] Quick add for notes, habits, events
 - [ ] Schedule (day/week, conflicts) · [ ] School (courses, assignments, exams)
 - [ ] Notes (Markdown, search) · [ ] Habits (streaks, calendar, charts) · [ ] Goals
 

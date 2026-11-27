@@ -1,0 +1,20 @@
+// swift-tools-version: 6.0
+// Open this file in Xcode (File > Open > Package.swift) to run the app in development.
+// scripts/build_app.sh turns the release build into PersonalAssistant.app.
+import PackageDescription
+
+let package = Package(
+    name: "PersonalAssistant",
+    platforms: [.macOS(.v14)],
+    targets: [
+        .executableTarget(
+            name: "PersonalAssistant",
+            path: "Sources/PersonalAssistant"
+        ),
+        .testTarget(
+            name: "PersonalAssistantTests",
+            dependencies: ["PersonalAssistant"],
+            path: "Tests/PersonalAssistantTests"
+        ),
+    ]
+)

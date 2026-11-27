@@ -20,3 +20,6 @@ xcuserdata/
 # Release output
 dist/
 *.dmg
+# Swift
+macos/.build/
+macos/.swiftpm/
