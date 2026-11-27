@@ -28,6 +28,8 @@ from app.services.llm.ollama import OllamaProvider
 from sqlalchemy.exc import IntegrityError
 from app.watchdog import start_parent_watchdog
 from app.channels.telegram.bot import TelegramBot
+from app.api import canvas as canvas_api
+from app.integrations.canvas.state import CanvasState
 
 log = logging.getLogger("sudoai")
 
@@ -52,6 +54,20 @@ async def _reminder_loop(interval: float = 60.0) -> None:
         await asyncio.sleep(interval)
 
 
+async def _canvas_loop(app, check_every: float = 60.0) -> None:
+    """Keep the Canvas copy fresh (interval set in Settings → Canvas, default 30 min). Never raises: a Canvas
+    failure is recorded in the sync history and must not affect anything else."""
+    await asyncio.sleep(20)
+    while True:
+        try:
+            await app.state.canvas.sync.ensure_fresh()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Canvas background sync failed")
+        await asyncio.sleep(check_every)
+
+
 async def _calendar_loop(app, interval: float = 300.0) -> None:
     """Keep the Google Calendar copy fresh in the background (every 5 minutes when connected)."""
     await asyncio.sleep(5)
@@ -61,7 +77,7 @@ async def _calendar_loop(app, interval: float = 300.0) -> None:
 
 
 def create_app(config: Config | None = None, db_url: str | None = None, notion_transport=None,
-               google_transport=None, telegram_transport=None) -> FastAPI:
+               google_transport=None, telegram_transport=None, canvas_transport=None) -> FastAPI:
     config = config or get_config()
     instance_id = uuid.uuid4().hex
 
@@ -81,6 +97,7 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
             with SessionLocal() as db:
                 CalendarSync.clear_all(db)
         app.state.on_google_disconnect = _forget_google
+        app.state.canvas = CanvasState(config, transport=canvas_transport)
         app.state.telegram = TelegramBot(app.state, transport=telegram_transport)
         if config.auth_token is None:
             log.warning("SUDOAI_AUTH_TOKEN not set: API auth disabled (development only)")
@@ -88,13 +105,17 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
             start_parent_watchdog(config.parent_pid)
         reminders = asyncio.create_task(_reminder_loop()) if config.reminders else None
         calendar_sync = asyncio.create_task(_calendar_loop(app)) if config.reminders else None
+        canvas_sync = asyncio.create_task(_canvas_loop(app)) if config.reminders else None
         log.info("Backend started (instance %s, dev=%s)", instance_id[:8], config.dev)
         yield
         if reminders:
             reminders.cancel()
         if calendar_sync:
             calendar_sync.cancel()
+        if canvas_sync:
+            canvas_sync.cancel()
         await app.state.telegram.aclose()
+        await app.state.canvas.aclose()
         await app.state.gcal.aclose()
         await app.state.llm.aclose()
         if app.state.notion.client:
@@ -160,7 +181,8 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
         return {"app": APP_ID, "version": __version__, "instance_id": instance_id, "status": "ok"}
 
     for router in (tasks.router, chat.router, ai.router, settings.router, schedule.router, school.router,
-                   habits.router, dashboard.router, notion.router, notifications.router, google.router, calendar.router, users.router, telegram.router, programs.router):
+                   habits.router, dashboard.router, notion.router, notifications.router, google.router, calendar.router, users.router, telegram.router, programs.router,
+                   canvas_api.router):
         app.include_router(router, prefix="/api")
     app.include_router(google.callback_router)  # Google's sign-in redirect (public, state-checked)
     return app

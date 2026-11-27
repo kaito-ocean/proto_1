@@ -16,7 +16,35 @@ from app.services import settings as settings_svc
 from app.services.common import day_bounds, user_tz
 
 _RANK = {Priority.urgent: 0, Priority.high: 1, Priority.medium: 2, Priority.low: 3}
-DEFAULT_ASSIGNMENT_MIN = 90  # assumed work time when an assignment has no estimate
+DEFAULT_ASSIGNMENT_MIN = 90  # assumed work time when nothing better is known
+
+
+def estimate_minutes(kind: str, points: float | None) -> int:
+    """Rough work/study time for an assignment from its type and (for Canvas items) its points, so a 5-point
+    reading quiz doesn't weigh as much as a 100-point project."""
+    if kind == "exam":
+        return 180
+    if kind == "project":
+        return 240
+    if kind == "quiz":
+        return 30 if (points or 0) <= 10 else 60
+    if points is None:
+        return DEFAULT_ASSIGNMENT_MIN
+    if points <= 10:
+        return 45
+    if points <= 30:
+        return 90
+    if points <= 60:
+        return 150
+    return 240
+
+
+def _points(db: Session, assignments: list) -> dict[int, float | None]:
+    ids = [a.canvas_assignment_id for a in assignments if a.canvas_assignment_id]
+    if not ids:
+        return {}
+    from app.db.models import CanvasAssignment
+    return {c.id: c.points_possible for c in db.scalars(select(CanvasAssignment).where(CanvasAssignment.id.in_(ids)))}
 
 
 async def week_overview(db: Session, client, start_date: date, days: int = 7, suggest: int = 5) -> dict:
@@ -37,14 +65,16 @@ async def week_overview(db: Session, client, start_date: date, days: int = 7, su
                                                          Assignment.due_at >= now, Assignment.due_at < range_end)
                                   .order_by(Assignment.due_at)))
 
-    work_min = sum(t.estimated_minutes or 0 for t in due) + DEFAULT_ASSIGNMENT_MIN * len(assignments)
+    points = _points(db, assignments)
+    est = {a.id: estimate_minutes(a.kind, points.get(a.canvas_assignment_id)) for a in assignments}
+    work_min = sum(t.estimated_minutes or 0 for t in due) + sum(est.values())
     free_min = int(cal["total_free_hours"] * 60)
 
     # Concrete suggestions: earliest suitable slot before each deadline (most important first).
     suggestions = []
     work_items = ([("task", t.title, t.estimated_minutes or prefs.default_duration_min, t.due_at, t.priority.value)
                    for t in due] +
-                  [("assignment", f"{a.title} ({a.course_name})", DEFAULT_ASSIGNMENT_MIN, a.due_at, a.priority.value)
+                  [("assignment", f"{a.title} ({a.course_name})", est[a.id], a.due_at, a.priority.value)
                    for a in assignments])
     work_items.sort(key=lambda w: (_RANK[Priority(w[4])], w[3]))
     taken: list[tuple[datetime, datetime]] = []
@@ -93,7 +123,8 @@ async def week_overview(db: Session, client, start_date: date, days: int = 7, su
         "overdue_tasks": [t.title for t in overdue],
         "important_tasks_without_date": [t.title for t in undated_important],
         "deadlines": [{"title": a.title, "course": a.course_name, "type": a.kind,
-                       "due": a.due_at.astimezone(tz).strftime("%a %b %-d %H:%M")} for a in assignments],
+                       "due": a.due_at.astimezone(tz).strftime("%a %b %-d %H:%M"), "estimate_min": est[a.id]}
+                      for a in assignments],
         "habits": habits,
         "goals_due_soon": goals,
         "workload": {"estimated_work_hours": round(work_min / 60, 1), "free_hours": cal["total_free_hours"],

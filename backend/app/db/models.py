@@ -144,6 +144,10 @@ class Course(TimestampMixin, Base):
     # Weekly meeting pattern, e.g. [{"weekday": 0, "start": "09:00", "end": "10:15", "location": "B12"}]
     schedule: Mapped[list | None] = mapped_column(JSON)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Set when this course is copied from / linked to Canvas (v2.1). canvas_snapshot = the values Canvas last
+    # wrote, so edits made in sudoAI are kept until Canvas itself changes that field.
+    canvas_course_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    canvas_snapshot: Mapped[dict | None] = mapped_column(JSON)
 
     assignments: Mapped[list[Assignment]] = relationship(back_populates="course", cascade="all, delete-orphan")
     notes: Mapped[list[Note]] = relationship(back_populates="course")
@@ -160,6 +164,8 @@ class Assignment(TimestampMixin, Base):
     priority: Mapped[Priority] = mapped_column(str_enum(Priority), default=Priority.medium)
     completed: Mapped[bool] = mapped_column(Boolean, default=False)
     materials: Mapped[list | None] = mapped_column(JSON)  # links / file paths (uploads come later)
+    canvas_assignment_id: Mapped[int | None] = mapped_column(BigInteger, index=True)  # copied from Canvas (v2.1)
+    canvas_snapshot: Mapped[dict | None] = mapped_column(JSON)
     course: Mapped[Course] = relationship(back_populates="assignments")
 
     @property
@@ -440,3 +446,111 @@ class ApprovedProgram(Base):
     description: Mapped[str | None] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     last_run_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+# ---------- Canvas LMS (read-only local copy; Canvas is the source of truth) ----------
+# Separate from the hand-entered `courses` / `assignments` tables above, which are never touched by Canvas sync.
+# Primary keys are Canvas's own ids, so re-syncing updates rows instead of duplicating them.
+
+class CanvasCourse(Base):
+    __tablename__ = "canvas_courses"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)  # Canvas course id
+    name: Mapped[str] = mapped_column(String(500))
+    course_code: Mapped[str | None] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(Text)          # public description (plain text)
+    term: Mapped[str | None] = mapped_column(String(200))
+    start_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    end_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    workflow_state: Mapped[str | None] = mapped_column(String(30))  # available | completed | ...
+    time_zone: Mapped[str | None] = mapped_column(String(64))       # the course's IANA zone, when Canvas gives one
+    teachers: Mapped[list | None] = mapped_column(JSON)             # [{"name": ...}] (names only)
+    html_url: Mapped[str | None] = mapped_column(String(1000))
+    current_score: Mapped[float | None] = mapped_column(Float)      # from the student's enrollment, if shown
+    current_grade: Mapped[str | None] = mapped_column(String(30))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)     # False = no longer in Canvas's active list (archived)
+    first_seen_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    synced_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    assignments: Mapped[list[CanvasAssignment]] = relationship(back_populates="course", cascade="all, delete-orphan")
+
+
+class CanvasAssignment(Base):
+    __tablename__ = "canvas_assignments"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)  # Canvas assignment id
+    course_id: Mapped[int] = mapped_column(ForeignKey("canvas_courses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(1000))
+    description_html: Mapped[str | None] = mapped_column(Text)     # original, for verification
+    description_text: Mapped[str | None] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(20), default="assignment")  # assignment | quiz | exam | project | discussion
+    due_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), index=True)
+    unlock_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    lock_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    points_possible: Mapped[float | None] = mapped_column(Float)
+    submission_types: Mapped[list | None] = mapped_column(JSON)
+    html_url: Mapped[str | None] = mapped_column(String(1000))
+    published: Mapped[bool] = mapped_column(Boolean, default=True)
+    # The student's submission, as Canvas reports it (None = Canvas didn't say)
+    workflow_state: Mapped[str | None] = mapped_column(String(30))  # unsubmitted | submitted | pending_review | graded
+    submitted_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    score: Mapped[float | None] = mapped_column(Float)
+    grade: Mapped[str | None] = mapped_column(String(50))
+    late: Mapped[bool | None] = mapped_column(Boolean)
+    missing: Mapped[bool | None] = mapped_column(Boolean)
+    excused: Mapped[bool | None] = mapped_column(Boolean)
+    # Deadline change tracking
+    previous_due_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    due_changed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    canvas_updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    removed: Mapped[bool] = mapped_column(Boolean, default=False)   # gone from Canvas (kept, hidden)
+    synced_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    course: Mapped[CanvasCourse] = relationship(back_populates="assignments")
+
+
+class CanvasCalendarEvent(Base):
+    __tablename__ = "canvas_calendar_events"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)  # Canvas event id
+    context_code: Mapped[str] = mapped_column(String(50))           # course_123 | user_456 | group_...
+    course_id: Mapped[int | None] = mapped_column(ForeignKey("canvas_courses.id", ondelete="SET NULL"), index=True)
+    title: Mapped[str] = mapped_column(String(1000), default="")
+    description_text: Mapped[str | None] = mapped_column(Text)
+    location: Mapped[str | None] = mapped_column(String(500))
+    kind: Mapped[str] = mapped_column(String(20), default="event")  # exam | quiz | class | event (from the title)
+    start_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), index=True)
+    end_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    all_day: Mapped[bool] = mapped_column(Boolean, default=False)
+    all_day_date: Mapped[str | None] = mapped_column(String(10))
+    series_uuid: Mapped[str | None] = mapped_column(String(64))     # repeating series in Canvas (e.g. class meetings)
+    html_url: Mapped[str | None] = mapped_column(String(1000))
+    removed: Mapped[bool] = mapped_column(Boolean, default=False)
+    synced_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class CanvasSyllabus(Base):
+    __tablename__ = "canvas_syllabuses"
+    course_id: Mapped[int] = mapped_column(ForeignKey("canvas_courses.id", ondelete="CASCADE"), primary_key=True,
+                                           autoincrement=False)
+    source: Mapped[str] = mapped_column(String(20), default="none")  # syllabus_body | file | none
+    html: Mapped[str | None] = mapped_column(Text)                   # original content, kept for verification
+    text: Mapped[str | None] = mapped_column(Text)
+    file_name: Mapped[str | None] = mapped_column(String(500))
+    file_url: Mapped[str | None] = mapped_column(String(1000))
+    file_content_type: Mapped[str | None] = mapped_column(String(100))
+    extracted: Mapped[dict | None] = mapped_column(JSON)             # structured facts found in the text
+    content_hash: Mapped[str | None] = mapped_column(String(64))
+    fetched_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class CanvasSyncRun(Base):
+    __tablename__ = "canvas_sync_history"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))                    # full | incremental | syllabus
+    trigger: Mapped[str] = mapped_column(String(20), default="auto") # auto | manual | telegram
+    status: Mapped[str] = mapped_column(String(20), default="running")  # running | ok | partial | error
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    courses: Mapped[int] = mapped_column(Integer, default=0)
+    assignments: Mapped[int] = mapped_column(Integer, default=0)
+    events: Mapped[int] = mapped_column(Integer, default=0)
+    syllabuses: Mapped[int] = mapped_column(Integer, default=0)
+    changes: Mapped[dict | None] = mapped_column(JSON)               # {"new_assignments": n, "deadline_changes": [...]}
+    requests: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(String(500))

@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 from app.db.models import Assignment, Course, Event, Habit, Memory, Note, Priority, Task, TaskStatus, utcnow
 from app.schemas.habits import HabitLogIn
 from app.schemas.schedule import EventCreate
-from app.schemas.school import AssignmentCreate, AssignmentUpdate, NoteCreate
+from app.schemas.school import AssignmentCreate, AssignmentUpdate, CourseCreate, CourseUpdate, NoteCreate
 from app.schemas.tasks import TaskCreate, TaskUpdate
 from app.services import habits as habits_svc
 from app.services import schedule as schedule_svc
@@ -90,6 +90,7 @@ class Tool:
     destructive: bool = False
     needs_notion: bool = False
     needs_google: bool = False          # only offered when Google Calendar is connected
+    needs_canvas: bool = False          # only offered when Canvas data has been synced
     hide_when_google: bool = False      # replaced by a calendar tool when Google is connected
     auto_execute: Callable[[ToolContext], bool] | None = None  # write tool that may skip confirmation
 
@@ -387,12 +388,83 @@ async def get_school_assignments(ctx: ToolContext, a: GetAssignmentsArgs) -> dic
     courses = school_svc.list_courses(ctx.db)
     return {
         "courses": [{"id": c.id, "name": c.name, "professor": c.professor,
+                     **({"from_canvas": True} if c.canvas_course_id else {}),
                      "class_times": [f"{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][m['weekday']]} {m['start']}-{m['end']}"
                                      for m in (c.schedule or [])]} for c in courses],
         "assignments": [{"id": x.id, "title": x.title, "course": x.course_name, "course_id": x.course_id, "type": x.kind,
-                         "due": ctx.fmt(x.due_at), "priority": x.priority.value, "completed": x.completed}
+                         "due": ctx.fmt(x.due_at), "priority": x.priority.value, "completed": x.completed,
+                         **({"from_canvas": True} if x.canvas_assignment_id else {})}
                         for x in rows[:40]],
     }
+
+
+class CourseMeetingArg(ToolArgs):
+    weekday: Literal["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    start: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="HH:MM")
+    end: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="HH:MM")
+    location: str | None = None
+
+
+_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+
+def _meetings(items: list[CourseMeetingArg] | None) -> list[dict] | None:
+    if items is None:
+        return None
+    return [{"weekday": _DAYS.index(m.weekday), "start": m.start, "end": m.end, "location": m.location} for m in items]
+
+
+class CreateCourseArgs(ToolArgs):
+    name: str = Field(min_length=1, max_length=200)
+    professor: str | None = None
+    semester: str | None = None
+    description: str | None = None
+    class_times: list[CourseMeetingArg] | None = Field(default=None, description="Weekly class meetings")
+
+
+async def create_course(ctx: ToolContext, a: CreateCourseArgs) -> dict:
+    c = school_svc.create_course(ctx.db, CourseCreate(name=a.name, professor=a.professor, semester=a.semester,
+                                                      description=a.description, schedule=_meetings(a.class_times) or []))
+    return {"created_course": {"id": c.id, "name": c.name}}
+
+
+def describe_create_course(ctx, a: CreateCourseArgs) -> str:
+    times = ", ".join(f"{m.weekday} {m.start}–{m.end}" for m in a.class_times or [])
+    return f"Add course “{a.name}” to School" + (f" ({a.professor})" if a.professor else "") + \
+        (f", classes {times}" if times else "")
+
+
+class UpdateCourseArgs(ToolArgs):
+    course_id: int
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    professor: str | None = None
+    semester: str | None = None
+    description: str | None = None
+    class_times: list[CourseMeetingArg] | None = Field(default=None, description="Replaces all weekly class times")
+    archived: bool | None = None
+
+
+async def update_course(ctx: ToolContext, a: UpdateCourseArgs) -> dict:
+    _get(ctx, Course, a.course_id, "course")
+    data = a.model_dump(exclude_unset=True, exclude={"course_id", "class_times"})
+    if "class_times" in a.model_fields_set:
+        data["schedule"] = _meetings(a.class_times)
+    c = school_svc.update_course(ctx.db, a.course_id, CourseUpdate(**data))
+    return {"updated_course": {"id": c.id, "name": c.name, "archived": c.archived}}
+
+
+def describe_update_course(ctx, a: UpdateCourseArgs) -> str:
+    c = _get(ctx, Course, a.course_id, "course")
+    parts = []
+    for k in sorted(a.model_fields_set - {"course_id"}):
+        if k == "class_times":
+            parts.append("class times → " + (", ".join(f"{m.weekday} {m.start}–{m.end}" for m in a.class_times or [])
+                                            or "none"))
+        elif k == "description":
+            parts.append("new description")
+        else:
+            parts.append(f"{k} → {getattr(a, k)}")
+    return f"Update course “{c.name}”: " + "; ".join(parts)
 
 
 class CreateAssignmentArgs(ToolArgs):
@@ -646,6 +718,11 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
          CreateNoteArgs, "write", create_note, describe_create_note),
     Tool("get_school_assignments", "Courses (with ids) and their assignments/exams.", GetAssignmentsArgs, "read",
          get_school_assignments),
+    Tool("create_course", "Propose adding a course to the School page, optionally with weekly class times "
+         "(user confirms).", CreateCourseArgs, "write", create_course, describe_create_course),
+    Tool("update_course", "Propose changing a School course: name, professor, semester, description, weekly class "
+         "times, archived (user confirms). Needs course_id from get_school_assignments.", UpdateCourseArgs, "write",
+         update_course, describe_update_course),
     Tool("create_assignment", "Propose adding an assignment or exam to a course (user confirms).", CreateAssignmentArgs,
          "write", create_assignment, describe_create_assignment),
     Tool("update_assignment", "Propose changing an assignment, e.g. completed=true (user confirms).",
@@ -673,8 +750,20 @@ def tool_schemas(notion_connected: bool, google_connected: bool = False,
     return [_SCHEMAS.setdefault(t.name, t.schema()) for t in TOOLS.values()
             if (only is None or t.name in only)
             and (notion_connected or not t.needs_notion) and (google_connected or not t.needs_google)
+            and (not t.needs_canvas or _canvas_available())
             and not (google_connected and t.hide_when_google)
             and authorize(principal, *TOOL_PERMISSIONS[t.name])[0]]
+
+
+def _canvas_available() -> bool:
+    """Canvas tools are offered only once Canvas data exists locally (keeps prompts short for everyone else)."""
+    try:
+        from app.db.models import CanvasCourse
+        from app.db.session import SessionLocal
+        with SessionLocal() as db:
+            return db.scalar(select(CanvasCourse.id).limit(1)) is not None
+    except Exception:
+        return False
 
 
 def parse_args(tool: Tool, raw: Any, tz: ZoneInfo) -> ToolArgs:
@@ -742,6 +831,12 @@ TOOLS.update({t.name: t for t in CALENDAR_TOOLS})
 from app.ai.extra_tools import EXTRA_TOOLS  # noqa: E402
 
 TOOLS.update({t.name: t for t in EXTRA_TOOLS})
+from app.ai.canvas_tools import CANVAS_TOOLS  # noqa: E402
+
+TOOLS.update({t.name: t for t in CANVAS_TOOLS})
+from app.ai.crud_tools import CRUD_TOOLS  # noqa: E402
+
+TOOLS.update({t.name: t for t in CRUD_TOOLS})
 
 
 # ---------- permission classification of every tool ----------
@@ -765,6 +860,12 @@ TOOL_PERMISSIONS: dict[str, tuple[Perm, Category | None]] = {
     "create_task": (W, None), "update_task": (W, None), "delete_task": (W, None),
     "create_event": (W, None), "create_note": (W, None),
     "create_assignment": (W, None), "update_assignment": (W, None),
+    "create_course": (W, None), "update_course": (W, None),
+    "delete_course": (W, None), "delete_assignment": (W, None),
+    "create_habit": (W, None), "update_habit": (W, None), "delete_habit": (W, None), "unlog_habit": (W, None),
+    "get_goals": (A, Category.NOTES_PERSONAL),
+    "create_goal": (W, None), "update_goal": (W, None), "delete_goal": (W, None),
+    "update_note": (W, None), "delete_note": (W, None), "update_event": (W, None), "delete_event": (W, None),
     "log_habit": (W, None), "save_memory": (W, None),
     "create_notion_page": (W, None), "update_notion_page": (W, None),
     "create_calendar_event": (W, None), "update_calendar_event": (W, None), "delete_calendar_event": (W, None),
@@ -772,6 +873,11 @@ TOOL_PERMISSIONS: dict[str, tuple[Perm, Category | None]] = {
     "list_telegram_groups": (A, Category.GROUP_SUMMARIES), "get_group_messages": (A, Category.GROUP_SUMMARIES),
     # approved programs: the owner only, always confirmed, never in group chats
     "list_programs": (R, None), "run_program": (Perm.OWNER_EXECUTE, None),
+    # Canvas LMS (read-only). Grades are stripped for anyone but the owner in a private chat. The workload view
+    # mixes Canvas with the owner's calendar, so it is owner-only like plan_week.
+    "canvas_courses": (A, Category.ACADEMICS), "canvas_assignments": (A, Category.ACADEMICS),
+    "canvas_calendar": (A, Category.ACADEMICS), "canvas_syllabus": (A, Category.ACADEMICS),
+    "academic_workload": (R, None),
 }
 _missing = set(TOOLS) - set(TOOL_PERMISSIONS)
 if _missing:

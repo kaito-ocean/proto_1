@@ -28,6 +28,20 @@ Legend: [x] done & tested · [ ] not started · [~] in progress
 - [x] Step 6: docs, stable signing, packaged and acceptance-tested
 - [ ] Live test of groups, summaries and programs with the real bot (needs you in Telegram)
 
+## v2.1.0 — Canvas LMS (read-only)
+- [x] Phase 1: inspection (SQLite, Keychain hand-off, in-process loops, RBAC, tool routing)
+- [x] Phase 2: auth (HTTPS-only address check, Bearer token, pluggable for OAuth2, readable auth errors)
+- [x] Phase 3: courses, assignments + submission status, syllabus (body, linked/named files), calendar events
+- [x] Phase 4: canvas_courses / canvas_assignments / canvas_calendar_events / canvas_syllabuses / canvas_sync_history
+- [x] Phase 5: full + incremental sync, deadline changes, archival, partial failures, background loop, intervals
+- [x] Phase 6: 5 read-only assistant tools, routing, prompt rules, result-size budget; live-tested with qwen3.5:9b
+- [x] Phase 7: 9 Telegram commands with category-based access
+- [x] Phase 8: academic workload next to Google Calendar / local schedule (conflicts, heavy days, free hours)
+- [x] Phase 9: Settings → Canvas LMS, 42 backend + 3 Swift tests, docs, packaged and acceptance-tested
+- [x] Polish: estimates, de-duplicated answers, exams vs quizzes, PDF/Word syllabuses, busy time, School copy rules
+- [x] Assistant create/edit/delete for habits, goals, courses, assignments, notes, events (live-tested)
+- [ ] Connect your real Canvas account and try it (needs your token: docs/CANVAS_SETUP.md)
+
 ## Future (architecture ready, not built)
 - Desktop notifications (add a notification channel), voice input/output, Gmail,
   file/PDF upload and analysis, local semantic search over notes (embeddings via Ollama), Pomodoro,

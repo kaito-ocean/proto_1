@@ -47,7 +47,8 @@ def test_week_overview_combines_everything(gc, fake):
     assert o["overdue_tasks"] == ["Old essay"] and o["important_tasks_without_date"] == ["Plan trip"]
     assert [x["title"] for x in o["deadlines"]] == ["Midterm"]
     assert o["habits"][0]["target"] == "3× per week" and o["goals_due_soon"][0]["title"] == "CFA L1"
-    assert o["workload"]["estimated_work_hours"] == 3.5 and o["workload"]["fits"]
+    # 2 h task + exam estimated at 3 h of study (v2.1: by type/points; was a flat 1.5 h)
+    assert o["workload"]["estimated_work_hours"] == 5.0 and o["workload"]["fits"]
 
     # Suggestions: most important first, each slot before its deadline, slots don't overlap, nothing scheduled
     sug = o["suggestions"]

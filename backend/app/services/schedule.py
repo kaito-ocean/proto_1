@@ -78,6 +78,29 @@ def google_items(db: Session, start: datetime, end: datetime) -> list[ScheduleIt
             for e, c in db.execute(stmt)]
 
 
+def canvas_items(db: Session, start: datetime, end: datetime, existing: list[ScheduleItem]) -> list[ScheduleItem]:
+    """Canvas calendar events (class meetings, exams…) from the local Canvas copy, if Canvas is connected and
+    "Show in schedule" is on. Skipped when the same event (title + start) is already in Google Calendar."""
+    from app.db.models import CanvasCalendarEvent, CanvasCourse
+    from app.integrations.canvas.state import canvas_in_schedule
+    if not canvas_in_schedule(db):
+        return []
+    seen = {(i.title.strip().lower(), i.start_at) for i in existing}
+    stmt = (select(CanvasCalendarEvent, CanvasCourse)
+            .outerjoin(CanvasCourse, CanvasCalendarEvent.course_id == CanvasCourse.id)
+            .where(CanvasCalendarEvent.removed.is_(False), CanvasCalendarEvent.start_at < end,
+                   CanvasCalendarEvent.end_at > start))
+    out = []
+    for e, c in db.execute(stmt):
+        if c is not None and not c.active or e.end_at is None or (e.title.strip().lower(), e.start_at) in seen:
+            continue
+        out.append(ScheduleItem(id=f"canvas-{e.id}", kind="canvas", title=e.title or "Canvas event",
+                                start_at=e.start_at, end_at=max(e.end_at, e.start_at), category=e.kind,
+                                location=e.location, all_day=e.all_day or e.end_at <= e.start_at,
+                                calendar_name=f"Canvas · {c.name}" if c else "Canvas"))
+    return out
+
+
 def is_busy(item: ScheduleItem) -> bool:
     """All-day items (birthdays, holidays…) and 'show as free' events don't block time."""
     return not item.all_day and not item.transparent and not item.completed
@@ -107,6 +130,7 @@ def get_schedule(db: Session, start: datetime, end: datetime, tz: ZoneInfo) -> l
     ]
     items += class_occurrences(db, start, end, tz)
     items += google_items(db, start, end)
+    items += canvas_items(db, start, end, items)
     return annotate_conflicts(items)
 
 

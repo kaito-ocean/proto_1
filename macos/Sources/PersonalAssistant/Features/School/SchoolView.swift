@@ -60,7 +60,10 @@ struct SchoolView: View {
 
     private func row(_ c: Course) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(c.name)
+            HStack(spacing: 6) {
+                Text(c.name)
+                if c.canvasCourseId != nil { CanvasBadge() }
+            }
             if let p = c.professor, !p.isEmpty { Text(p).font(.caption).foregroundStyle(.secondary) }
         }
         .tag(c.id)
@@ -217,7 +220,10 @@ struct AssignmentRow: View {
             .buttonStyle(.plain)
             Image(systemName: icon).foregroundStyle(assignment.kind == "exam" ? .red : .secondary)
             VStack(alignment: .leading, spacing: 2) {
-                Text(assignment.title).strikethrough(assignment.completed)
+                HStack(spacing: 6) {
+                    Text(assignment.title).strikethrough(assignment.completed)
+                    if assignment.canvasAssignmentId != nil { CanvasBadge() }
+                }
                 HStack(spacing: 8) {
                     if showCourse, let c = assignment.courseName { Text(c) }
                     if let due = assignment.dueAt {
@@ -229,6 +235,10 @@ struct AssignmentRow: View {
                 .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
+            if assignment.canvasAssignmentId != nil, let link = assignment.materials?.first, let url = URL(string: link) {
+                Link(destination: url) { Image(systemName: "arrow.up.right.square") }
+                    .help("Open in Canvas")
+            }
             PriorityBadge(priority: assignment.priority)
         }
         .padding(.vertical, 2)
@@ -415,5 +425,18 @@ struct AssignmentEditor: View {
             }
             onSaved(); dismiss()
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// Marks School items copied from Canvas. Canvas keeps them up to date; your own edits are kept until Canvas
+/// changes that field.
+struct CanvasBadge: View {
+    var body: some View {
+        Text("Canvas")
+            .font(.caption2.weight(.semibold))
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(Color.red.opacity(0.15), in: Capsule())
+            .foregroundStyle(.red)
+            .help("Copied from Canvas and kept up to date. Your edits here stay until Canvas changes that field. Nothing is ever changed in Canvas.")
     }
 }

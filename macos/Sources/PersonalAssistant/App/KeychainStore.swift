@@ -12,6 +12,7 @@ enum KeychainStore {
         case googleClient = "google-oauth-client"          // the imported client JSON (Desktop app client)
         case googleRefreshToken = "google-refresh-token"
         case telegramBotToken = "telegram-bot-token"
+        case canvasCredentials = "canvas-credentials"        // {"base_url", "token"} for Canvas LMS
     }
 
     static func read(_ account: Account) -> String? {

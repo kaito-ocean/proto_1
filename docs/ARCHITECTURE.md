@@ -15,7 +15,8 @@ sudoAI is three programs that cooperate, all on your Mac:
       ├──HTTP (localhost:11434)──▶ Ollama  (separate app, runs the models)
       ├──HTTPS─────────────────▶ Notion API (only for sync, only if you configure it)
       ├──HTTPS─────────────────▶ Google Calendar API (only if you connect it)
-      └──HTTPS (long polling)──▶ Telegram Bot API (only if you add a bot token)
+      ├──HTTPS (long polling)──▶ Telegram Bot API (only if you add a bot token)
+      └──HTTPS (GET only)──────▶ Canvas LMS API (only if you add a Canvas token)
 ```
 
 - **SwiftUI app** – every screen (dashboard, chat, tasks, school, habits...), built
@@ -56,7 +57,8 @@ sudoAI/
 │   │   │                     google, calendar, users, telegram, programs, settings, notifications
 │   │   ├── services/         business logic (no HTTP here): tasks, schedule, habits, scheduling
 │   │   │                     engine, week planner, group messages, programs, llm/, notion/
-│   │   ├── integrations/     google_calendar/ (OAuth, client, sync, events, availability)
+│   │   ├── integrations/     google_calendar/ (OAuth, client, sync, events, availability),
+│   │   │                     canvas/ (auth, read-only client, sync, syllabus parser, academic queries)
 │   │   ├── security/         rbac.py: roles, permission categories, the authorization decision
 │   │   ├── channels/         guest_chat.py, telegram/ (client, bot, HTML formatting)
 │   │   └── ai/               tool registry (+ calendar/extra tools), routing, agent loop, prompts
@@ -92,6 +94,7 @@ Defined in `backend/app/db/models.py` (tested in `backend/tests/test_models.py`)
 | Google | `google_calendars`, `google_events` (local copy for offline use and fast free-time search) |
 | People & access | `assistant_users`, `user_permissions`, `user_approval_requests`, `user_access_logs` |
 | Telegram & programs | `telegram_group_messages` (30-day retention), `approved_programs` |
+| Canvas (v2.1, local copy) | `canvas_courses`, `canvas_assignments`, `canvas_calendar_events`, `canvas_syllabuses`, `canvas_sync_history` |
 
 Design choices worth knowing:
 - **Class times aren't stored as events.** A course keeps its weekly pattern (e.g. Mon/Wed 09:00–10:15)
@@ -125,6 +128,7 @@ Design choices worth knowing:
 | Users & access | `GET /users`, `POST /users/{id}/approve|reject|block|unblock|revoke`, `PUT /users/{id}/permissions`, `GET /users/{id}/conversation`, `GET /access-logs`, `GET/PUT /telegram/owner` |
 | Telegram | `GET /telegram/status`, `PUT/DELETE /telegram/token`, `PUT /telegram/enabled`, `PUT /telegram/pause`, `GET/PUT /telegram/sharing`, `/telegram/groups` |
 | Programs | `GET/POST /programs`, `DELETE /programs/{id}` |
+| Canvas | `GET /canvas/status[?live]`, `PUT/DELETE /canvas/credentials`, `PUT /canvas/settings`, `POST /canvas/sync`, `POST /canvas/sync/syllabus`, `GET /canvas/sync/history`, `GET /canvas/courses[/{id}[/syllabus|/assignments[/{aid}]]]`, `GET /canvas/assignments?filter`, `GET /canvas/calendar`, `/canvas/exams`, `/canvas/schedule` |
 
 Streaming chat uses **Server-Sent Events** (a standard way to push text chunks over one HTTP response).
 
@@ -265,6 +269,39 @@ backend/app/ai/calendar_tools.py            8 assistant tools (shown when releva
 - **Owner switches**: pause, schedule sharing (approved / groups / everyone), one question per 30 s for
   everyone except the owner, group summaries (30-day retention), approved programs (fixed path and
   arguments, no shell, always confirmed, owner only).
+
+## 6d. Canvas LMS integration (v2.1, read-only)
+
+```
+backend/app/integrations/canvas/
+  auth.py          address check (HTTPS only, no local/private hosts, no paths), token cleanup, Auth/TokenAuth
+                   (an OAuth2 class can be added later: the client only calls auth.headers() / auth.refresh())
+  client.py        GET-only client: Link-header pagination (same host only, refuses truncated lists), retries on
+                   403 "Rate Limit Exceeded"/429/5xx/network, readable CanvasError(kind)
+  html_text.py     Canvas HTML → text (headings, lists, table rows) + links
+  syllabus.py      sections + per-topic verbatim excerpts, grading distribution, dated exam mentions, emails
+  sync_service.py  upsert by Canvas id, deadline change tracking, archival (active=False / removed=True), history
+  school_mirror.py copies Canvas → `courses`/`assignments` (link by name, per-field `canvas_snapshot`)
+  academic.py      the read functions (get_all_courses, get_upcoming_assignments, get_exam_schedule, …)
+  state.py         in-memory credentials, client, sync; non-secret settings row `canvas`
+backend/app/api/canvas.py                 Mac app endpoints
+backend/app/ai/crud_tools.py              create/update/delete for habits, goals, courses, assignments, notes, events
+backend/app/integrations/canvas/documents.py   PDF (pypdf) / .docx / HTML / text → syllabus text
+backend/app/ai/canvas_tools.py            canvas_courses, canvas_assignments, canvas_calendar, canvas_syllabus, academic_workload
+backend/app/channels/telegram/canvas_commands.py   /courses … /canvas_status
+```
+
+- **Credentials:** Keychain item `canvas-credentials` (address + token), handed over after each backend start, kept
+  in memory only; `CANVAS_BASE_URL`/`CANVAS_API_TOKEN` env vars for backend-only runs. Switching to another Canvas
+  site clears the local copy.
+- **Sync:** an in-process loop like the Google one checks every minute and syncs when the last good sync is older
+  than the interval (default 30 min; after an auth error it waits a full interval). Syllabuses: weekly or on demand.
+  One course failing → `partial`; auth/network failure → `error`, existing data kept.
+- **Assistant:** tools are offered only once Canvas data exists and the message is about school; results are
+  structured and kept under the 6,000-character tool-result limit (long lists are shortened and the omission is
+  reported). Grades are included only for the owner in a private context.
+- **Permissions:** Canvas read tools and commands = `AUTHORIZED_READ` + `Category.ACADEMICS`; academic workload
+  (mixes the owner's calendar) = `OWNER_READ`; sync/status commands = `OWNER_ADMIN`.
 
 ## 7. Native shell & packaging
 

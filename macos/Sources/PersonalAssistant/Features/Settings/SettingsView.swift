@@ -34,6 +34,7 @@ struct SettingsView: View {
             MemorySettingsSection()
             GoogleSettingsSection()
             SchedulingSettingsSection()
+            CanvasSettingsSection()
             NotionSettingsSection()
             TelegramSettingsSection()
             ProgramsSettingsSection()

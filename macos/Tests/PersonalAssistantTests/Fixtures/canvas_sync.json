@@ -1,0 +1,24 @@
+{
+ "id": 2,
+ "kind": "incremental",
+ "trigger": "manual",
+ "status": "ok",
+ "started_at": "2026-11-27T12:10:11.981843+00:00",
+ "finished_at": "2026-11-27T12:10:11.992970+00:00",
+ "courses": 3,
+ "assignments": 127,
+ "events": 3,
+ "syllabuses": 0,
+ "requests": 6,
+ "error": null,
+ "new_assignments": 0,
+ "removed_assignments": 0,
+ "deadline_changes": [
+  {
+   "assignment_id": 1,
+   "name": "Problem Set 3",
+   "from": "2026-11-29T12:10:11+00:00",
+   "to": "2027-01-05T04:59:00+00:00"
+  }
+ ]
+}

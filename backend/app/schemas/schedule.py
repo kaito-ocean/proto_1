@@ -55,7 +55,7 @@ class EventOut(BaseModel):
 class ScheduleItem(BaseModel):
     """One block on the calendar: a saved event, or a class meeting generated from a course's weekly schedule."""
     id: str  # "event-12" or "class-3-2026-11-27-0"
-    kind: Literal["event", "class", "google"]
+    kind: Literal["event", "class", "google", "canvas"]  # canvas: Canvas calendar event (classes, exams…)
     event_id: int | None = None
     course_id: int | None = None
     title: str

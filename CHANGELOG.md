@@ -1,5 +1,27 @@
 # Changelog
 
+## v2.1.0 — 2026-11-27
+**Canvas LMS (read-only).**
+- Settings → Canvas LMS: school address + personal access token (Keychain), connection test, sync now, interval.
+- Local copy of active courses (instructors, dates, current grade), assignments (due dates, submission status,
+  scores), calendar events and syllabuses; automatic sync (default 30 min; syllabuses weekly), full pagination,
+  rate-limit/outage handling, deadline change tracking, sync history. Separate tables; existing data untouched.
+- Syllabus analysis: grading distribution, exams, late/attendance policy, textbooks, objectives, contact, as
+  verbatim excerpts; missing topics are reported as not found, never invented.
+- Assistant: 5 read-only Canvas tools (courses, assignments, calendar/exams, syllabus, academic workload next to
+  Google Calendar). Live-tested with qwen3.5:9b.
+- School page: Canvas courses and assignments are copied in after each sync (linked to existing courses, your
+  edits kept until Canvas changes a field, submitted work ticked off). The assistant can add and edit School
+  courses, including weekly class times (create_course / update_course, always confirmed).
+- Polish: week planning estimates time by type and points; one combined "what's due" list (Canvas + your own School
+  items) so nothing is counted twice; exams listed before quizzes; shorter course-time notes; PDF and Word
+  syllabuses are read (new dependency: pypdf); Canvas classes and exams count as busy time (switchable); old work
+  isn't copied into School; deleted Canvas copies stay deleted.
+- Assistant can create, edit and delete everything the app manages (14 new tools): habits (incl. undo a check-off),
+  goals, School courses and assignments, notes, and sudoAI's own events. Always via Confirm / Delete cards.
+- Telegram: /courses /assignments /deadlines /overdue /schedule /exams /syllabus (owner + people granted
+  Academics), /canvas_sync /canvas_status (owner). Grades only for the owner in private.
+
 ## v2.0.0 — 2026-11-27
 **Telegram bot with owner-controlled access.**
 - Talk to your assistant in Telegram (long polling: works while the Mac and sudoAI are on; token in Keychain).

@@ -38,8 +38,19 @@ def update_course(db: Session, course_id: int, data: CourseUpdate) -> Course:
 
 def delete_course(db: Session, course_id: int) -> None:
     """Deletes the course and its assignments. Notes are kept (unlinked), since they're your writing."""
-    db.delete(get_or_404(db, Course, course_id))
+    c = get_or_404(db, Course, course_id)
+    _forget_canvas(db, "course", c.canvas_course_id)
+    for a in c.assignments:
+        _forget_canvas(db, "assignment", a.canvas_assignment_id)
+    db.delete(c)
     db.commit()
+
+
+def _forget_canvas(db: Session, kind: str, canvas_id: int | None) -> None:
+    """A deleted Canvas copy must not come back at the next Canvas sync."""
+    if canvas_id:
+        from app.integrations.canvas.school_mirror import remember_deleted
+        remember_deleted(db, kind, canvas_id)
 
 
 # ---- assignments ----
@@ -82,7 +93,9 @@ def update_assignment(db: Session, assignment_id: int, data: AssignmentUpdate) -
 
 
 def delete_assignment(db: Session, assignment_id: int) -> None:
-    db.delete(get_or_404(db, Assignment, assignment_id))
+    a = get_or_404(db, Assignment, assignment_id)
+    _forget_canvas(db, "assignment", a.canvas_assignment_id)
+    db.delete(a)
     db.commit()
 
 

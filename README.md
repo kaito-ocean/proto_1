@@ -29,6 +29,10 @@ reinstalling keeps it. Your Notion token (if any) is in the macOS Keychain.
   "I went to the gym and studied two hours", "Summarize my accounting notes and make 10 flashcards",
   "Give me my weekly report". The assistant looks things up itself; anything that would change your data
   appears as a card with **Confirm / Cancel**, and nothing changes until you confirm.
+- **Canvas LMS (read-only):** courses, assignments, deadlines, exams and syllabuses from your university's
+  Canvas, for questions like "What's due this week?" or "What's the late policy in accounting?", plus
+  Telegram commands (/courses, /deadlines, /exams…). Connect in **Settings → Canvas LMS** — see
+  [docs/CANVAS_SETUP.md](docs/CANVAS_SETUP.md).
 - **Telegram:** talk to your assistant from your phone, approve other people with read-only access you choose,
   use it in groups by @mentioning it, get group summaries, and start approved programs (always confirmed).
   See [docs/TELEGRAM_SETUP.md](docs/TELEGRAM_SETUP.md). **Users** in the sidebar shows everyone, their access,
@@ -54,7 +58,7 @@ Backend only: `SUDOAI_DEV=1 uv run uvicorn --factory app.main:create_app --port 
 (API docs at http://127.0.0.1:8765/docs; auth is off when `SUDOAI_AUTH_TOKEN` isn't set).
 
 ## Stop Keychain prompts after updates (one-time, optional)
-macOS asks before sudoAI may read its saved keys (Google, Notion, Telegram). It remembers **Always Allow** across
+macOS asks before sudoAI may read its saved keys (Google, Notion, Telegram, Canvas). It remembers **Always Allow** across
 updates only when the app is signed with an Apple-issued certificate (one with a Team ID).
 - **Best:** an Apple Development certificate. In Xcode → Settings → Accounts, add your Apple ID and click
   *Manage Certificates → + → Apple Development* (free). `scripts/build_app.sh` uses it automatically.
@@ -93,11 +97,11 @@ Drives the installed app: startup, chat, persistence, Ollama failure, no leftove
 ```bash
 cd backend && uv run pytest
 ```
-121 tests; the AI model, Notion and Google are faked, so no accounts are needed.
+232 tests; the AI model, Notion, Google, Telegram and Canvas are faked, so no accounts are needed.
 ```bash
 cd macos && swift test
 ```
-32 tests, including decoding real backend responses.
+35 tests, including decoding real backend responses.
 
 ## Privacy
 - The backend listens on 127.0.0.1 only and requires a per-launch secret that only the app knows.
@@ -106,4 +110,6 @@ cd macos && swift test
 - Telegram: messages to the bot travel through Telegram's servers (bot chats aren't end-to-end encrypted).
   Who may see what is decided by the backend, never by the AI. Group messages are kept only for allowed groups
   with Summaries on, for 30 days. Access decisions are logged without message content.
+- Canvas: read-only. The token stays in the Keychain; a local copy of your course data is kept in the database
+  so answers are fast and work offline. Grades are shown only to you.
 - Don't store other people's confidential information (e.g. student records) in this personal app.

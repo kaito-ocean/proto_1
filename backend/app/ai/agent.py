@@ -29,7 +29,9 @@ TOOL_RESULT_LIMIT = 6000  # characters of a tool result sent to the model
 
 # Phrases that only make sense if a change was proposed (or made) in this turn.
 _PROMISE = re.compile(r"confirm (it |them |these |this |the [a-z ]+)?below|i(?:'ve| have) proposed|i'?ll propose|"
-                      r"proposing:|press confirm", re.I)
+                      r"proposing:|press confirm|\bi propose|\bi proposed|please confirm|"
+                      r"do you (want to )?confirm|would you like to confirm|confirm (to add|to delete|this addition)",
+                      re.I)
 _CLAIM = re.compile(r"\b(i(?:'ve| have)|i) (added|created|logged|scheduled|deleted|saved|updated|marked)\b", re.I)
 
 NUDGE = ("[Automatic check by the app, not the user] Your last reply mentions proposing or making changes, "

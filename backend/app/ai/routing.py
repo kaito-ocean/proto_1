@@ -19,20 +19,33 @@ GROUPS: dict[str, tuple[set[str], str]] = {
                  r"weekend|next week|this week|morning|afternoon|evening|dentist|doctor|lunch|dinner|"
                  r"when|time|at \d|\d ?(am|pm)|\d:\d\d|hour|расписан|календар|встреч|свобод|занят|завтра|когда)"),
     # Changing the calendar: the biggest schemas, so only when the words ask for a change.
-    "calendar_edit": ({"create_calendar_event", "update_calendar_event", "delete_calendar_event", "create_event"},
+    "calendar_edit": ({"create_calendar_event", "update_calendar_event", "delete_calendar_event", "create_event",
+                       "update_event", "delete_event"},
                       r"\b(add|create|put|schedule|book|set up|plan|move|reschedul|postpone|shift|cancel|delete|"
                       r"remove|change|rename|extend|shorten|invite|repeat|every|добав|перенес|отмен|удал)"),
     "tasks": ({"get_tasks", "create_task", "update_task", "delete_task"},
               r"\b(task|to-?do|deadline|due|overdue|remind|finish|complet|done|priorit|задач|дедлайн)"),
-    "school": ({"get_school_assignments", "create_assignment", "update_assignment"},
+    "school": ({"get_school_assignments", "create_assignment", "update_assignment", "create_course", "update_course",
+                "delete_assignment", "delete_course"},
                r"\b(assignment|exam|course|class|homework|quiz|test|lecture|grade|semester|university|school|"
                r"essay|project|study|studying|учеб|экзамен|домашк)"),
-    "notes": ({"search_notes", "get_note", "create_note"},
+    # Canvas LMS (offered only once Canvas data exists; see tools._canvas_available)
+    "canvas": ({"canvas_courses", "canvas_assignments", "canvas_calendar", "canvas_syllabus", "academic_workload"},
+               r"\b(canvas|assignment|homework|due|deadline|submit|overdue|exam|midterm|final|quiz|test|syllabus|"
+               r"syllabi|course|class|classes|professor|instructor|teach|lecture|grade|grading|percent|late (work|"
+               r"policy|submission)|attendance|absence|miss(ed)? (a )?class|textbook|semester|term|university|"
+               r"school|study|studying|workload|work on|should i (do|work|focus)|how much time|dedicate|"
+               r"finish|submitted|problem set|essay|paper|report|reading|chapter|lab\b|discussion|"
+               r"how many days|days (do i have|left)|how long do i have|"
+               r"what do i have|what('s| is) due|учеб|экзамен|домашк|дедлайн)"),
+    "notes": ({"search_notes", "get_note", "create_note", "update_note", "delete_note"},
               r"\b(note|notes|flashcard|summar|study guide|practice question|explain my|write down|"
               r"заметк)"),
-    "habits": ({"get_habit_progress", "log_habit"},
+    "habits": ({"get_habit_progress", "log_habit", "create_habit", "update_habit", "delete_habit", "unlog_habit"},
                r"\b(habit|streak|went to|i did|i ran|ran \d|workout|worked out|gym|read \d|meditat|sleep|"
                r"walked|exercise|привычк)"),
+    "goals": ({"get_goals", "create_goal", "update_goal", "delete_goal"},
+              r"\b(goal|target|objective|milestone|aim|resolution|progress on|цел)"),
     "memory": ({"save_memory"}, r"\b(remember|don'?t forget|my name|i prefer|i like|i usually|i always|запомни)"),
     "notion": ({"search_notion", "get_notion_page", "create_notion_page", "update_notion_page"}, r"\bnotion\b"),
     "groups": ({"list_telegram_groups", "get_group_messages"},
@@ -70,7 +83,21 @@ def select_tools(messages: list[dict], lookback_turns: int = 2) -> set[str]:
     names = set(ALWAYS)
     for g in groups:
         names |= GROUPS[g][0]
+    latest = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
+    if {"canvas_assignments", "get_school_assignments"} <= names and not _EDIT.search(latest) and _canvas_ready():
+        # canvas_assignments already lists Canvas work AND the user's own School items: offering both makes the
+        # model count the same assignment twice. Editing still gets both (School ids come from either).
+        names.discard("get_school_assignments")
     return names
+
+
+_EDIT = re.compile(r"\b(add|create|change|update|edit|rename|mark|done|finished|complete|delete|remove|move|"
+                   r"priorit|archive|class time|reschedul|set|put)", re.I)
+
+
+def _canvas_ready() -> bool:
+    from app.ai.tools import _canvas_available  # lazy: tools imports routing's users, not the other way round
+    return _canvas_available()
 
 
 def rule_topics(tool_names: set[str]) -> set[str]:

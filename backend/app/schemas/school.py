@@ -61,6 +61,7 @@ class CourseOut(BaseModel):
     schedule: list[CourseMeeting] | None
     archived: bool
     created_at: datetime
+    canvas_course_id: int | None = None  # set when this course comes from Canvas
 
 
 AssignmentKind = Literal["assignment", "exam", "quiz", "project"]
@@ -101,6 +102,7 @@ class AssignmentOut(BaseModel):
     completed: bool
     materials: list[str] | None
     created_at: datetime
+    canvas_assignment_id: int | None = None  # set when this item comes from Canvas
 
 
 class NoteCreate(BaseModel):

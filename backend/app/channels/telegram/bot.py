@@ -15,6 +15,7 @@ from sqlalchemy import select
 from app.ai.agent import resolve_action
 from app.channels import guest_chat
 from app.channels.telegram.client import TelegramClient, TelegramError
+from app.channels.telegram import canvas_commands
 from app.channels.telegram.format import esc, md_to_html, split
 from app.db.models import AssistantUser, Conversation, Setting, UserApprovalRequest
 from app.db.session import SessionLocal
@@ -38,7 +39,7 @@ HELP_OWNER = ("<b>Owner commands</b>\n/pending: people waiting for approval\n/us
               "/permissions &lt;id or @username&gt;: tap to change what they can see\n"
               "/settings: status · /pause · /resume (pause = only you get answers)\n"
               "/newchat: start a fresh conversation\nAnything else: talk to your assistant as usual. "
-              "Changes come with Confirm / Cancel buttons.")
+              "Changes come with Confirm / Cancel buttons.\n\n" + canvas_commands.OWNER_HELP_LINE)
 
 COMMANDS: dict[str, Perm] = {
     "start": Perm.PUBLIC_READ, "help": Perm.PUBLIC_READ,
@@ -47,7 +48,11 @@ COMMANDS: dict[str, Perm] = {
     "unblock": Perm.OWNER_ADMIN, "revoke": Perm.OWNER_ADMIN, "permissions": Perm.OWNER_ADMIN,
     "settings": Perm.OWNER_ADMIN, "pause": Perm.OWNER_ADMIN, "resume": Perm.OWNER_ADMIN,
     "newchat": Perm.OWNER_READ,
+    # Canvas LMS (read-only). Read commands: the owner, or approved people granted the Academics category.
+    **{c: Perm.AUTHORIZED_READ for c in canvas_commands.READ_COMMANDS},
+    **{c: Perm.OWNER_ADMIN for c in canvas_commands.OWNER_COMMANDS},
 }
+COMMAND_CATEGORIES: dict[str, Category] = {c: Category.ACADEMICS for c in canvas_commands.READ_COMMANDS}
 
 
 def _get_state() -> dict:
@@ -456,16 +461,38 @@ class TelegramBot:
             if principal.role != Role.BLOCKED:
                 await self.client.send(chat_id, "Unknown command. Try /help.")
             return
-        allowed = principal.is_owner or (perm == Perm.PUBLIC_READ and principal.role != Role.BLOCKED)
+        allowed = principal.is_owner or (perm == Perm.PUBLIC_READ and principal.role != Role.BLOCKED) or (
+            perm == Perm.AUTHORIZED_READ and principal.role == Role.READ_ONLY
+            and COMMAND_CATEGORIES.get(name) in principal.categories)
         with SessionLocal() as db:
             rbac.log_access(db, principal, f"command:/{name}", allowed, "owner" if principal.is_owner else
                             ("public" if allowed else "owner-only command"), perm)
         if not allowed:
             if principal.role != Role.BLOCKED:
-                await self.client.send(chat_id, "Sorry, only the owner can use that command.")
+                await self.client.send(chat_id, "Sorry, you don't have access to that." if perm == Perm.AUTHORIZED_READ
+                                       else "Sorry, only the owner can use that command.")
+            return
+        if name in canvas_commands.READ_COMMANDS or name in canvas_commands.OWNER_COMMANDS:
+            await self._cmd_canvas(name, principal, chat_id, args)
             return
         handler = getattr(self, f"_cmd_{name}")
         await handler(principal, chat_id, args)
+
+    async def _cmd_canvas(self, name: str, p: Principal, chat_id: int, args) -> None:
+        """Canvas commands (already authorized above). Never lets a Canvas problem break the bot."""
+        try:
+            if name == "canvas_sync":
+                await self.client.send(chat_id, "Syncing with Canvas…")
+                text = await canvas_commands.canvas_sync(self.app)
+            elif name == "canvas_status":
+                text = await canvas_commands.canvas_status(self.app)
+            else:
+                text = canvas_commands.render(name, list(args), p)
+        except Exception:
+            log.exception("Canvas command /%s failed", name)
+            text = "⚠️ Canvas information isn't available right now. Try again later."
+        for chunk in split(text):
+            await self.client.send(chat_id, chunk)
 
     async def _cmd_start(self, p: Principal, chat_id: int, args) -> None:
         if p.is_owner:
@@ -483,7 +510,10 @@ class TelegramBot:
             await self.client.send(chat_id, esc(guest_chat.PENDING_TEXT))
             return
         extra = [CATEGORY_LABELS[c].lower() for c in p.categories if c != Category.GENERAL_AI]
-        await self.client.send(chat_id, esc(HELP_GUEST.format(extra=(", and about: " + "; ".join(extra)) if extra else "")))
+        text = esc(HELP_GUEST.format(extra=(", and about: " + "; ".join(extra)) if extra else ""))
+        if Category.ACADEMICS in p.categories and p.role == Role.READ_ONLY:
+            text += "\n\n" + canvas_commands.HELP_LINE
+        await self.client.send(chat_id, text)
 
     async def _cmd_admin(self, p, chat_id, args) -> None:
         await self._cmd_settings(p, chat_id, args)

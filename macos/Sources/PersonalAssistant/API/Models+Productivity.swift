@@ -89,6 +89,7 @@ struct Course: Codable, Identifiable, Hashable, Sendable {
     var color: String?
     var schedule: [CourseMeeting]?
     var archived: Bool
+    var canvasCourseId: Int64? = nil  // copied from Canvas
 }
 
 struct CourseInput: Codable, Sendable {
@@ -111,6 +112,7 @@ struct Assignment: Codable, Identifiable, Hashable, Sendable {
     var priority: Priority
     var completed: Bool
     var materials: [String]?
+    var canvasAssignmentId: Int64? = nil  // copied from Canvas
     var isOverdue: Bool { !completed && (dueAt.map { $0 < .now } ?? false) }
 }
 

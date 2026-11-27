@@ -30,6 +30,13 @@ class Config(BaseSettings):
     ollama_model: str = Field(default="qwen3.5:9b", alias="OLLAMA_MODEL")
     notion_token: SecretStr | None = Field(default=None, alias="NOTION_TOKEN")
 
+    # Canvas LMS (read-only). The Mac app normally hands these over from the Keychain; the env vars are for
+    # running the backend on its own (backend/.env, which git ignores).
+    canvas_base_url: str | None = Field(default=None, alias="CANVAS_BASE_URL")
+    canvas_api_token: SecretStr | None = Field(default=None, alias="CANVAS_API_TOKEN")
+    canvas_sync_minutes: int = Field(default=30, ge=5, le=1440, alias="CANVAS_SYNC_MINUTES")
+    canvas_syllabus_hours: int = Field(default=168, ge=1, le=24 * 60, alias="CANVAS_SYLLABUS_HOURS")
+
     @property
     def db_path(self) -> Path:
         return self.data_dir / "sudoai.db"
