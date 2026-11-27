@@ -10,6 +10,9 @@ struct DashboardView: View {
     @State private var week: WeekReport?
     @State private var userName: String?
     @State private var aiStatus: AIStatus?
+    @State private var ollamaURL: String?
+    @State private var ollamaAction: String?  // "start" | "kill" while working
+    @State private var aiError: String?
     @State private var error: String?
     @State private var checkingAI = false
 
@@ -27,12 +30,10 @@ struct DashboardView: View {
                     VStack(spacing: 16) {
                         habitsCard
                         assignmentsCard
+                        aiCard
                     }
                 }
-                HStack(alignment: .top, spacing: 16) {
-                    weekCard
-                    aiCard.frame(maxWidth: 360)
-                }
+                weekCard
             }
             .padding(28)
             .frame(maxWidth: 1180, alignment: .leading)
@@ -231,17 +232,75 @@ struct DashboardView: View {
             if let s = aiStatus {
                 HStack(spacing: 8) {
                     StatusDot(ok: s.reachable && s.modelAvailable)
-                    Text(s.reachable ? (s.modelAvailable ? "Ready · \(s.model)" : "Model missing") : "Ollama not running")
+                    Text(s.reachable ? (s.modelAvailable ? "Running · \(s.model)" : "Running · model “\(s.model)” missing")
+                                     : "Not running")
+                        .font(.headline)
                 }
-                if let err = s.error { Text(err).font(.caption).foregroundStyle(.secondary) }
+                if let err = s.error, s.reachable { Text(err).font(.caption).foregroundStyle(.secondary) }
             } else {
                 HStack { ProgressView().controlSize(.small); Text("Checking Ollama…").foregroundStyle(.secondary) }
             }
-            HStack {
+            if let aiError { ErrorBanner(message: aiError) { self.aiError = nil } }
+            HStack(spacing: 8) {
                 Button("Open chat") { openSection(.assistant) }
-                Button(checkingAI ? "Checking…" : "Recheck") { Task { await checkAI() } }.disabled(checkingAI)
+                Button(checkingAI ? "Checking…" : "Recheck") { Task { await checkAI() } }
+                    .disabled(checkingAI || ollamaAction != nil)
+                powerButton
             }
+            DisclosureGroup("How to start the AI manually") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("sudoAI's AI runs in **Ollama**, a separate app on your Mac.")
+                    Text("**1.** Open **Ollama** from Applications (or Spotlight: ⌘ Space, type “Ollama”). A llama icon appears in the menu bar.")
+                    Text("**2.** Or in Terminal run `ollama serve` and leave that window open.")
+                    Text("**3.** Back here, click **Recheck**. The first answer can take a little longer while the model loads.")
+                    Text("**Model missing?** In Terminal: `ollama list` shows installed models; choose one in Settings → AI, or download yours with `ollama pull \(aiStatus?.model ?? "qwen3.5:9b")` (large download).")
+                    Text("**Not installed?** Download it from ollama.com/download.")
+                    Text("To stop it: click **Kill**, or quit Ollama from its menu-bar icon.")
+                }
+                .font(.callout).foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .padding(.top, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .font(.callout)
         }
+    }
+
+    @ViewBuilder private var powerButton: some View {
+        let running = aiStatus?.reachable == true
+        if !OllamaControl.isLocal(ollamaURL) {
+            Button("Start") {}.disabled(true)
+                .help("Ollama is set to another computer (\(ollamaURL ?? "")); start or stop it there.")
+        } else if let action = ollamaAction {
+            Button(action == "start" ? "Starting…" : "Stopping…") {}.disabled(true)
+        } else if running {
+            Button("Kill", role: .destructive) { Task { await setOllama(running: false) } }
+                .help("Stop Ollama (frees the memory the model uses). Any reply being written stops.")
+        } else {
+            Button("Start") { Task { await setOllama(running: true) } }
+                .buttonStyle(.borderedProminent)
+                .help("Open Ollama in the background")
+        }
+    }
+
+    /// Start or stop Ollama, then wait until its status actually changes (up to 30 s).
+    private func setOllama(running: Bool) async {
+        ollamaAction = running ? "start" : "kill"
+        aiError = nil
+        defer { ollamaAction = nil }
+        do {
+            if running { try await OllamaControl.start() } else { await OllamaControl.stop() }
+        } catch {
+            aiError = error.localizedDescription
+            return
+        }
+        for _ in 0..<30 {
+            try? await Task.sleep(for: .seconds(1))
+            aiStatus = try? await api?.get("/ai/status")
+            if (aiStatus?.reachable == true) == running { return }
+        }
+        aiError = running ? "Ollama didn't respond within 30 seconds. Try opening it from Applications (see the steps below)."
+                          : "Ollama is still running. Quit it from its menu-bar icon."
     }
 
     // MARK: Data
@@ -264,7 +323,9 @@ struct DashboardView: View {
             async let w: WeekReport = api.get("/analytics/week")
             async let st: AllSettings = api.get("/settings")
             (summary, week) = try await (s, w)
-            userName = (try? await st)?.general.userName
+            let settings = try? await st
+            userName = settings?.general.userName
+            ollamaURL = settings?.ai.ollamaUrl
             error = nil
         } catch is CancellationError {
         } catch { self.error = error.localizedDescription }
