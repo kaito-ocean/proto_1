@@ -33,6 +33,7 @@ struct DashboardView: View {
                         habitsCard
                         assignmentsCard
                         aiCard
+                        telegramCard
                     }
                 }
                 weekCard
@@ -249,7 +250,6 @@ struct DashboardView: View {
                     .disabled(checkingAI || ollamaAction != nil)
                 powerButton
             }
-            telegramRow
             DisclosureGroup("How to start the AI manually") {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("sudoAI's AI runs in **Ollama**, a separate app on your Mac.")
@@ -269,27 +269,38 @@ struct DashboardView: View {
         }
     }
 
-    /// The Telegram bot on its own switch: disconnecting it leaves the assistant here untouched.
-    @ViewBuilder private var telegramRow: some View {
-        if let t = telegram, t.configured {
-            Divider().padding(.vertical, 2)
-            HStack(spacing: 8) {
-                Image(systemName: "paperplane.fill").foregroundStyle(t.running ? Color.accentColor : .secondary)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(t.running ? "Telegram bot connected" : "Telegram bot disconnected")
-                    Text(t.running ? "@\(t.botUsername ?? "bot") answers in Telegram" + (t.paused ? " (paused: only you)" : "")
-                                   : "Nobody gets answers in Telegram. The assistant here still works.")
-                        .font(.caption).foregroundStyle(.secondary)
+    /// The Telegram bot in its own box: disconnecting it leaves the assistant in the app untouched.
+    private var telegramCard: some View {
+        Card(title: "Telegram bot", icon: "paperplane") {
+            if let t = telegram {
+                HStack(spacing: 8) {
+                    StatusDot(ok: t.configured && t.running && t.error == nil)
+                    Text(!t.configured ? "Not set up" : t.running ? "Connected · @\(t.botUsername ?? "bot")" : "Disconnected")
+                        .font(.headline)
                 }
-                Spacer()
-                if t.running {
-                    Button(telegramBusy ? "Disconnecting…" : "Disconnect") { Task { await setTelegram(false) } }
+                Text(!t.configured ? "Add your bot token in Settings → Telegram."
+                     : t.running ? (t.paused ? "Paused: only you get answers." : "Answers in Telegram while sudoAI is open.")
+                     : "Nobody gets answers in Telegram. The assistant in this app still works.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if let e = t.error, t.configured { Text(e).font(.caption).foregroundStyle(.orange) }
+                HStack(spacing: 8) {
+                    if !t.configured {
+                        Button("Open Settings") { openSection(.settings) }
+                    } else if t.running {
+                        Button(telegramBusy ? "Disconnecting…" : "Disconnect", role: .destructive) {
+                            Task { await setTelegram(false) }
+                        }
                         .disabled(telegramBusy)
                         .help("Stop the Telegram bot. Your token stays saved; the assistant in this app keeps working.")
-                } else {
-                    Button(telegramBusy ? "Connecting…" : "Connect") { Task { await setTelegram(true) } }
-                        .disabled(telegramBusy)
+                    } else {
+                        Button(telegramBusy ? "Connecting…" : "Connect") { Task { await setTelegram(true) } }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(telegramBusy)
+                    }
+                    Button("Users") { openSection(.users) }
                 }
+            } else {
+                HStack { ProgressView().controlSize(.small); Text("Checking…").foregroundStyle(.secondary) }
             }
         }
     }
@@ -299,7 +310,7 @@ struct DashboardView: View {
         telegramBusy = true
         defer { telegramBusy = false }
         do { telegram = try await api?.put("/telegram/enabled", Body(enabled: on)) }
-        catch { aiError = error.localizedDescription }
+        catch { self.error = error.localizedDescription }
     }
 
     @ViewBuilder private var powerButton: some View {
