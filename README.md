@@ -49,6 +49,14 @@ Run the app in development mode (backend from source with hot reload, data in `b
 Backend only: `SUDOAI_DEV=1 uv run uvicorn --factory app.main:create_app --port 8765 --reload`
 (API docs at http://127.0.0.1:8765/docs; auth is off when `SUDOAI_AUTH_TOKEN` isn't set).
 
+## Stop Keychain prompts after updates (one-time, optional)
+Each rebuild otherwise gets a new temporary signature, and macOS asks again before sudoAI may read its saved
+keys (Google, Notion). A self-made certificate keeps the app's identity stable:
+1. Open **Keychain Access** → menu **Keychain Access → Certificate Assistant → Create a Certificate…**
+2. Name: `sudoAI Local Signing` · Identity Type: **Self-Signed Root** · Certificate Type: **Code Signing** → Create.
+3. Rebuild (`scripts/build_app.sh`). The first launch asks once more; choose **Always Allow**. After that, updates
+   don't ask again.
+
 ## Building the release
 ```bash
 scripts/build_backend.sh

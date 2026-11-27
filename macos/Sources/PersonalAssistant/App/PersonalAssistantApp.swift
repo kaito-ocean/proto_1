@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         backend.onReady = { [events] api in
             await NotionSecrets.handOver(to: api)
             await GoogleSecrets.handOver(to: api)
+            await TelegramSecrets.handOver(to: api)
             if let s: AllSettings = try? await api.get("/settings") { events.applyTime(s.general) }
         }
         Task { await backend.start() }

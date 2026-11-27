@@ -35,6 +35,7 @@ struct SettingsView: View {
             GoogleSettingsSection()
             SchedulingSettingsSection()
             NotionSettingsSection()
+            TelegramSettingsSection()
             backendSection
         }
         .formStyle(.grouped)
