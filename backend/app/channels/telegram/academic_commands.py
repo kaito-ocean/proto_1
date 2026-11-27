@@ -575,3 +575,62 @@ async def grade_predictor_cmd(app_state, p, args) -> str:
             return esc(str(e))
     return (f"<b>{esc(r['course'])} → {esc(r['target'])}</b>\n{esc(r['verdict'])}\n<i>{esc(r['formula'])}</i>"
             + ("\n" + "\n".join("• " + esc(x) for x in r["assumptions"]) if r["assumptions"] else ""))
+
+
+# ---------- Phase 7: lectures ----------
+
+@command("lecture_upload", perm=Perm.OWNER_WRITE, category=None, help_text=": how to send a lecture recording")
+async def lecture_upload_cmd(app_state, p, args) -> str:
+    return ("Send the recording as an audio file or voice message (up to 20 MB here; bigger files in the sudoAI app), "
+            "with the course as caption, e.g. “finance lecture 5”. I transcribe it on your Mac and send the summary. "
+            "Only record lectures you're allowed to record.")
+
+
+@command("transcribe", help_text=": transcription progress")
+async def transcribe_cmd(app_state, p, args) -> str:
+    from sqlalchemy import select
+    from app.academic import lectures
+    from app.db.models import Lecture
+    with SessionLocal() as db:
+        rows = list(db.scalars(select(Lecture).order_by(Lecture.id.desc()).limit(8)))
+        out = [lectures.lecture_out(x) for x in rows]
+    if not out:
+        return "No recordings yet. /lecture_upload explains how."
+    return "<b>Lectures</b>\n" + "\n".join(
+        f"• {esc(x['title'])} — {esc(x['status'])}" + (f" {x['progress_percent']}%" if x["status"] not in
+                                                      ("done", "failed") else "") + (f" ({esc(x['length'])})" if x.get("length") else "")
+        for x in out)
+
+
+@command("lecture_summary", help_text=" [course or title]: the latest lecture's notes")
+async def lecture_summary_cmd(app_state, p, args) -> str:
+    from app.academic import lectures
+    with SessionLocal() as db:
+        course_id = None
+        ref = " ".join(args) or None
+        if ref:
+            try:
+                course_id = actx.find_course(db, ref).id
+                ref = None
+            except actx.CourseNotFound:
+                pass
+        try:
+            x = lectures.find_lecture(db, ref, course_id)
+        except LookupError as e:
+            return esc(str(e))
+        if x.status != "done":
+            return f"“{esc(x.title)}” is still {esc(x.status)} ({round(100 * (x.progress or 0))}%)."
+        return f"<b>{esc(x.title)}</b>\n" + md_to_html(x.summary or "No summary.")
+
+
+@command("lecture_search", help_text=" &lt;words&gt;: find it in your lectures")
+async def lecture_search_cmd(app_state, p, args) -> str:
+    from app.academic import retrieval
+    if not args:
+        return "What should I look for? e.g. /lecture_search final exam"
+    with SessionLocal() as db:
+        hits = await retrieval.search(db, " ".join(args), category="transcript", k=5)
+    if not hits:
+        return "Nothing found in your lecture transcripts."
+    return "<b>In your lectures</b>\n" + "\n\n".join(f"<b>{esc(h.citation())}</b>\n{esc(h.text[:300])}…"
+                                                       for h in hits)

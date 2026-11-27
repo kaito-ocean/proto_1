@@ -81,6 +81,9 @@ user's materials; quizzes are practice, not real exams. For reviews, ask one car
 - Grades: never do grade or GPA arithmetic yourself; use grades_overview, required_score, what_if_grade, gpa_report \
 and quote their numbers, formula and assumptions. If a tool returns need_information, ask the user for exactly that. \
 Say "projected" for anything not official.""",
+    "lectures": """\
+- Lectures: use lecture_summary / search_lectures; cite the lecture and [mm:ss]; separate what was said from your \
+own explanation. For flashcards or quizzes from a lecture, pass its document ("Lecture: <title>").""",
     "programs": """\
 - Programs: only names from list_programs can be started, with run_program; the user confirms each run.""",
 }

@@ -5,5 +5,5 @@ and background job types (syllabus facts run before grades, so new grading categ
 def start(app_state) -> None:
     from app.academic import llm
     llm.configure(app_state)
-    from app.academic import jobs, syllabus_facts, grades, study  # noqa: F401
+    from app.academic import jobs, syllabus_facts, grades, study, lectures  # noqa: F401
     jobs.resume_interrupted()

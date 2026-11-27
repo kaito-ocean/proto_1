@@ -1027,6 +1027,133 @@ register(Tool("set_grading_scale", "Propose the university's letter grade scale 
               "write", safe(set_grading_scale), describe_scale), W, None)
 
 
+
+# ---------- Phase 7: lectures ----------
+
+from app.academic import lectures as lec_mod  # noqa: E402
+from app.db.models import Lecture, TranscriptSegment  # noqa: E402
+
+
+class LectureListArgs(ToolArgs):
+    course: str | None = None
+
+
+def list_lectures(ctx: ToolContext, a: LectureListArgs) -> dict:
+    q = select(Lecture).order_by(Lecture.recorded_on.desc(), Lecture.id.desc())
+    if a.course:
+        q = q.where(Lecture.course_id == _course_id(ctx, a.course))
+    return {"lectures": [lec_mod.lecture_out(x) for x in ctx.db.scalars(q.limit(30))]}
+
+
+class LectureArgs(ToolArgs):
+    lecture: str | None = Field(default=None, description="Lecture title words or id; omit/'last' = most recent")
+    course: str | None = None
+
+
+def lecture_summary(ctx: ToolContext, a: LectureArgs) -> dict:
+    x = lec_mod.find_lecture(ctx.db, a.lecture, _course_id(ctx, a.course))
+    out = lec_mod.lecture_out(x)
+    if x.status != "done":
+        return {**out, "note": "Still being processed; the summary comes when it's finished."}
+    return {**out, "summary": x.summary, "rule": "The summary contains only what was said. Keep [mm:ss] times when "
+                                                  "quoting; label any extra explanation as yours."}
+
+
+class LectureSearchArgs(ToolArgs):
+    query: str
+    course: str | None = None
+    lecture: str | None = None
+
+
+async def search_lectures(ctx: ToolContext, a: LectureSearchArgs) -> dict:
+    doc_ids = None
+    if a.lecture:
+        x = lec_mod.find_lecture(ctx.db, a.lecture, _course_id(ctx, a.course))
+        doc_ids = [x.document_id] if x.document_id else [-1]
+    hits = await retrieval.search(ctx.db, a.query, course_id=_course_id(ctx, a.course), document_ids=doc_ids,
+                                  category="transcript", k=5)
+    block, refs = study.sources_block(hits)
+    return {"passages": block, "sources": refs,
+            "rule": "Say what the professor said, citing the lecture and time; if nothing matches, say so." if hits
+            else "Nothing in the lecture transcripts matches."}
+
+
+class TranscriptArgs(ToolArgs):
+    lecture: str | None = None
+    course: str | None = None
+    from_minute: float | None = Field(default=None, ge=0)
+    to_minute: float | None = Field(default=None, ge=0)
+
+
+def lecture_transcript(ctx: ToolContext, a: TranscriptArgs) -> dict:
+    x = lec_mod.find_lecture(ctx.db, a.lecture, _course_id(ctx, a.course))
+    lo, hi = (a.from_minute or 0) * 60, (a.to_minute * 60 if a.to_minute else 10 ** 9)
+    segs = [s for s in x.segments if lo <= s.start_s <= hi]
+    lines, size = [], 0
+    for s in segs:
+        line = f"[{lec_mod.fmt_time(s.start_s)}] (#{s.id}) {s.text}"
+        size += len(line)
+        if size > 4500:
+            break
+        lines.append(line)
+    return {"lecture": x.title, "lines": lines, "more": len(lines) < len(segs),
+            "note": "Automatic transcript; may contain recognition errors. #numbers are segment ids for corrections."}
+
+
+class CorrectSegmentArgs(ToolArgs):
+    segment_id: int
+    text: str = Field(min_length=1)
+
+
+def correct_transcript(ctx: ToolContext, a: CorrectSegmentArgs) -> dict:
+    s = lec_mod.correct_segment(ctx.db, a.segment_id, a.text)
+    return {"corrected": s.id, "text": s.text}
+
+
+def describe_correct_segment(ctx: ToolContext, a: CorrectSegmentArgs) -> str:
+    s = ctx.db.get(TranscriptSegment, a.segment_id)
+    if s is None:
+        raise ToolError(f"No segment {a.segment_id}")
+    return f"Correct transcript at {lec_mod.fmt_time(s.start_s)}: “{s.text[:80]}” → “{a.text[:80]}”"
+
+
+class LectureRefArgs(ToolArgs):
+    lecture: str
+
+
+def delete_lecture(ctx: ToolContext, a: LectureRefArgs) -> dict:
+    x = lec_mod.find_lecture(ctx.db, a.lecture)
+    title, path, doc_id = x.title, x.audio_path, x.document_id
+    if doc_id:
+        docs.delete_document(ctx.db, doc_id)
+    ctx.db.delete(ctx.db.get(Lecture, x.id))
+    ctx.db.commit()
+    try:
+        __import__("pathlib").Path(path).unlink(missing_ok=True)
+    except OSError:
+        pass
+    return {"deleted_lecture": title}
+
+
+def describe_delete_lecture(ctx: ToolContext, a: LectureRefArgs) -> str:
+    x = lec_mod.find_lecture(ctx.db, a.lecture)
+    return f"Delete lecture “{x.title}”: recording, transcript and summary"
+
+
+register(Tool("list_lectures", "Lecture recordings with processing status.", LectureListArgs, "read",
+              safe(list_lectures)), A, Category.ACADEMICS)
+register(Tool("lecture_summary", "The summary of a lecture recording (default: the most recent).", LectureArgs,
+              "read", safe(lecture_summary)), A, Category.ACADEMICS)
+register(Tool("search_lectures", "Find where in lecture recordings something was said (e.g. what the professor said "
+              "about the final), with times.", LectureSearchArgs, "read", safe(search_lectures)), A, Category.ACADEMICS)
+register(Tool("lecture_transcript", "Read part of a lecture transcript (by minutes), with segment ids.",
+              TranscriptArgs, "read", safe(lecture_transcript)), A, Category.ACADEMICS)
+register(Tool("correct_transcript", "Propose correcting a transcript segment (user confirms).", CorrectSegmentArgs,
+              "write", safe(correct_transcript), describe_correct_segment), W, None)
+register(Tool("delete_lecture", "Propose deleting a lecture recording and its transcript (user confirms).",
+              LectureRefArgs, "write", safe(delete_lecture), describe_delete_lecture, destructive=True), W, None)
+
+
 from app.ai.routing import register_group  # noqa: E402
 
 register_group("academic", {"academic_overview", "academic_course"},
@@ -1061,3 +1188,7 @@ register_group("grades", {"grades_overview", "required_score", "what_if_grade", 
                            "set_grading_scale"},
                r"\b(grade|grades|gpa|score|scored|got (an?|\d)|percent|%|what do i need|need on|final exam|"
                r"midterm|pass|credits|weight|weighted|letter|a\+|a-|b\+|what if|what happens if|transcript)")
+register_group("lectures", {"list_lectures", "lecture_summary", "search_lectures", "lecture_transcript",
+                             "correct_transcript", "delete_lecture"},
+               r"\b(lecture|recording|recorded|transcri|professor said|prof said|what did (the )?(professor|prof|"
+               r"teacher|instructor) say|in class|audio|class today|yesterday's class)")
