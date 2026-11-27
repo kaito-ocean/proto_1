@@ -100,3 +100,41 @@ async def academic_sync(app_state, p, args) -> str:
     with SessionLocal() as db:
         r = manager.after_canvas_sync(db)
     return text + ("\nAcademic data updated." if r else "")
+
+
+# ---------- Phase 2: syllabus ----------
+
+@command("course_policies", help_text=" [course]: late work, attendance and integrity rules")
+async def course_policies(app_state, p, args) -> str:
+    from app.academic import syllabus_facts as sf
+    with SessionLocal() as db:
+        cid = None
+        if args:
+            try:
+                cid = actx.find_course(db, " ".join(args)).id
+            except actx.CourseNotFound as e:
+                return esc(str(e))
+        rows = [r for cat in ("late_policy", "attendance", "integrity") for r in sf.facts_for(db, cid, cat)]
+    if not rows:
+        return "No policies found in your syllabuses yet (sync Canvas or upload a syllabus)."
+    out, last = [], None
+    for f, name in rows:
+        if name != last:
+            out.append(f"\n<b>{esc(name)}</b>")
+            last = name
+        tag = "" if f.verified else " <i>(unverified)</i>"
+        out.append(f"• <b>{esc(sf.CATEGORIES[f.category])}</b>{tag}: {esc(f.value[:400])}")
+    return "<b>Course policies</b>" + "\n".join(out)
+
+
+@command("syllabus_conflicts", help_text=": syllabus dates that disagree with Canvas")
+async def syllabus_conflicts_cmd(app_state, p, args) -> str:
+    from app.academic import syllabus_facts as sf
+    with SessionLocal() as db:
+        c = sf.conflicts(db)
+    if not c:
+        return "No disagreements between syllabus dates and Canvas."
+    return "<b>Date conflicts</b>\n" + "\n".join(
+        f"• <b>{esc(x['course'])} {esc(x['item'])}</b>: syllabus says {esc(x['syllabus_says'])}; "
+        + "; ".join(f"{esc(e['source'])} says {esc(e['date'])}" for e in x["elsewhere"]) for x in c) + \
+        "\n<i>sudoAI doesn't pick one: check with your instructor.</i>"
