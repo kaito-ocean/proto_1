@@ -64,7 +64,9 @@ enum Appearance: String, CaseIterable, Identifiable {
 @Observable
 final class DataEvents {
     private(set) var tasksVersion = 0
-    func tasksChanged() { tasksVersion += 1 }
+    private(set) var dataVersion = 0  // anything else: events, courses, notes, habits, goals
+    func tasksChanged() { tasksVersion += 1; dataVersion += 1 }
+    func dataChanged() { dataVersion += 1 }
 }
 
 extension EnvironmentValues {

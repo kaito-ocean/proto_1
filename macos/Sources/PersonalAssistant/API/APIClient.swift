@@ -55,6 +55,10 @@ final class APIClient: Sendable {
         try await send("PATCH", path, body: body)
     }
 
+    func put<T: Decodable, B: Encodable>(_ path: String, _ body: B) async throws -> T {
+        try await send("PUT", path, body: body)
+    }
+
     func delete(_ path: String) async throws {
         let (data, resp) = try await session.data(for: request("DELETE", path))
         try check(data, resp)

@@ -84,6 +84,10 @@ Defined in `backend/app/db/models.py` (tested in `backend/tests/test_models.py`)
 | System | `notifications`, `settings`, `notion_mappings`, `sync_records` |
 
 Design choices worth knowing:
+- **Class times aren't stored as events.** A course keeps its weekly pattern (e.g. Mon/Wed 09:00–10:15)
+  and the schedule generates the meetings for whatever range you view, so changing a class time
+  updates every week at once.
+- **Habit streaks are computed, not stored**, from one log row per habit per day.
 - **"Overdue" isn't stored.** It's computed (`due < now` and not completed), so it can never be stale.
 - **All times stored in UTC**, converted to your time zone in the UI and when talking to the AI.
 - **Enums stored as text**, no SQLite-specific types → switching to PostgreSQL is a connection-string change (plus Alembic migrations, which we add once the schema settles).
@@ -95,12 +99,12 @@ Design choices worth knowing:
 |---|---|
 | Health | `GET /health` (returns app id, version, instance id — used by BackendManager) |
 | Tasks | `GET/POST /tasks`, `GET/PATCH/DELETE /tasks/{id}` — filters: `status, priority, q, due_before, sort` |
-| Events | `GET/POST /events` (`from`,`to` range), `PATCH/DELETE /events/{id}`, `GET /events/conflicts` |
+| Schedule | `GET /schedule?start&end` (events + class meetings, overlaps marked in `conflicts_with`), `GET/POST /events`, `GET/PATCH/DELETE /events/{id}` |
 | School | `/courses`, `/courses/{id}`, `/assignments`, `/assignments/{id}` |
 | Notes | `GET/POST /notes` (`course_id`, `q`), `GET/PATCH/DELETE /notes/{id}` |
-| Habits | `/habits`, `POST /habits/{id}/log`, `DELETE /habits/{id}/log/{day}`, `GET /habits/{id}/stats` (streaks, %) |
+| Habits | `/habits` (each with streak stats), `GET /habits/{id}/logs`, `PUT/DELETE /habits/{id}/logs/{day}` (one log per day), `GET /habits/completion?days` |
 | Goals | `/goals` CRUD |
-| Dashboard | `GET /dashboard/today`, `GET /dashboard/week` |
+| Dashboard | `GET /dashboard/today` (schedule, free time, task counts, attention list, upcoming assignments, habits) |
 | Chat | `GET/POST /conversations`, `PATCH/DELETE /conversations/{id}`, `POST /conversations/{id}/messages` (streams), `POST /actions/{id}/confirm`, `POST /actions/{id}/reject` |
 | Memory | `/memories` CRUD |
 | AI | `GET /ai/status`, `GET /ai/models` |

@@ -15,5 +15,7 @@ def setup_logging(log_dir: Path, dev: bool) -> None:
     root = logging.getLogger()
     root.handlers[:] = [file_handler, console]
     root.setLevel(logging.DEBUG if dev else logging.INFO)
-    # httpx logs full URLs at INFO; keep it quiet.
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    # These log full URLs (query strings can contain search text) or low-level HTTP chatter.
+    # Our own middleware logs method, path, status and timing instead.
+    for noisy in ("httpx", "httpcore", "uvicorn.access"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)

@@ -122,3 +122,11 @@ def test_conversation_rename_delete(client):
     client.post(f"/api/conversations/{conv['id']}/messages", json={"content": "hi"})
     assert client.delete(f"/api/conversations/{conv['id']}").status_code == 204
     assert client.get("/api/conversations").json() == []
+
+
+def test_logs_never_contain_query_strings_or_content(client, tmp_path):
+    client.get("/api/tasks", params={"q": "secret-search-term"})
+    client.post("/api/tasks", json={"title": "private-title"})
+    log = (tmp_path / "logs" / "backend.log").read_text()
+    assert "/api/tasks" in log
+    assert "secret-search-term" not in log and "private-title" not in log

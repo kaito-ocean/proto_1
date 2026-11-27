@@ -1,0 +1,316 @@
+import Foundation
+
+// MARK: Schedule
+
+struct EventItem: Codable, Identifiable, Hashable, Sendable {
+    var id: Int
+    var title: String
+    var description: String?
+    var startAt: Date
+    var endAt: Date
+    var category: String?
+    var location: String?
+    var courseId: Int?
+    var taskId: Int?
+    var completed: Bool
+}
+
+struct EventInput: Encodable, Sendable {
+    var title: String
+    var description: String?
+    var startAt: Date
+    var endAt: Date
+    var category: String?
+    var location: String?
+    var courseId: Int?
+    var completed: Bool = false
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(title, forKey: .title)
+        try c.encode(description, forKey: .description)
+        try c.encode(startAt, forKey: .startAt)
+        try c.encode(endAt, forKey: .endAt)
+        try c.encode(category, forKey: .category)
+        try c.encode(location, forKey: .location)
+        try c.encode(courseId, forKey: .courseId)
+        try c.encode(completed, forKey: .completed)
+    }
+    enum CodingKeys: String, CodingKey { case title, description, startAt, endAt, category, location, courseId, completed }
+}
+
+struct ScheduleItem: Codable, Identifiable, Hashable, Sendable {
+    var id: String
+    var kind: String  // event | class
+    var eventId: Int?
+    var courseId: Int?
+    var title: String
+    var startAt: Date
+    var endAt: Date
+    var category: String?
+    var location: String?
+    var completed: Bool
+    var conflictsWith: [String]
+    var isClass: Bool { kind == "class" }
+}
+
+// MARK: School
+
+struct CourseMeeting: Codable, Hashable, Sendable, Identifiable {
+    var weekday: Int  // 0 = Monday
+    var start: String  // "HH:MM"
+    var end: String
+    var location: String?
+    var id: String { "\(weekday)-\(start)-\(end)" }
+
+    static let weekdayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    var label: String {
+        "\(Self.weekdayNames[weekday].prefix(3)) \(start)–\(end)" + (location.map { " · \($0)" } ?? "")
+    }
+}
+
+struct Course: Codable, Identifiable, Hashable, Sendable {
+    var id: Int
+    var name: String
+    var professor: String?
+    var description: String?
+    var semester: String?
+    var color: String?
+    var schedule: [CourseMeeting]?
+    var archived: Bool
+}
+
+struct CourseInput: Codable, Sendable {
+    var name: String
+    var professor: String?
+    var description: String?
+    var semester: String?
+    var schedule: [CourseMeeting] = []
+    var archived: Bool = false
+}
+
+struct Assignment: Codable, Identifiable, Hashable, Sendable {
+    var id: Int
+    var courseId: Int
+    var courseName: String?
+    var title: String
+    var description: String?
+    var kind: String
+    var dueAt: Date?
+    var priority: Priority
+    var completed: Bool
+    var materials: [String]?
+    var isOverdue: Bool { !completed && (dueAt.map { $0 < .now } ?? false) }
+}
+
+struct AssignmentInput: Encodable, Sendable {
+    var courseId: Int
+    var title: String
+    var description: String?
+    var kind: String = "assignment"
+    var dueAt: Date?
+    var priority: Priority = .medium
+    var completed: Bool = false
+    var materials: [String] = []
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(courseId, forKey: .courseId)
+        try c.encode(title, forKey: .title)
+        try c.encode(description, forKey: .description)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(dueAt, forKey: .dueAt)
+        try c.encode(priority, forKey: .priority)
+        try c.encode(completed, forKey: .completed)
+        try c.encode(materials, forKey: .materials)
+    }
+    enum CodingKeys: String, CodingKey { case courseId, title, description, kind, dueAt, priority, completed, materials }
+}
+
+struct NoteSummary: Codable, Identifiable, Hashable, Sendable {
+    var id: Int
+    var title: String
+    var courseId: Int?
+    var courseName: String?
+    var lecture: String?
+    var tags: [String]?
+    var preview: String
+    var updatedAt: Date
+}
+
+struct Note: Codable, Identifiable, Hashable, Sendable {
+    var id: Int
+    var title: String
+    var content: String
+    var courseId: Int?
+    var courseName: String?
+    var lecture: String?
+    var tags: [String]?
+    var updatedAt: Date
+}
+
+struct NoteInput: Encodable, Sendable {
+    var title: String
+    var content: String
+    var courseId: Int?
+    var lecture: String?
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(title, forKey: .title)
+        try c.encode(content, forKey: .content)
+        try c.encode(courseId, forKey: .courseId)
+        try c.encode(lecture, forKey: .lecture)
+    }
+    enum CodingKeys: String, CodingKey { case title, content, courseId, lecture }
+}
+
+// MARK: Habits & goals
+
+struct HabitStats: Codable, Hashable, Sendable {
+    var streakUnit: String
+    var currentStreak: Int
+    var longestStreak: Int
+    var doneToday: Bool
+    var todayValue: Double?
+    var periodProgress: Int
+    var completionRateWeek: Double
+    var completionRateMonth: Double
+    var totalCompletions: Int
+}
+
+struct Habit: Codable, Identifiable, Hashable, Sendable {
+    var id: Int
+    var name: String
+    var description: String?
+    var category: String?
+    var frequency: String  // daily | weekly
+    var targetPerPeriod: Int
+    var targetValue: Double?
+    var unit: String?
+    var active: Bool
+    var stats: HabitStats?
+}
+
+struct HabitInput: Codable, Sendable {
+    var name: String
+    var description: String?
+    var category: String?
+    var frequency: String = "daily"
+    var targetPerPeriod: Int = 1
+    var targetValue: Double?
+    var unit: String?
+    var active: Bool = true
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(name, forKey: .name)
+        try c.encode(description, forKey: .description)
+        try c.encode(category, forKey: .category)
+        try c.encode(frequency, forKey: .frequency)
+        try c.encode(targetPerPeriod, forKey: .targetPerPeriod)
+        try c.encode(targetValue, forKey: .targetValue)
+        try c.encode(unit, forKey: .unit)
+        try c.encode(active, forKey: .active)
+    }
+}
+
+struct HabitLog: Codable, Hashable, Sendable {
+    var day: String  // yyyy-MM-dd
+    var value: Double?
+    var note: String?
+    var done: Bool
+}
+
+struct HabitLogInput: Encodable, Sendable {
+    var value: Double?
+    var note: String?
+}
+
+struct DayCompletion: Codable, Hashable, Sendable {
+    var day: String
+    var completed: Int
+    var total: Int
+}
+
+struct Goal: Codable, Identifiable, Hashable, Sendable {
+    var id: Int
+    var title: String
+    var description: String?
+    var targetDate: String?  // yyyy-MM-dd
+    var progress: Double
+    var completed: Bool
+}
+
+struct GoalInput: Encodable, Sendable {
+    var title: String
+    var description: String?
+    var targetDate: String?
+    var progress: Double = 0
+    var completed: Bool = false
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(title, forKey: .title)
+        try c.encode(description, forKey: .description)
+        try c.encode(targetDate, forKey: .targetDate)
+        try c.encode(progress, forKey: .progress)
+        try c.encode(completed, forKey: .completed)
+    }
+    enum CodingKeys: String, CodingKey { case title, description, targetDate, progress, completed }
+}
+
+// MARK: Dashboard
+
+struct FreeSlot: Codable, Hashable, Sendable {
+    var startAt: String
+    var endAt: String
+    var minutes: Int
+}
+
+struct TaskCounts: Codable, Hashable, Sendable {
+    var open: Int
+    var overdue: Int
+    var dueToday: Int
+    var completedThisWeek: Int
+}
+
+struct HabitToday: Codable, Identifiable, Hashable, Sendable {
+    var id: Int
+    var name: String
+    var frequency: String
+    var targetPerPeriod: Int
+    var targetValue: Double?
+    var unit: String?
+    var stats: HabitStats
+
+    var asHabit: Habit {
+        Habit(id: id, name: name, frequency: frequency, targetPerPeriod: targetPerPeriod, targetValue: targetValue,
+              unit: unit, active: true, stats: stats)
+    }
+}
+
+struct TodaySummary: Codable, Sendable {
+    var date: String
+    var timezone: String
+    var schedule: [ScheduleItem]
+    var freeSlots: [FreeSlot]
+    var taskCounts: TaskCounts
+    var attention: [TaskItem]
+    var assignments: [Assignment]
+    var habits: [HabitToday]
+}
+
+/// Backend date-only strings ("2026-11-26") <-> Date, using the Mac's calendar.
+enum DayString {
+    static func from(_ date: Date) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+    }
+
+    static func date(_ s: String) -> Date? {
+        let p = s.split(separator: "-").compactMap { Int($0) }
+        guard p.count == 3 else { return nil }
+        return Calendar.current.date(from: DateComponents(year: p[0], month: p[1], day: p[2]))
+    }
+}

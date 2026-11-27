@@ -6,6 +6,7 @@ struct DashboardView: View {
     @Environment(DataEvents.self) private var events
     var openSection: (SidebarItem) -> Void
 
+    @State private var summary: TodaySummary?
     @State private var tasks: [TaskItem] = []
     @State private var aiStatus: AIStatus?
     @State private var error: String?
@@ -18,21 +19,26 @@ struct DashboardView: View {
                 if let error { ErrorBanner(message: error) { self.error = nil } }
                 overview
                 HStack(alignment: .top, spacing: 16) {
-                    attentionCard
                     VStack(spacing: 16) {
-                        weekCard
-                        aiCard
+                        scheduleCard
+                        attentionCard
                     }
-                    .frame(maxWidth: 360)
+                    VStack(spacing: 16) {
+                        habitsCard
+                        assignmentsCard
+                    }
                 }
-                comingNextCard
+                HStack(alignment: .top, spacing: 16) {
+                    weekCard
+                    aiCard.frame(maxWidth: 360)
+                }
             }
             .padding(28)
-            .frame(maxWidth: 1100, alignment: .leading)
+            .frame(maxWidth: 1180, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Dashboard")
-        .task(id: events.tasksVersion) { await load() }
+        .task(id: events.dataVersion) { await load() }
         .task { await checkAI() }
     }
 
@@ -46,19 +52,23 @@ struct DashboardView: View {
     }
 
     private var overview: some View {
-        HStack(spacing: 12) {
-            stat("Open tasks", open.count, "tray.full", .blue)
-            stat("Due today", dueToday.count, "calendar", .purple)
-            stat("Overdue", overdue.count, "exclamationmark.circle", overdue.isEmpty ? .secondary : .orange)
-            stat("Done this week", completedThisWeek, "checkmark.circle", .green)
+        let c = summary?.taskCounts
+        let habits = summary?.habits ?? []
+        let habitsDone = habits.filter(\.stats.doneToday).count
+        return HStack(spacing: 12) {
+            stat("Open tasks", "\(c?.open ?? 0)", "tray.full", .blue)
+            stat("Due today", "\(c?.dueToday ?? 0)", "calendar", .purple)
+            stat("Overdue", "\(c?.overdue ?? 0)", "exclamationmark.circle", (c?.overdue ?? 0) == 0 ? .secondary : .orange)
+            stat("Habits today", habits.isEmpty ? "–" : "\(habitsDone)/\(habits.count)", "flame", .green)
+            stat("Done this week", "\(c?.completedThisWeek ?? 0)", "checkmark.circle", .teal)
         }
     }
 
-    private func stat(_ label: String, _ value: Int, _ icon: String, _ color: Color) -> some View {
+    private func stat(_ label: String, _ value: String, _ icon: String, _ color: Color) -> some View {
         Card {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\(value)").font(.title.weight(.semibold)).monospacedDigit()
+                    Text(value).font(.title.weight(.semibold)).monospacedDigit()
                     Text(label).font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -67,20 +77,89 @@ struct DashboardView: View {
         }
     }
 
+    private var scheduleCard: some View {
+        Card(title: "Today's schedule", icon: "calendar") {
+            let items = summary?.schedule ?? []
+            if items.isEmpty {
+                Text("Nothing scheduled today.").foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(items) { item in
+                        HStack(alignment: .top, spacing: 10) {
+                            Text(item.startAt.formatted(date: .omitted, time: .shortened))
+                                .font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 72, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(item.title).strikethrough(item.completed)
+                                    .foregroundStyle(item.endAt < .now ? .secondary : .primary)
+                                Text([item.isClass ? "Class" : item.category?.capitalized, item.location,
+                                      "until \(item.endAt.formatted(date: .omitted, time: .shortened))"]
+                                    .compactMap { $0 }.joined(separator: " · "))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if !item.conflictsWith.isEmpty {
+                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).help("Overlaps another item")
+                            }
+                        }
+                    }
+                }
+            }
+            if let free = summary?.freeSlots, !free.isEmpty {
+                let total = free.reduce(0) { $0 + $1.minutes }
+                Text("Free time left today: \(total / 60)h \(total % 60)m across \(free.count) block\(free.count == 1 ? "" : "s")")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Button("Open schedule") { openSection(.schedule) }.buttonStyle(.link)
+        }
+    }
+
     private var attentionCard: some View {
-        Card(title: "Needs attention", icon: "bolt") {
-            if needsAttention.isEmpty {
-                Text(open.isEmpty ? "No open tasks. Add one with ⌘N." : "Nothing urgent. Nice work.")
+        Card(title: "Tasks that need attention", icon: "bolt") {
+            let items = summary?.attention ?? []
+            if items.isEmpty {
+                Text((summary?.taskCounts.open ?? 0) == 0 ? "No open tasks. Add one with ⌘N." : "Nothing urgent. Nice work.")
                     .foregroundStyle(.secondary)
             } else {
                 VStack(spacing: 6) {
-                    ForEach(needsAttention) { task in
+                    ForEach(items) { task in
                         TaskRow(task: task) { complete(task) }
-                        if task.id != needsAttention.last?.id { Divider() }
+                        if task.id != items.last?.id { Divider() }
                     }
                 }
             }
             Button("View all tasks") { openSection(.tasks) }.buttonStyle(.link)
+        }
+    }
+
+    private var habitsCard: some View {
+        Card(title: "Habits", icon: "flame") {
+            let today = summary?.habits ?? []
+            if today.isEmpty {
+                Text("No habits yet.").foregroundStyle(.secondary)
+            } else {
+                let done = today.filter(\.stats.doneToday).count
+                ProgressView(value: Double(done), total: Double(today.count)) {
+                    Text("\(done) of \(today.count) done today").font(.caption)
+                }
+                VStack(spacing: 6) {
+                    ForEach(today) { h in
+                        HabitCheckRow(habit: h.asHabit)
+                    }
+                }
+            }
+            Button("Open habits") { openSection(.habits) }.buttonStyle(.link)
+        }
+    }
+
+    private var assignmentsCard: some View {
+        Card(title: "Upcoming assignments", icon: "graduationcap") {
+            let items = summary?.assignments ?? []
+            if items.isEmpty {
+                Text("Nothing due in the next two weeks.").foregroundStyle(.secondary)
+            } else {
+                VStack(spacing: 4) { ForEach(items) { AssignmentRow(assignment: $0, showCourse: true) } }
+            }
+            Button("Open school") { openSection(.school) }.buttonStyle(.link)
         }
     }
 
@@ -91,9 +170,9 @@ struct DashboardView: View {
                     .foregroundStyle(Color.accentColor.gradient)
                     .cornerRadius(4)
             }
-            .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.narrow)) } }
+            .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.abbreviated)) } }
             .chartYAxis { AxisMarks(position: .leading) { _ in AxisGridLine(); AxisValueLabel() } }
-            .frame(height: 120)
+            .frame(height: 130)
             Text("Tasks completed per day, last 7 days").font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -116,13 +195,6 @@ struct DashboardView: View {
         }
     }
 
-    private var comingNextCard: some View {
-        Card(title: "Coming next", icon: "hammer") {
-            Text("Today's schedule, upcoming assignments and habit progress will appear here once those sections are built in Phase 4.")
-                .foregroundStyle(.secondary)
-        }
-    }
-
     // MARK: Data
 
     private var greeting: String {
@@ -132,23 +204,6 @@ struct DashboardView: View {
         case 17..<22: "Good evening"
         default: "Hello, night owl"
         }
-    }
-
-    private var open: [TaskItem] { tasks.filter { $0.status != .completed } }
-    private var overdue: [TaskItem] { open.filter(\.isOverdue) }
-    private var dueToday: [TaskItem] { open.filter { $0.dueAt.map(Calendar.current.isDateInToday) ?? false } }
-
-    private var needsAttention: [TaskItem] {
-        let soon = Date.now.addingTimeInterval(48 * 3600)
-        return open
-            .filter { $0.isOverdue || ($0.dueAt.map { $0 < soon } ?? false) || $0.priority.rank >= Priority.high.rank }
-            .sorted { ($0.dueAt ?? .distantFuture, -$0.priority.rank) < ($1.dueAt ?? .distantFuture, -$1.priority.rank) }
-            .prefix(7).map { $0 }
-    }
-
-    private var completedThisWeek: Int {
-        let start = Calendar.current.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
-        return tasks.filter { ($0.completedAt ?? .distantPast) >= start }.count
     }
 
     private var completedPerDay: [(day: Date, count: Int)] {
@@ -164,7 +219,13 @@ struct DashboardView: View {
     private func load() async {
         guard let api else { return }
         do {
-            tasks = try await api.get("/tasks", query: ["limit": "1000"])
+            let weekAgo = Calendar.current.date(byAdding: .day, value: -7, to: .now)!
+            async let s: TodaySummary = api.get("/dashboard/today")
+            async let t: [TaskItem] = api.get("/tasks", query: ["status": "completed", "limit": "1000",
+                                                               "sort": "-created_at"])
+            let (sum, done) = try await (s, t)
+            summary = sum
+            tasks = done.filter { ($0.completedAt ?? .distantPast) >= weekAgo }
             error = nil
         } catch is CancellationError {
         } catch { self.error = error.localizedDescription }
@@ -188,26 +249,53 @@ struct DashboardView: View {
     }
 }
 
-/// ⌘N from anywhere. Tasks work now; the other types arrive with their sections.
+/// ⌘N from anywhere: add a task, note, habit or event without leaving the current screen.
 struct QuickAddSheet: View {
+    @Environment(\.api) private var api
     @Environment(DataEvents.self) private var events
     @Environment(\.dismiss) private var dismiss
+    var openNote: (Int) -> Void
     @State private var kind = "Task"
+    @State private var noteTitle = ""
+    @State private var error: String?
 
     var body: some View {
         VStack(spacing: 0) {
             Picker("", selection: $kind) {
-                ForEach(["Task", "Note", "Habit", "Event"], id: \.self) { Text($0) }
+                ForEach(["Task", "Event", "Note", "Habit"], id: \.self) { Text($0) }
             }
             .pickerStyle(.segmented).labelsHidden().padding([.horizontal, .top])
-            if kind == "Task" {
-                TaskEditor(task: nil) { events.tasksChanged() }
-            } else {
-                VStack(spacing: 12) {
-                    Text("Adding a \(kind.lowercased()) will be available in Phase 4.").foregroundStyle(.secondary)
-                    Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+            switch kind {
+            case "Task": TaskEditor(task: nil) { events.tasksChanged() }
+            case "Event": EventEditor(event: nil, start: nil) { events.dataChanged() }
+            case "Habit": HabitEditor(habit: nil) { events.dataChanged() }
+            default: noteForm
+            }
+        }
+    }
+
+    private var noteForm: some View {
+        Form {
+            TextField("Note title", text: $noteTitle)
+            Text("Creates the note and opens it in Notes so you can write.").font(.caption).foregroundStyle(.secondary)
+            if let error { ErrorBanner(message: error) }
+        }
+        .formStyle(.grouped)
+        .frame(width: 460)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Create") {
+                    Task {
+                        do {
+                            let title = noteTitle.trimmingCharacters(in: .whitespaces)
+                            let n: Note = try await api!.post("/notes", NoteInput(title: title.isEmpty ? "Untitled" : title, content: ""))
+                            events.dataChanged()
+                            dismiss()
+                            openNote(n.id)
+                        } catch { self.error = error.localizedDescription }
+                    }
                 }
-                .frame(width: 460, height: 160)
             }
         }
     }

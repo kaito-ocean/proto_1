@@ -11,11 +11,13 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import __version__
-from app.api import ai, chat, settings, tasks
+from app.api import ai, chat, dashboard, habits, schedule, school, settings, tasks
 from app.config import Config, get_config
 from app.db.session import dispose_db, init_db
 from app.logging_setup import setup_logging
+from app.services.common import Invalid, NotFound
 from app.services.llm.ollama import OllamaProvider
+from sqlalchemy.exc import IntegrityError
 from app.watchdog import start_parent_watchdog
 
 log = logging.getLogger("sudoai")
@@ -66,6 +68,18 @@ def create_app(config: Config | None = None, db_url: str | None = None) -> FastA
                  (time.perf_counter() - start) * 1000)
         return response
 
+    @app.exception_handler(NotFound)
+    async def not_found(request: Request, exc: NotFound):
+        return JSONResponse({"detail": str(exc)}, status_code=404)
+
+    @app.exception_handler(Invalid)
+    async def invalid(request: Request, exc: Invalid):
+        return JSONResponse({"detail": str(exc)}, status_code=422)
+
+    @app.exception_handler(IntegrityError)
+    async def integrity(request: Request, exc: IntegrityError):
+        return JSONResponse({"detail": "That conflicts with existing data (duplicate or missing reference)."}, status_code=409)
+
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception):
         log.exception("Unhandled error on %s", request.url.path)
@@ -76,6 +90,7 @@ def create_app(config: Config | None = None, db_url: str | None = None) -> FastA
         # Public on purpose (no secrets): lets the Swift app tell whether the port holds our backend.
         return {"app": APP_ID, "version": __version__, "instance_id": instance_id, "status": "ok"}
 
-    for router in (tasks.router, chat.router, ai.router, settings.router):
+    for router in (tasks.router, chat.router, ai.router, settings.router, schedule.router, school.router,
+                   habits.router, dashboard.router):
         app.include_router(router, prefix="/api")
     return app

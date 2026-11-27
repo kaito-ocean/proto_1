@@ -30,11 +30,17 @@ Legend: [x] done & tested · [ ] not started · [~] in progress
 - [x] Lifecycle tests on dev .app: launch, quit (no orphans), reopen + persistence, backend kill -> restart, app force-kill -> backend exits, second instance shares backend
 - [ ] Visual check of the UI by you (I can't take screenshots on this Mac)
 
+
 ## Phase 4 – Productivity
-- [ ] Dashboard: today's schedule, assignments, habits cards
-- [ ] Quick add for notes, habits, events
-- [ ] Schedule (day/week, conflicts) · [ ] School (courses, assignments, exams)
-- [ ] Notes (Markdown, search) · [ ] Habits (streaks, calendar, charts) · [ ] Goals
+- [x] Schedule: day/week timeline, create/edit/complete/delete events, categories, link to course, class times from courses, overlap highlighting
+- [x] School: courses (professor, semester, weekly class times, archive), assignments/exams/quizzes/projects with due dates, priority, materials
+- [x] Notes: Markdown edit/preview, autosave, course + lecture, search with match preview
+- [x] Habits: daily/weekly, numeric targets, today checklist, streaks (current/longest), 7/30-day rates, 12-week calendar (click to fix past days), 30-day chart
+- [x] Goals: target date, progress slider, completed
+- [x] Dashboard: today's schedule + free time, habits checklist, upcoming assignments, attention list (backend `/dashboard/today`)
+- [x] Quick add (⌘N): task, event, note, habit
+- [x] Tests: 25 backend, 10 Swift (incl. decoding real backend responses)
+- [ ] Visual check of the new screens by you
 
 ## Phase 5 – Notion
 - [ ] Token storage (Keychain/env) · [ ] Search & page retrieval

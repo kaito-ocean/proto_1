@@ -1,0 +1,336 @@
+import Charts
+import SwiftUI
+
+struct HabitsView: View {
+    @Environment(\.api) private var api
+    @Environment(DataEvents.self) private var events
+
+    @State private var habits: [Habit] = []
+    @State private var completion: [DayCompletion] = []
+    @State private var showInactive = false
+    @State private var editing: Habit?
+    @State private var creating = false
+    @State private var error: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if let error { ErrorBanner(message: error) { self.error = nil } }
+                if habits.isEmpty {
+                    ContentUnavailableView {
+                        Label("No habits yet", systemImage: "flame")
+                    } description: {
+                        Text("Track routines like exercise, reading or sleep. Missed days are fine; streaks just start again.")
+                    } actions: {
+                        Button("Add Habit") { creating = true }
+                    }
+                    .frame(minHeight: 300)
+                } else {
+                    todayCard
+                    trendCard
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: 16)], spacing: 16) {
+                        ForEach(habits) { h in
+                            HabitCard(habit: h, onEdit: { editing = h })
+                        }
+                    }
+                }
+            }
+            .padding(24)
+        }
+        .navigationTitle("Habits")
+        .toolbar {
+            ToolbarItem { Toggle("Show paused", isOn: $showInactive) }
+            ToolbarItem { Button { creating = true } label: { Label("New Habit", systemImage: "plus.circle") } }
+        }
+        .task(id: "\(showInactive)|\(events.dataVersion)") { await load() }
+        .sheet(isPresented: $creating) { HabitEditor(habit: nil) { events.dataChanged() } }
+        .sheet(item: $editing) { HabitEditor(habit: $0) { events.dataChanged() } }
+    }
+
+    private var active: [Habit] { habits.filter(\.active) }
+
+    private var todayCard: some View {
+        let done = active.filter { $0.stats?.doneToday == true }.count
+        return Card(title: "Today · \(done) of \(active.count) done", icon: "checklist") {
+            ProgressView(value: Double(done), total: Double(max(active.count, 1)))
+            VStack(spacing: 6) {
+                ForEach(active) { HabitCheckRow(habit: $0) }
+            }
+        }
+    }
+
+    private var trendCard: some View {
+        Card(title: "Last 30 days", icon: "chart.xyaxis.line") {
+            Chart(completion, id: \.day) { d in
+                BarMark(x: .value("Day", DayString.date(d.day) ?? .now, unit: .day),
+                        y: .value("Done", d.total == 0 ? 0 : Double(d.completed) / Double(d.total) * 100))
+                    .foregroundStyle(Color.green.gradient)
+            }
+            .chartYScale(domain: 0...100)
+            .chartYAxis { AxisMarks(values: [0, 50, 100]) { v in AxisGridLine(); AxisValueLabel("\(v.as(Int.self) ?? 0)%") } }
+            .frame(height: 110)
+            Text("Share of daily habits completed each day").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func load() async {
+        guard let api else { return }
+        do {
+            async let h: [Habit] = api.get("/habits", query: ["include_inactive": showInactive ? "true" : "false"])
+            async let c: [DayCompletion] = api.get("/habits/completion", query: ["days": "30"])
+            (habits, completion) = try await (h, c)
+        } catch is CancellationError {
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// Check off a habit for today. Habits with a numeric target ask for the amount.
+struct HabitCheckRow: View {
+    @Environment(\.api) private var api
+    @Environment(DataEvents.self) private var events
+    let habit: Habit
+    @State private var askValue = false
+    @State private var value = ""
+
+    private var done: Bool { habit.stats?.doneToday == true }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: tap) {
+                Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                    .font(.title3).foregroundStyle(done ? Color.green : .secondary)
+            }
+            .buttonStyle(.plain)
+            Text(habit.name)
+            if let t = habit.targetValue {
+                Text("\(fmt(habit.stats?.todayValue ?? 0)) / \(fmt(t)) \(habit.unit ?? "")")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if habit.frequency == "weekly", let s = habit.stats {
+                Text("\(s.periodProgress)/\(habit.targetPerPeriod) this week").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if let s = habit.stats, s.currentStreak > 0 {
+                Label("\(s.currentStreak)", systemImage: "flame.fill").font(.caption).foregroundStyle(.orange)
+                    .help("Current streak: \(s.currentStreak) \(s.streakUnit)")
+            }
+        }
+        .popover(isPresented: $askValue) {
+            HStack {
+                TextField("Amount", text: $value).frame(width: 90).onSubmit(saveValue)
+                Text(habit.unit ?? "")
+                Button("Log", action: saveValue).keyboardShortcut(.defaultAction)
+            }
+            .padding()
+        }
+    }
+
+    private func tap() {
+        if !done && habit.targetValue != nil {
+            value = habit.stats?.todayValue.map(fmt) ?? fmt(habit.targetValue!)
+            askValue = true
+        } else {
+            Task { await set(done ? nil : HabitLogInput()) }
+        }
+    }
+
+    private func saveValue() {
+        askValue = false
+        Task { await set(HabitLogInput(value: Double(value.replacingOccurrences(of: ",", with: ".")))) }
+    }
+
+    private func set(_ log: HabitLogInput?) async {
+        guard let api else { return }
+        let path = "/habits/\(habit.id)/logs/\(DayString.from(.now))"
+        if let log {
+            let _: HabitLog? = try? await api.put(path, log)
+        } else {
+            try? await api.delete(path)
+        }
+        events.dataChanged()
+    }
+
+    private func fmt(_ v: Double) -> String { v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v) }
+}
+
+private struct HabitCard: View {
+    @Environment(\.api) private var api
+    @Environment(DataEvents.self) private var events
+    let habit: Habit
+    var onEdit: () -> Void
+    @State private var logs: [String: HabitLog] = [:]
+
+    var body: some View {
+        Card {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(habit.name).font(.headline)
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if !habit.active { Text("Paused").font(.caption).foregroundStyle(.secondary) }
+                Button("Edit", action: onEdit).buttonStyle(.borderless)
+            }
+            if let s = habit.stats {
+                HStack(spacing: 18) {
+                    metric("\(s.currentStreak)", "current \(s.streakUnit == "weeks" ? "wk" : "day") streak")
+                    metric("\(s.longestStreak)", "longest")
+                    metric("\(Int(s.completionRateWeek * 100))%", "7 days")
+                    metric("\(Int(s.completionRateMonth * 100))%", "30 days")
+                }
+            }
+            HabitCalendar(logs: logs) { day in Task { await toggle(day) } }
+        }
+        .task(id: events.dataVersion) { await loadLogs() }
+    }
+
+    private var subtitle: String {
+        var parts = [habit.frequency == "weekly" ? "\(habit.targetPerPeriod)× per week" : "Daily"]
+        if let t = habit.targetValue { parts.append("target \(Int(t)) \(habit.unit ?? "")") }
+        if let c = habit.category, !c.isEmpty { parts.append(c) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func metric(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading) {
+            Text(value).font(.title3.weight(.semibold)).monospacedDigit()
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
+    private func loadLogs() async {
+        let start = Calendar.current.date(byAdding: .day, value: -7 * HabitCalendar.weeks, to: .now)!
+        let list: [HabitLog] = (try? await api?.get("/habits/\(habit.id)/logs",
+                                                    query: ["start": DayString.from(start)])) ?? []
+        logs = Dictionary(uniqueKeysWithValues: list.map { ($0.day, $0) })
+    }
+
+    /// Clicking a past day in the calendar fixes a forgotten check-off (or removes a wrong one).
+    private func toggle(_ day: String) async {
+        guard let api else { return }
+        let path = "/habits/\(habit.id)/logs/\(day)"
+        if logs[day] != nil {
+            try? await api.delete(path)
+        } else {
+            let _: HabitLog? = try? await api.put(path, HabitLogInput(value: habit.targetValue))
+        }
+        events.dataChanged()
+    }
+}
+
+/// GitHub-style grid of the last few weeks. Green = done, faint = logged below target.
+struct HabitCalendar: View {
+    static let weeks = 12
+    let logs: [String: HabitLog]
+    var onToggle: (String) -> Void
+
+    var body: some View {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: .now)
+        let thisWeek = cal.dateInterval(of: .weekOfYear, for: today)!.start
+        let first = cal.date(byAdding: .weekOfYear, value: -(Self.weeks - 1), to: thisWeek)!
+        HStack(spacing: 3) {
+            ForEach(0..<Self.weeks, id: \.self) { w in
+                VStack(spacing: 3) {
+                    ForEach(0..<7, id: \.self) { d in
+                        let day = cal.date(byAdding: .day, value: w * 7 + d, to: first)!
+                        let key = DayString.from(day)
+                        let log = logs[key]
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(day > today ? Color.clear : log == nil ? Color.secondary.opacity(0.15)
+                                  : (log!.done ? Color.green : Color.green.opacity(0.35)))
+                            .frame(width: 13, height: 13)
+                            .overlay(cal.isDateInToday(day) ? RoundedRectangle(cornerRadius: 2).strokeBorder(.primary.opacity(0.6)) : nil)
+                            .help("\(day.formatted(date: .abbreviated, time: .omitted))\(log == nil ? "" : " · done")")
+                            .onTapGesture { if day <= today { onToggle(key) } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct HabitEditor: View {
+    @Environment(\.api) private var api
+    @Environment(\.dismiss) private var dismiss
+    let habit: Habit?
+    var onSaved: () -> Void
+
+    @State private var input = HabitInput(name: "")
+    @State private var hasTarget = false
+    @State private var targetText = ""
+    @State private var confirmDelete = false
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            TextField("Name (e.g. Exercise, Read 30 minutes)", text: $input.name)
+            TextField("Description", text: Binding($input.description, default: ""), axis: .vertical).lineLimit(1...4)
+            TextField("Category (health, study…)", text: Binding($input.category, default: ""))
+            Picker("Frequency", selection: $input.frequency) {
+                Text("Daily").tag("daily")
+                Text("Weekly").tag("weekly")
+            }
+            if input.frequency == "weekly" {
+                Stepper("\(input.targetPerPeriod) times per week", value: $input.targetPerPeriod, in: 1...7)
+            }
+            Toggle("Measure an amount", isOn: $hasTarget)
+            if hasTarget {
+                HStack {
+                    TextField("Target", text: $targetText).frame(width: 80)
+                    TextField("Unit (minutes, pages…)", text: Binding($input.unit, default: ""))
+                }
+            }
+            if habit != nil { Toggle("Active", isOn: $input.active) }
+            if let error { ErrorBanner(message: error) }
+        }
+        .formStyle(.grouped)
+        .frame(width: 440)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            if habit != nil {
+                ToolbarItem(placement: .destructiveAction) { Button("Delete…", role: .destructive) { confirmDelete = true } }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(habit == nil ? "Add" : "Save") { Task { await save() } }
+                    .disabled(input.name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .confirmationDialog("Delete \(habit?.name ?? "habit") and its history?", isPresented: $confirmDelete) {
+            Button("Delete", role: .destructive) { Task { await delete() } }
+        } message: { Text("To keep its history, turn off “Active” instead.") }
+        .onAppear {
+            guard let h = habit else { return }
+            input = HabitInput(name: h.name, description: h.description, category: h.category, frequency: h.frequency,
+                               targetPerPeriod: h.targetPerPeriod, targetValue: h.targetValue, unit: h.unit, active: h.active)
+            hasTarget = h.targetValue != nil
+            targetText = h.targetValue.map { String(Int($0)) } ?? ""
+        }
+    }
+
+    private func save() async {
+        guard let api else { return }
+        var body = input
+        if input.frequency == "daily" { body.targetPerPeriod = 1 }
+        if hasTarget {
+            guard let t = Double(targetText), t > 0 else { error = "Enter a target number greater than 0"; return }
+            body.targetValue = t
+        } else {
+            body.targetValue = nil
+            body.unit = nil
+        }
+        do {
+            if let habit {
+                let _: Habit = try await api.patch("/habits/\(habit.id)", body)
+            } else {
+                let _: Habit = try await api.post("/habits", body)
+            }
+            onSaved(); dismiss()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func delete() async {
+        guard let habit else { return }
+        do { try await api?.delete("/habits/\(habit.id)"); onSaved(); dismiss() } catch { self.error = error.localizedDescription }
+    }
+}

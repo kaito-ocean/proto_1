@@ -9,8 +9,7 @@ from app.db.models import Priority, Task, TaskStatus, utcnow
 from app.schemas.tasks import StatusFilter, TaskCreate, TaskSort, TaskUpdate
 
 
-class NotFound(Exception):
-    pass
+from app.services.common import NotFound  # noqa: E402  (re-exported for the router)
 
 
 _PRIORITY_RANK = case(

@@ -156,6 +156,10 @@ class Assignment(TimestampMixin, Base):
     materials: Mapped[list | None] = mapped_column(JSON)  # links / file paths (uploads come later)
     course: Mapped[Course] = relationship(back_populates="assignments")
 
+    @property
+    def course_name(self) -> str | None:
+        return self.course.name if self.course else None
+
 
 class Note(TimestampMixin, Base):
     __tablename__ = "notes"
@@ -166,6 +170,10 @@ class Note(TimestampMixin, Base):
     lecture: Mapped[str | None] = mapped_column(String(200))
     tags: Mapped[list | None] = mapped_column(JSON)
     course: Mapped[Course | None] = relationship(back_populates="notes")
+
+    @property
+    def course_name(self) -> str | None:
+        return self.course.name if self.course else None
 
 
 # ---------- Tasks & schedule ----------

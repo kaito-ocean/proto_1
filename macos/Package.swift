@@ -14,7 +14,8 @@ let package = Package(
         .testTarget(
             name: "PersonalAssistantTests",
             dependencies: ["PersonalAssistant"],
-            path: "Tests/PersonalAssistantTests"
+            path: "Tests/PersonalAssistantTests",
+            resources: [.copy("Fixtures")]
         ),
     ]
 )

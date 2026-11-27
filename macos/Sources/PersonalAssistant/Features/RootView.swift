@@ -87,6 +87,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
 struct MainView: View {
     @State private var selection: SidebarItem? = .dashboard
     @State private var showQuickAdd = false
+    @State private var selectedNote: Int?
 
     var body: some View {
         NavigationSplitView {
@@ -111,7 +112,9 @@ struct MainView: View {
                     }
                 }
         }
-        .sheet(isPresented: $showQuickAdd) { QuickAddSheet() }
+        .sheet(isPresented: $showQuickAdd) {
+            QuickAddSheet(openNote: { selectedNote = $0; selection = .notes })
+        }
     }
 
     @ViewBuilder private var detail: some View {
@@ -120,11 +123,11 @@ struct MainView: View {
         case .assistant: ChatView()
         case .tasks: TasksView()
         case .settings: SettingsView()
-        case .schedule: NotYetBuiltView(item: .schedule, phase: 4)
-        case .school: NotYetBuiltView(item: .school, phase: 4)
-        case .notes: NotYetBuiltView(item: .notes, phase: 4)
-        case .habits: NotYetBuiltView(item: .habits, phase: 4)
-        case .goals: NotYetBuiltView(item: .goals, phase: 4)
+        case .schedule: ScheduleView()
+        case .school: SchoolView(openNote: { selectedNote = $0; selection = .notes })
+        case .notes: NotesView(selected: $selectedNote)
+        case .habits: HabitsView()
+        case .goals: GoalsView()
         }
     }
 }

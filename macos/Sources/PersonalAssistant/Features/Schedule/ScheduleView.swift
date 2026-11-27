@@ -1,0 +1,372 @@
+import SwiftUI
+
+struct ScheduleView: View {
+    enum Mode: String, CaseIterable, Identifiable { case day = "Day", week = "Week"; var id: String { rawValue } }
+
+    @Environment(\.api) private var api
+    @Environment(DataEvents.self) private var events
+    @AppStorage("scheduleMode") private var mode: Mode = .week
+    @State private var anchor = Date.now
+    @State private var items: [ScheduleItem] = []
+    @State private var courses: [Course] = []
+    @State private var editing: EventItem?
+    @State private var newEventStart: Date?
+    @State private var error: String?
+
+    private var cal: Calendar { Calendar.current }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if let error { ErrorBanner(message: error) { self.error = nil }.padding(.horizontal) }
+            if conflictCount > 0 {
+                Label("\(conflictCount) overlapping item\(conflictCount == 1 ? "" : "s") in this view — shown with an orange outline.",
+                      systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(.orange).padding(.horizontal).padding(.bottom, 6)
+            }
+            TimelineGrid(days: days, items: items, courses: courses,
+                         onSelect: open, onCreate: { newEventStart = $0 },
+                         onToggleDone: toggleDone, onDelete: delete)
+        }
+        .navigationTitle("My Schedule")
+        .toolbar {
+            ToolbarItem {
+                Button { newEventStart = defaultNewStart } label: { Label("New Event", systemImage: "calendar.badge.plus") }
+            }
+        }
+        .task(id: "\(mode)|\(DayString.from(anchor))|\(events.dataVersion)") { await load() }
+        .sheet(item: $editing) { ev in EventEditor(event: ev, start: nil) { events.dataChanged() } }
+        .sheet(item: Binding(get: { newEventStart.map { IdentifiedDate(date: $0) } }, set: { newEventStart = $0?.date })) {
+            EventEditor(event: nil, start: $0.date) { events.dataChanged() }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Picker("", selection: $mode) { ForEach(Mode.allCases) { Text($0.rawValue).tag($0) } }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 140)
+            Button { shift(-1) } label: { Image(systemName: "chevron.left") }
+            Button("Today") { anchor = .now }
+            Button { shift(1) } label: { Image(systemName: "chevron.right") }
+            Text(title).font(.title3.weight(.semibold)).padding(.leading, 6)
+            Spacer()
+        }
+        .padding()
+    }
+
+    private var days: [Date] {
+        if mode == .day { return [cal.startOfDay(for: anchor)] }
+        let start = cal.dateInterval(of: .weekOfYear, for: anchor)!.start
+        return (0..<7).map { cal.date(byAdding: .day, value: $0, to: start)! }
+    }
+
+    private var title: String {
+        if mode == .day { return anchor.formatted(.dateTime.weekday(.wide).month(.wide).day()) }
+        let d = days
+        return "\(d.first!.formatted(.dateTime.month(.abbreviated).day())) – \(d.last!.formatted(.dateTime.month(.abbreviated).day().year()))"
+    }
+
+    private var conflictCount: Int { items.filter { !$0.conflictsWith.isEmpty }.count }
+
+    private var defaultNewStart: Date {
+        let base = mode == .day ? anchor : .now
+        let hour = max(8, min(20, cal.component(.hour, from: .now) + 1))
+        return cal.date(bySettingHour: hour, minute: 0, second: 0, of: base)!
+    }
+
+    private func shift(_ n: Int) {
+        anchor = cal.date(byAdding: mode == .day ? .day : .weekOfYear, value: n, to: anchor)!
+    }
+
+    private func load() async {
+        guard let api else { return }
+        do {
+            async let s: [ScheduleItem] = api.get("/schedule", query: ["start": DayString.from(days.first!),
+                                                                     "end": DayString.from(days.last!)])
+            async let c: [Course] = api.get("/courses")
+            (items, courses) = try await (s, c)
+            error = nil
+        } catch is CancellationError {
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func open(_ item: ScheduleItem) {
+        guard let id = item.eventId, let api else { return }
+        Task {
+            do { editing = try await api.get("/events/\(id)") } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func toggleDone(_ item: ScheduleItem) {
+        guard let id = item.eventId else { return }
+        Task {
+            do {
+                let _: EventItem = try await api!.patch("/events/\(id)", ["completed": !item.completed])
+                events.dataChanged()
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func delete(_ item: ScheduleItem) {
+        guard let id = item.eventId else { return }
+        Task {
+            do { try await api!.delete("/events/\(id)"); events.dataChanged() } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+struct IdentifiedDate: Identifiable { let date: Date; var id: Date { date } }
+
+/// Hour grid with one column per day. Overlapping blocks are placed side by side.
+struct TimelineGrid: View {
+    let days: [Date]
+    let items: [ScheduleItem]
+    let courses: [Course]
+    var onSelect: (ScheduleItem) -> Void
+    var onCreate: (Date) -> Void
+    var onToggleDone: (ScheduleItem) -> Void
+    var onDelete: (ScheduleItem) -> Void
+
+    private let startHour = 6
+    private let endHour = 24
+    private let hourHeight: CGFloat = 52
+    private let gutter: CGFloat = 52
+    private var cal: Calendar { Calendar.current }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Color.clear.frame(width: gutter, height: 1)
+                ForEach(days, id: \.self) { day in
+                    VStack(spacing: 2) {
+                        Text(day.formatted(.dateTime.weekday(.abbreviated))).font(.caption).foregroundStyle(.secondary)
+                        Text(day.formatted(.dateTime.day()))
+                            .font(.headline)
+                            .foregroundStyle(cal.isDateInToday(day) ? Color.white : .primary)
+                            .frame(width: 28, height: 28)
+                            .background(cal.isDateInToday(day) ? Color.accentColor : .clear, in: Circle())
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.bottom, 6)
+            Divider()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    HStack(alignment: .top, spacing: 0) {
+                        hourLabels
+                        ForEach(days, id: \.self) { day in dayColumn(day) }
+                    }
+                    .frame(height: CGFloat(endHour - startHour) * hourHeight)
+                }
+                .onAppear { proxy.scrollTo("hour-8", anchor: .top) }
+            }
+        }
+    }
+
+    private var hourLabels: some View {
+        VStack(spacing: 0) {
+            ForEach(startHour..<endHour, id: \.self) { h in
+                Text(cal.date(bySettingHour: h, minute: 0, second: 0, of: .now)!.formatted(.dateTime.hour()))
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .frame(width: gutter - 6, height: hourHeight, alignment: .topTrailing)
+                    .offset(y: -6)
+                    .id("hour-\(h)")
+            }
+        }
+        .frame(width: gutter)
+    }
+
+    private func dayColumn(_ day: Date) -> some View {
+        let dayItems = items.filter { cal.isDate($0.startAt, inSameDayAs: day) }
+        let lanes = Self.lanes(for: dayItems)
+        return GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                VStack(spacing: 0) {
+                    ForEach(startHour..<endHour, id: \.self) { h in
+                        Rectangle().fill(.clear)
+                            .frame(height: hourHeight)
+                            .overlay(alignment: .top) { Divider().opacity(0.6) }
+                            .contentShape(Rectangle())
+                            .onTapGesture(count: 2) { onCreate(cal.date(bySettingHour: h, minute: 0, second: 0, of: day)!) }
+                    }
+                }
+                if cal.isDateInToday(day) { nowLine(width: geo.size.width) }
+                ForEach(dayItems) { item in
+                    let (lane, count) = lanes[item.id] ?? (0, 1)
+                    let w = geo.size.width / CGFloat(count)
+                    block(item)
+                        .frame(width: max(w - 3, 10), height: max(height(item), 20))
+                        .offset(x: CGFloat(lane) * w + 1, y: y(item.startAt))
+                }
+            }
+        }
+        .overlay(alignment: .leading) { Divider() }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func nowLine(width: CGFloat) -> some View {
+        Rectangle().fill(.red).frame(width: width, height: 1.5).offset(y: y(.now))
+    }
+
+    private func block(_ item: ScheduleItem) -> some View {
+        let color = item.isClass ? courseColor(item.courseId) : categoryColor(item.category)
+        return VStack(alignment: .leading, spacing: 1) {
+            Text(item.title).font(.caption.weight(.semibold)).lineLimit(2).strikethrough(item.completed)
+            Text("\(item.startAt.formatted(date: .omitted, time: .shortened))\(item.location.map { " · \($0)" } ?? "")")
+                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .padding(4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(color.opacity(item.completed ? 0.1 : 0.22), in: RoundedRectangle(cornerRadius: 6))
+        .overlay(alignment: .leading) { Rectangle().fill(color).frame(width: 3).clipShape(RoundedRectangle(cornerRadius: 2)) }
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(item.conflictsWith.isEmpty ? .clear : .orange, lineWidth: 1.5))
+        .contentShape(Rectangle())
+        .onTapGesture { onSelect(item) }
+        .help(item.isClass ? "\(item.title) (class — edit its times in School)" : item.title)
+        .contextMenu {
+            if !item.isClass {
+                Button("Edit…") { onSelect(item) }
+                Button(item.completed ? "Mark not done" : "Mark done") { onToggleDone(item) }
+                Divider()
+                Button("Delete", role: .destructive) { onDelete(item) }
+            }
+        }
+    }
+
+    private func y(_ date: Date) -> CGFloat {
+        let c = cal.dateComponents([.hour, .minute], from: date)
+        let hours = Double(c.hour! - startHour) + Double(c.minute!) / 60
+        return CGFloat(max(0, hours)) * hourHeight
+    }
+
+    private func height(_ item: ScheduleItem) -> CGFloat {
+        let end = min(item.endAt, cal.date(bySettingHour: 23, minute: 59, second: 0, of: item.startAt)!)
+        return CGFloat(end.timeIntervalSince(item.startAt) / 3600) * hourHeight
+    }
+
+    private func courseColor(_ id: Int?) -> Color {
+        let palette: [Color] = [.blue, .purple, .teal, .indigo, .pink, .mint]
+        return palette[(id ?? 0) % palette.count]
+    }
+
+    private func categoryColor(_ c: String?) -> Color {
+        switch c?.lowercased() {
+        case "study": .orange
+        case "workout": .green
+        case "class": .blue
+        case "personal": .pink
+        case "work": .indigo
+        default: .gray
+        }
+    }
+
+    /// Assign each item a lane so overlapping items sit next to each other.
+    nonisolated static func lanes(for items: [ScheduleItem]) -> [String: (Int, Int)] {
+        var result: [String: (Int, Int)] = [:]
+        var group: [ScheduleItem] = []
+        var laneEnds: [Date] = []
+        var groupEnd = Date.distantPast
+        func closeGroup() {
+            for it in group { result[it.id] = (result[it.id]!.0, laneEnds.count) }
+            group = []; laneEnds = []
+        }
+        for item in items.sorted(by: { ($0.startAt, $0.endAt) < ($1.startAt, $1.endAt) }) {
+            if item.startAt >= groupEnd { closeGroup() }
+            if let free = laneEnds.firstIndex(where: { $0 <= item.startAt }) {
+                laneEnds[free] = item.endAt
+                result[item.id] = (free, 1)
+            } else {
+                laneEnds.append(item.endAt)
+                result[item.id] = (laneEnds.count - 1, 1)
+            }
+            group.append(item)
+            groupEnd = max(groupEnd, item.endAt)
+        }
+        closeGroup()
+        return result
+    }
+}
+
+struct EventEditor: View {
+    @Environment(\.api) private var api
+    @Environment(\.dismiss) private var dismiss
+    let event: EventItem?
+    let start: Date?
+    var onSaved: () -> Void
+
+    @State private var input = EventInput(title: "", startAt: .now, endAt: .now.addingTimeInterval(3600))
+    @State private var courses: [Course] = []
+    @State private var error: String?
+
+    static let categories = ["study", "class", "workout", "work", "personal", "other"]
+
+    var body: some View {
+        Form {
+            TextField("Title", text: $input.title)
+            DatePicker("Starts", selection: $input.startAt)
+            DatePicker("Ends", selection: $input.endAt, in: input.startAt.addingTimeInterval(60)...)
+            Picker("Category", selection: Binding($input.category, default: "")) {
+                Text("None").tag("")
+                ForEach(Self.categories, id: \.self) { Text($0.capitalized).tag($0) }
+            }
+            Picker("Course", selection: $input.courseId) {
+                Text("None").tag(Int?.none)
+                ForEach(courses) { Text($0.name).tag(Int?.some($0.id)) }
+            }
+            TextField("Location", text: Binding($input.location, default: ""))
+            TextField("Notes", text: Binding($input.description, default: ""), axis: .vertical).lineLimit(2...6)
+            if event != nil { Toggle("Completed", isOn: $input.completed) }
+            if let error { ErrorBanner(message: error) }
+        }
+        .formStyle(.grouped)
+        .frame(width: 460)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            if let event {
+                ToolbarItem(placement: .destructiveAction) {
+                    Button("Delete", role: .destructive) { Task { await delete(event) } }
+                }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(event == nil ? "Add" : "Save") { Task { await save() } }
+                    .disabled(input.title.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .onChange(of: input.startAt) { old, new in
+            // Moving the start keeps the duration.
+            input.endAt = new.addingTimeInterval(input.endAt.timeIntervalSince(old))
+        }
+        .task {
+            courses = (try? await api?.get("/courses")) ?? []
+            if let e = event {
+                input = EventInput(title: e.title, description: e.description, startAt: e.startAt, endAt: e.endAt,
+                                   category: e.category, location: e.location, courseId: e.courseId, completed: e.completed)
+            } else if let start {
+                input.startAt = start
+                input.endAt = start.addingTimeInterval(3600)
+            }
+        }
+    }
+
+    private func save() async {
+        guard let api else { return }
+        var body = input
+        body.title = body.title.trimmingCharacters(in: .whitespaces)
+        for kp in [\EventInput.category, \.location, \.description] where body[keyPath: kp]?.isEmpty == true {
+            body[keyPath: kp] = nil
+        }
+        do {
+            if let event {
+                let _: EventItem = try await api.patch("/events/\(event.id)", body)
+            } else {
+                let _: EventItem = try await api.post("/events", body)
+            }
+            onSaved(); dismiss()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func delete(_ e: EventItem) async {
+        do { try await api?.delete("/events/\(e.id)"); onSaved(); dismiss() } catch { self.error = error.localizedDescription }
+    }
+}

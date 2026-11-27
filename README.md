@@ -4,13 +4,13 @@ A local-first Mac app: AI assistant (Ollama), dashboard, tasks, schedule, school
 notes, habits, goals, and Notion sync. Your data stays in a local SQLite file; AI
 runs on your Mac.
 
-Status: **Phase 3 (MVP) done** — dashboard, AI chat, tasks, settings, automatic backend. See [CHECKLIST.md](CHECKLIST.md) and
+Status: **Phase 4 done** — dashboard, AI chat, tasks, schedule, school, notes, habits, goals, automatic backend. Next: Notion (Phase 5). See [CHECKLIST.md](CHECKLIST.md) and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Tests
 ```bash
-cd backend && uv run pytest     # 14 backend tests
-cd macos && swift test         # 5 Swift tests
+cd backend && uv run pytest     # 25 backend tests
+cd macos && swift test         # 10 Swift tests (incl. decoding real backend JSON)
 ```
 
 ## Requirements
@@ -35,7 +35,7 @@ Development data lives in `backend/data/` (database + `logs/`).
 cd backend
 cp .env.example .env
 uv sync
-uv run pytest                 # 14 tests, no Ollama needed (uses a fake model)
+uv run pytest                 # no Ollama needed (uses a fake model)
 SUDOAI_DEV=1 uv run uvicorn --factory app.main:create_app --port 8765 --reload
 ```
 With `SUDOAI_DEV=1`, interactive API docs are at http://127.0.0.1:8765/docs.
