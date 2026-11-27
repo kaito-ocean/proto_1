@@ -11,6 +11,7 @@ struct PersonalAssistantApp: App {
             RootView()
                 .environment(delegate.backend)
                 .environment(delegate.events)
+                .modifier(AppTimeEnvironment(version: delegate.events.timeVersion))
                 .preferredColorScheme(Appearance(rawValue: appearance)?.colorScheme)
                 .frame(minWidth: 960, minHeight: 620)
         }
@@ -30,7 +31,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Needed when running the raw executable from Xcode/SwiftPM (no .app bundle yet).
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
-        backend.onReady = { api in await NotionSecrets.handOver(to: api) }
+        backend.onReady = { [events] api in
+            await NotionSecrets.handOver(to: api)
+            if let s: AllSettings = try? await api.get("/settings") { events.applyTime(s.general) }
+        }
         Task { await backend.start() }
     }
 
@@ -44,6 +48,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+}
+
+/// Date pickers and charts follow the app's time zone and week start too.
+private struct AppTimeEnvironment: ViewModifier {
+    let version: Int  // re-evaluated when settings change
+    func body(content: Content) -> some View {
+        content
+            .environment(\.calendar, AppTime.calendar)
+            .environment(\.timeZone, AppTime.timeZone)
     }
 }
 
@@ -66,8 +80,23 @@ enum Appearance: String, CaseIterable, Identifiable {
 final class DataEvents {
     private(set) var tasksVersion = 0
     private(set) var dataVersion = 0  // anything else: events, courses, notes, habits, goals
+    private(set) var timeVersion = 0  // bumps when time zone / week start / date order change
+    private(set) var unreadReminders = 0
+
+    /// One shared unread count for the bell (checked by MainView, not by each screen).
+    func refreshUnread(_ api: APIClient?) async {
+        struct Count: Decodable { let count: Int }
+        if let c: Count = try? await api?.get("/notifications/unread_count") { unreadReminders = c.count }
+    }
     func tasksChanged() { tasksVersion += 1; dataVersion += 1 }
     func dataChanged() { dataVersion += 1 }
+
+    /// Apply Settings → General to every screen (dates, calendar, pickers).
+    func applyTime(_ g: GeneralSettings) {
+        AppTime.apply(timeZone: g.timezone, weekStart: g.weekStart, dateFormat: g.dateFormat)
+        timeVersion += 1
+        dataVersion += 1
+    }
 }
 
 enum NotionSecrets {

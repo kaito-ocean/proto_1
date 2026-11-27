@@ -82,6 +82,15 @@ Legend: [x] done & tested · [ ] not started · [~] in progress
   7. no orphaned processes (normal quit and force-kill) · 8. packaged app outside Xcode · 9. runs from /Applications
 - [ ] Visual review of all screens by you (I can't take screenshots on this Mac)
 
+## v1.0.0 polish
+- [x] Time zone, week start and date format apply to every screen (one `AppTime` helper; tested)
+- [x] Reminder count: one shared check per minute + after changes (was one per screen switch, 22% of requests)
+- [x] Version 1.0.0 in app, backend and installer; About section (versions, model, data folder, logs)
+- [x] Settings pinned at sidebar bottom (⌘,); larger send button aligned with the message box
+- [x] Fixed hidden text fields in forms (Notion token, memory, search, habit target, room)
+- [x] "Your name" setting used by the assistant (sticks immediately, even mid-chat) and the greeting
+- [x] Removed unused placeholder code
+
 ## Future (architecture ready, not built)
 - Desktop notifications (add a notification channel), voice input/output, Google Calendar/Gmail,
   file/PDF upload and analysis, local semantic search over notes (embeddings via Ollama), Pomodoro,

@@ -340,10 +340,10 @@ private struct MeetingRow: View {
         Binding(
             get: {
                 let p = meeting[keyPath: kp].split(separator: ":").compactMap { Int($0) }
-                return Calendar.current.date(bySettingHour: p.first ?? 9, minute: p.last ?? 0, second: 0, of: .now)!
+                return AppTime.calendar.date(bySettingHour: p.first ?? 9, minute: p.last ?? 0, second: 0, of: .now)!
             },
             set: {
-                let c = Calendar.current.dateComponents([.hour, .minute], from: $0)
+                let c = AppTime.calendar.dateComponents([.hour, .minute], from: $0)
                 meeting[keyPath: kp] = String(format: "%02d:%02d", c.hour!, c.minute!)
             })
     }
@@ -359,7 +359,7 @@ struct AssignmentEditor: View {
 
     @State private var input = AssignmentInput(courseId: 0, title: "")
     @State private var hasDue = true
-    @State private var due = Calendar.current.date(bySettingHour: 23, minute: 59, second: 0, of: .now.addingTimeInterval(7 * 86400))!
+    @State private var due = AppTime.calendar.date(bySettingHour: 23, minute: 59, second: 0, of: .now.addingTimeInterval(7 * 86400))!
     @State private var materials = ""
     @State private var error: String?
 

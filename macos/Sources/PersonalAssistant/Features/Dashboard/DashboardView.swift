@@ -48,7 +48,7 @@ struct DashboardView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(greeting + (userName.map { ", \($0)" } ?? (isLate ? ", night owl" : ""))).font(.largeTitle.weight(.semibold))
-            Text(Date.now.formatted(date: .complete, time: .omitted)).foregroundStyle(.secondary)
+            Text(AppTime.longDate(.now)).foregroundStyle(.secondary)
         }
     }
 
@@ -87,13 +87,13 @@ struct DashboardView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(items) { item in
                         HStack(alignment: .top, spacing: 10) {
-                            Text(item.startAt.formatted(date: .omitted, time: .shortened))
+                            Text(AppTime.time(item.startAt))
                                 .font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 72, alignment: .leading)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(item.title).strikethrough(item.completed)
                                     .foregroundStyle(item.endAt < .now ? .secondary : .primary)
                                 Text([item.isClass ? "Class" : item.category?.capitalized, item.location,
-                                      "until \(item.endAt.formatted(date: .omitted, time: .shortened))"]
+                                      "until \(AppTime.time(item.endAt))"]
                                     .compactMap { $0 }.joined(separator: " · "))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
@@ -187,7 +187,7 @@ struct DashboardView: View {
                     }
                 }
                 .chartForegroundStyleScale(["Tasks done": Color.accentColor, "Habits done": Color.green])
-                .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.abbreviated)) } }
+                .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: AppTime.style(.dateTime.weekday(.abbreviated))) } }
                 .frame(height: 130)
                 if !w.minutesByCategory.isEmpty {
                     Text("Scheduled: " + w.minutesByCategory.sorted { $0.value > $1.value }
@@ -244,10 +244,10 @@ struct DashboardView: View {
 
     // MARK: Data
 
-    private var isLate: Bool { !(5..<22).contains(Calendar.current.component(.hour, from: .now)) }
+    private var isLate: Bool { !(5..<22).contains(AppTime.calendar.component(.hour, from: .now)) }
 
     private var greeting: String {
-        switch Calendar.current.component(.hour, from: .now) {
+        switch AppTime.calendar.component(.hour, from: .now) {
         case 5..<12: "Good morning"
         case 12..<17: "Good afternoon"
         case 17..<22: "Good evening"

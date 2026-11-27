@@ -6,7 +6,6 @@ struct NotificationBell: View {
     @Environment(DataEvents.self) private var events
     var open: (SidebarItem) -> Void
 
-    @State private var unread = 0
     @State private var items: [AppNotification] = []
     @State private var showing = false
 
@@ -24,13 +23,6 @@ struct NotificationBell: View {
         }
         .help(unread > 0 ? "\(unread) unread reminders" : "Reminders")
         .popover(isPresented: $showing, arrowEdge: .bottom) { list }
-        .task(id: events.dataVersion) { await refreshCount() }
-        .task {  // poll gently; reminders are created in the background
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(30))
-                await refreshCount()
-            }
-        }
         .onChange(of: showing) { _, open in if open { Task { await loadItems() } } }
     }
 
@@ -86,10 +78,9 @@ struct NotificationBell: View {
         }
     }
 
-    private func refreshCount() async {
-        struct Count: Decodable { let count: Int }
-        if let c: Count = try? await api?.get("/notifications/unread_count") { unread = c.count }
-    }
+    private var unread: Int { events.unreadReminders }
+
+    private func refreshCount() async { await events.refreshUnread(api) }
 
     private func loadItems() async {
         items = (try? await api?.get("/notifications", query: ["limit": "50"])) ?? []
@@ -151,10 +142,10 @@ struct NotificationSettingsSection: View {
         DatePicker(label, selection: Binding(
             get: {
                 let p = value.wrappedValue.split(separator: ":").compactMap { Int($0) }
-                return Calendar.current.date(bySettingHour: p.first ?? 8, minute: p.last ?? 0, second: 0, of: .now)!
+                return AppTime.calendar.date(bySettingHour: p.first ?? 8, minute: p.last ?? 0, second: 0, of: .now)!
             },
             set: {
-                let c = Calendar.current.dateComponents([.hour, .minute], from: $0)
+                let c = AppTime.calendar.dateComponents([.hour, .minute], from: $0)
                 value.wrappedValue = String(format: "%02d:%02d", c.hour!, c.minute!)
             }), displayedComponents: .hourAndMinute)
     }

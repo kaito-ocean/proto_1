@@ -85,6 +85,8 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
 }
 
 struct MainView: View {
+    @Environment(\.api) private var api
+    @Environment(DataEvents.self) private var events
     @State private var selection: SidebarItem? = .dashboard
     @State private var showQuickAdd = false
     @State private var selectedNote: Int?
@@ -116,6 +118,15 @@ struct MainView: View {
         }
         .sheet(isPresented: $showQuickAdd) {
             QuickAddSheet(openNote: { selectedNote = $0; selection = .notes })
+        }
+        // Reminder count: once a minute (the backend creates reminders every minute) and after any change.
+        // Lives here, not in the toolbar, because toolbar items are rebuilt on every screen switch.
+        .task(id: events.dataVersion) { await events.refreshUnread(api) }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                await events.refreshUnread(api)
+            }
         }
     }
 
@@ -158,20 +169,5 @@ private struct SidebarBottomButton: View {
             .help("Settings (⌘,)")
             .padding(.horizontal, 10).padding(.vertical, 8)
         }
-    }
-}
-
-/// Honest placeholder for sections that aren't implemented yet.
-struct NotYetBuiltView: View {
-    let item: SidebarItem
-    let phase: Int
-
-    var body: some View {
-        ContentUnavailableView {
-            Label(item.title, systemImage: item.icon)
-        } description: {
-            Text("This section isn't built yet. It's planned for Phase \(phase).")
-        }
-        .navigationTitle(item.title)
     }
 }

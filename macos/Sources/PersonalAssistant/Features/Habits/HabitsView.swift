@@ -199,7 +199,7 @@ private struct HabitCard: View {
     }
 
     private func loadLogs() async {
-        let start = Calendar.current.date(byAdding: .day, value: -7 * HabitCalendar.weeks, to: .now)!
+        let start = AppTime.calendar.date(byAdding: .day, value: -7 * HabitCalendar.weeks, to: .now)!
         let list: [HabitLog] = (try? await api?.get("/habits/\(habit.id)/logs",
                                                     query: ["start": DayString.from(start)])) ?? []
         logs = Dictionary(uniqueKeysWithValues: list.map { ($0.day, $0) })
@@ -225,7 +225,7 @@ struct HabitCalendar: View {
     var onToggle: (String) -> Void
 
     var body: some View {
-        let cal = Calendar.current
+        let cal = AppTime.calendar
         let today = cal.startOfDay(for: .now)
         let thisWeek = cal.dateInterval(of: .weekOfYear, for: today)!.start
         let first = cal.date(byAdding: .weekOfYear, value: -(Self.weeks - 1), to: thisWeek)!
@@ -241,7 +241,7 @@ struct HabitCalendar: View {
                                   : (log!.done ? Color.green : Color.green.opacity(0.35)))
                             .frame(width: 13, height: 13)
                             .overlay(cal.isDateInToday(day) ? RoundedRectangle(cornerRadius: 2).strokeBorder(.primary.opacity(0.6)) : nil)
-                            .help("\(day.formatted(date: .abbreviated, time: .omitted))\(log == nil ? "" : " · done")")
+                            .help("\(AppTime.date(day, year: true, weekday: true))\(log == nil ? "" : " · done")")
                             .onTapGesture { if day <= today { onToggle(key) } }
                     }
                 }

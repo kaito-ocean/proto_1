@@ -53,7 +53,7 @@ private struct GoalRow: View {
                 Text(goal.title).font(.headline).strikethrough(goal.completed)
                 Spacer()
                 if let d = goal.targetDate.flatMap(DayString.date) {
-                    Text("by \(d.formatted(date: .abbreviated, time: .omitted))").font(.caption)
+                    Text("by \(AppTime.date(d, year: true))").font(.caption)
                         .foregroundStyle(!goal.completed && d < .now ? .orange : .secondary)
                 }
                 Button("Edit") { onEdit(goal) }.buttonStyle(.borderless)
@@ -86,7 +86,7 @@ struct GoalEditor: View {
 
     @State private var input = GoalInput(title: "")
     @State private var hasDate = false
-    @State private var date = Calendar.current.date(byAdding: .month, value: 3, to: .now)!
+    @State private var date = AppTime.calendar.date(byAdding: .month, value: 3, to: .now)!
     @State private var error: String?
 
     var body: some View {

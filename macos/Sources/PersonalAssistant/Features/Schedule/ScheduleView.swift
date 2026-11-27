@@ -13,7 +13,7 @@ struct ScheduleView: View {
     @State private var newEventStart: Date?
     @State private var error: String?
 
-    private var cal: Calendar { Calendar.current }
+    private var cal: Calendar { AppTime.calendar }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -61,9 +61,9 @@ struct ScheduleView: View {
     }
 
     private var title: String {
-        if mode == .day { return anchor.formatted(.dateTime.weekday(.wide).month(.wide).day()) }
+        if mode == .day { return AppTime.longDate(anchor, year: false) }
         let d = days
-        return "\(d.first!.formatted(.dateTime.month(.abbreviated).day())) – \(d.last!.formatted(.dateTime.month(.abbreviated).day().year()))"
+        return "\(AppTime.date(d.first!)) – \(AppTime.date(d.last!, year: true))"
     }
 
     private var conflictCount: Int { items.filter { !$0.conflictsWith.isEmpty }.count }
@@ -131,7 +131,7 @@ struct TimelineGrid: View {
     private let endHour = 24
     private let hourHeight: CGFloat = 52
     private let gutter: CGFloat = 52
-    private var cal: Calendar { Calendar.current }
+    private var cal: Calendar { AppTime.calendar }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -139,8 +139,8 @@ struct TimelineGrid: View {
                 Color.clear.frame(width: gutter, height: 1)
                 ForEach(days, id: \.self) { day in
                     VStack(spacing: 2) {
-                        Text(day.formatted(.dateTime.weekday(.abbreviated))).font(.caption).foregroundStyle(.secondary)
-                        Text(day.formatted(.dateTime.day()))
+                        Text(AppTime.format(day, .dateTime.weekday(.abbreviated))).font(.caption).foregroundStyle(.secondary)
+                        Text(AppTime.format(day, .dateTime.day()))
                             .font(.headline)
                             .foregroundStyle(cal.isDateInToday(day) ? Color.white : .primary)
                             .frame(width: 28, height: 28)
@@ -167,7 +167,7 @@ struct TimelineGrid: View {
     private var hourLabels: some View {
         VStack(spacing: 0) {
             ForEach(startHour..<endHour, id: \.self) { h in
-                Text(cal.date(bySettingHour: h, minute: 0, second: 0, of: .now)!.formatted(.dateTime.hour()))
+                Text(cal.date(bySettingHour: h, minute: 0, second: 0, of: .now)!.formatted(AppTime.style(.dateTime.hour())))
                     .font(.caption2).foregroundStyle(.secondary)
                     .frame(width: gutter - 6, height: hourHeight, alignment: .topTrailing)
                     .offset(y: -6)
@@ -213,7 +213,7 @@ struct TimelineGrid: View {
         let color = item.isClass ? courseColor(item.courseId) : categoryColor(item.category)
         return VStack(alignment: .leading, spacing: 1) {
             Text(item.title).font(.caption.weight(.semibold)).lineLimit(2).strikethrough(item.completed)
-            Text("\(item.startAt.formatted(date: .omitted, time: .shortened))\(item.location.map { " · \($0)" } ?? "")")
+            Text("\(AppTime.time(item.startAt))\(item.location.map { " · \($0)" } ?? "")")
                 .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }
         .padding(4)

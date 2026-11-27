@@ -74,11 +74,12 @@ struct ErrorBanner: View {
 extension Date {
     /// "Today 3:00 PM", "Tomorrow 9:00 AM", "Mon, Dec 1"…
     var relativeDue: String {
-        let cal = Calendar.current
-        let time = formatted(date: .omitted, time: .shortened)
+        let cal = AppTime.calendar
+        let time = AppTime.time(self)
         if cal.isDateInToday(self) { return "Today \(time)" }
         if cal.isDateInTomorrow(self) { return "Tomorrow \(time)" }
         if cal.isDateInYesterday(self) { return "Yesterday \(time)" }
-        return formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+        let sameYear = cal.component(.year, from: self) == cal.component(.year, from: .now)
+        return AppTime.date(self, year: !sameYear, weekday: sameYear)
     }
 }

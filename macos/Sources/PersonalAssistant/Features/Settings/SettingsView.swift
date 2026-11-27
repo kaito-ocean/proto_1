@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var savedAI: AISettings?
     @State private var general: GeneralSettings?
     @State private var savedGeneral: GeneralSettings?
+    @State private var backendVersion: String?
     @Environment(DataEvents.self) private var events
     @State private var models: [OllamaModel] = []
     @State private var status: AIStatus?
@@ -104,9 +105,7 @@ struct SettingsView: View {
                     ForEach(TimeZone.knownTimeZoneIdentifiers.sorted(), id: \.self) { Text($0).tag($0) }
                 }
                 Picker("Date format", selection: binding.dateFormat) {
-                    Text("MM/DD/YYYY").tag("MDY")
-                    Text("DD/MM/YYYY").tag("DMY")
-                    Text("YYYY-MM-DD").tag("YMD")
+                    ForEach(AppTime.Order.allCases, id: \.self) { Text(AppTime.example($0)).tag($0.rawValue) }
                 }
                 Picker("Week starts on", selection: binding.weekStart) {
                     Text("Monday").tag("monday")
@@ -123,18 +122,35 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: Backend
+    // MARK: About
 
     private var backendSection: some View {
-        Section("Backend") {
-            LabeledContent("Mode", value: backend.launch.isDevelopment ? "Development (uv, hot reload)" : "Production (bundled)")
-            LabeledContent("Address", value: api?.baseURL.absoluteString ?? "-")
-            LabeledContent("Started by", value: backend.ownsProcess ? "This app" : "Another sudoAI window/instance")
+        Section("About sudoAI") {
+            LabeledContent("App version", value: appVersion)
+            LabeledContent("Backend version", value: backendVersion ?? "…")
+            LabeledContent("AI model", value: savedAI.map { "\($0.model) via Ollama" } ?? "…")
+            LabeledContent("Mode", value: backend.launch.isDevelopment ? "Development (from source, hot reload)" : "Installed app")
             LabeledContent("Data folder") {
                 Button(backend.launch.dataDir.path) { NSWorkspace.shared.open(backend.launch.dataDir) }
                     .buttonStyle(.link).lineLimit(1).truncationMode(.middle)
             }
+            LabeledContent("Logs") {
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([backend.logFile]) }
+                    .buttonStyle(.link)
+            }
+            Text("Everything runs on this Mac: your data stays in the data folder, and the AI runs in Ollama.")
+                .font(.caption).foregroundStyle(.secondary)
         }
+        .task {
+            struct Health: Decodable { let version: String }
+            guard let url = api?.baseURL.appending(path: "health"),
+                  let (data, _) = try? await URLSession.shared.data(from: url) else { return }
+            backendVersion = (try? JSONDecoder().decode(Health.self, from: data))?.version
+        }
+    }
+
+    private var appVersion: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "development build"
     }
 
     // MARK: Actions
@@ -177,7 +193,7 @@ struct SettingsView: View {
             let saved: GeneralSettings = try await api!.patch("/settings/general", body)
             savedGeneral = saved
             if general == g { general = saved }  // show the cleaned-up name (extra spaces removed)
-            events.dataChanged()
+            events.applyTime(saved)
             flash("Saved")
         } catch { self.error = error.localizedDescription }
     }

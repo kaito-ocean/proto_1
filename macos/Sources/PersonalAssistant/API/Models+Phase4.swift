@@ -304,14 +304,14 @@ struct TodaySummary: Codable, Sendable {
 /// Backend date-only strings ("2026-11-26") <-> Date, using the Mac's calendar.
 enum DayString {
     static func from(_ date: Date) -> String {
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        let c = AppTime.calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     }
 
     static func date(_ s: String) -> Date? {
         let p = s.split(separator: "-").compactMap { Int($0) }
         guard p.count == 3 else { return nil }
-        return Calendar.current.date(from: DateComponents(year: p[0], month: p[1], day: p[2]))
+        return AppTime.calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2]))
     }
 }
 

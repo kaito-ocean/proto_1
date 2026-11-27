@@ -106,7 +106,7 @@ struct TasksView: View {
         defer { loading = false }
         var q: [String: String?] = ["sort": sort.rawValue, "q": search.isEmpty ? nil : search,
                                     "priority": priority?.rawValue]
-        let cal = Calendar.current
+        let cal = AppTime.calendar
         let iso = ISO8601DateFormatter()
         switch scope {
         case .open: q["status"] = "open"
@@ -211,7 +211,7 @@ struct TaskEditor: View {
 
     @State private var input = TaskInput(title: "")
     @State private var hasDue = false
-    @State private var due = Calendar.current.date(bySettingHour: 17, minute: 0, second: 0, of: .now.addingTimeInterval(86400))!
+    @State private var due = AppTime.calendar.date(bySettingHour: 17, minute: 0, second: 0, of: .now.addingTimeInterval(86400))!
     @State private var hasEstimate = false
     @State private var estimate = 60
     @State private var error: String?

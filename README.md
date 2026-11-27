@@ -4,7 +4,7 @@ A local-first Mac app: an AI assistant (running on your Mac through Ollama) plus
 schedule, school (courses, assignments, exams), notes, habits, goals, reminders, and optional Notion sync.
 Your data stays in a local SQLite database; nothing is sent to an AI service on the internet.
 
-**Status: all 7 phases done.** Packaged app tested from /Applications (23/23 acceptance checks).
+**Version 1.0.0** — see [CHANGELOG.md](CHANGELOG.md). Packaged app tested from /Applications (23/23 acceptance checks).
 See [CHECKLIST.md](CHECKLIST.md) for details and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it works.
 
 ## Install (everyday use)
@@ -71,11 +71,11 @@ Drives the installed app: startup, chat, persistence, Ollama failure, no leftove
 ```bash
 cd backend && uv run pytest
 ```
-65 tests; the AI model and Notion are faked, so no accounts are needed.
+66 tests; the AI model and Notion are faked, so no accounts are needed.
 ```bash
 cd macos && swift test
 ```
-18 tests, including decoding real backend responses.
+20 tests, including decoding real backend responses.
 
 ## Privacy
 - The backend listens on 127.0.0.1 only and requires a per-launch secret that only the app knows.

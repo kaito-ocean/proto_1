@@ -1,0 +1,18 @@
+# Changelog
+
+## v1.0.0 — 2026-11-26
+First complete version of sudoAI.
+
+- **Assistant** (Ollama, local): streaming chat, conversations, Markdown, 21 tools that read your
+  data; every change is a Confirm/Cancel card. Memory you can review. Calls you by your name.
+- **Dashboard**: greeting, today's schedule and free time, tasks needing attention, habits,
+  upcoming assignments, weekly insights.
+- **Tasks, Schedule, School, Notes, Habits, Goals**: full create/edit/search; class times from
+  courses; overlap highlighting; streaks and habit calendar.
+- **Reminders**: assignments due, overdue tasks, events, habits, daily planning (bell icon).
+- **Notion**: Keychain token, search, import, database mapping, push sync without duplicates.
+- **Mac app**: native SwiftUI, starts and stops its own backend, installs from a DMG.
+- **v1 polish**: time zone, week start and date format now apply to every screen (not just the
+  assistant); reminder count checked once a minute instead of on every screen switch; About
+  section with versions, data folder and logs; Settings pinned to the sidebar bottom; larger send
+  button; fixed text fields that were hidden in Settings forms.
