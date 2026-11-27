@@ -62,6 +62,17 @@ class TelegramClient:
     async def get_me(self) -> dict:
         return await self.call("getMe")
 
+    async def download(self, file_id: str, limit: int = 20_000_000) -> tuple[bytes, str]:
+        """A file a user sent (bots may download up to 20 MB). Returns (bytes, telegram file path)."""
+        info = await self.call("getFile", file_id=file_id)
+        path = info.get("file_path") or ""
+        if (info.get("file_size") or 0) > limit:
+            raise TelegramError("That file is larger than Telegram lets bots download (20 MB).", 413)
+        r = await self._http.get(f"{API}/file/bot{self._token}/{path}")
+        if r.status_code != 200:
+            raise TelegramError("Couldn't download the file from Telegram.", r.status_code)
+        return r.content, path
+
     async def get_updates(self, offset: int | None, timeout: int = 25) -> list[dict]:
         return await self.call("getUpdates", offset=offset, timeout=timeout,
                                allowed_updates=["message", "callback_query", "my_chat_member"])
@@ -74,8 +85,9 @@ class TelegramClient:
                                if reply_to else None,
                                reply_markup={"inline_keyboard": buttons} if buttons else None)
 
-    async def edit(self, chat_id: int, message_id: int, text: str) -> None:
-        await self.call("editMessageText", chat_id=chat_id, message_id=message_id, text=text, parse_mode="HTML")
+    async def edit(self, chat_id: int, message_id: int, text: str, buttons: list[list[dict]] | None = None) -> None:
+        await self.call("editMessageText", chat_id=chat_id, message_id=message_id, text=text, parse_mode="HTML",
+                        reply_markup={"inline_keyboard": buttons} if buttons else None)
 
     async def answer_callback(self, callback_id: str, text: str | None = None) -> None:
         await self.call("answerCallbackQuery", callback_query_id=callback_id, text=text)

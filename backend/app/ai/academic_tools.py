@@ -585,6 +585,219 @@ register(Tool("exam_readiness", "For exams in the next N days: logged study, pre
          A, Category.ACADEMICS)
 
 
+
+# ---------- Phase 5: materials, cited answers, flashcards, quizzes ----------
+
+from app.academic import documents as docs  # noqa: E402
+from app.academic import retrieval  # noqa: E402
+from app.academic import study  # noqa: E402
+from app.db.models import AcademicDocument, AcademicJob  # noqa: E402
+
+StudyMode = Literal["explain", "beginner", "summary", "formula", "exam_prep", "socratic", "compare", "examples"]
+
+
+def _course_id(ctx: ToolContext, course: str | None) -> int | None:
+    return actx.find_course(ctx.db, course).id if course else None
+
+
+def _doc(ctx: ToolContext, ref: str | int) -> AcademicDocument:
+    if isinstance(ref, int) or str(ref).isdigit():
+        d = ctx.db.get(AcademicDocument, int(ref))
+        if d:
+            return d
+    words = [w for w in str(ref).lower().split() if len(w) > 1]
+    rows = list(ctx.db.scalars(select(AcademicDocument)))
+    scored = sorted(((sum(1 for w in words if w in f"{d.title} {d.filename}".lower()), d) for d in rows),
+                    key=lambda x: -x[0])
+    if not scored or scored[0][0] == 0:
+        raise ToolError(f"No document matches '{ref}'. Use list_materials.")
+    return scored[0][1]
+
+
+class SearchArgs(ToolArgs):
+    query: str = Field(description="The question or topic")
+    course: str | None = None
+    document: str | None = Field(default=None, description="One document (title or id)")
+    mode: StudyMode = "explain"
+
+
+async def search_materials(ctx: ToolContext, a: SearchArgs) -> dict:
+    doc_ids = [_doc(ctx, a.document).id] if a.document else None
+    hits = await retrieval.search(ctx.db, a.query, course_id=_course_id(ctx, a.course), document_ids=doc_ids, k=5)
+    if not hits:
+        return {"sources": [], "rule": "Nothing in the user's materials matches. Say so; you may then explain from "
+                                       "general knowledge, clearly labelled as not from their materials."}
+    block, refs = study.sources_block(hits)
+    return {"sources_text": block, "sources": refs, "rule": study.ANSWER_RULES, "mode": study.MODES[a.mode]}
+
+
+class ListMaterialsArgs(ToolArgs):
+    course: str | None = None
+    category: str | None = None
+
+
+def list_materials(ctx: ToolContext, a: ListMaterialsArgs) -> dict:
+    q = select(AcademicDocument).order_by(AcademicDocument.created_at.desc())
+    if a.course:
+        q = q.where(AcademicDocument.course_id == _course_id(ctx, a.course))
+    if a.category:
+        q = q.where(AcademicDocument.category == a.category)
+    rows = list(ctx.db.scalars(q.limit(40)))
+    jobs_left = ctx.db.scalar(select(func.count()).select_from(AcademicJob).where(
+        AcademicJob.status.in_(("queued", "running")))) or 0
+    return {"documents": [docs.doc_out(d) for d in rows], "count": len(rows),
+            **({"still_processing_jobs": jobs_left} if jobs_left else {})}
+
+
+class SummarizeArgs(ToolArgs):
+    document: str = Field(description="Document title or id")
+    style: Literal["summary", "key_concepts", "formulas", "glossary", "study_notes", "concept_map"] = "summary"
+    from_page: int | None = Field(default=None, ge=1)
+    to_page: int | None = Field(default=None, ge=1)
+
+
+async def summarize_material(ctx: ToolContext, a: SummarizeArgs) -> dict:
+    d = _doc(ctx, a.document)
+    pages = (a.from_page, a.to_page or a.from_page) if a.from_page else None
+    return await study.summarize_document(ctx.db, d, a.style, pages)
+
+
+class CardsArgs(ToolArgs):
+    topic: str = Field(description="What the cards should cover, e.g. 'chapter 5 bonds' or 'midterm topics'")
+    count: int = Field(default=10, ge=1, le=40)
+    course: str | None = None
+    document: str | None = None
+    kinds: list[Literal["qa", "definition", "formula", "mcq", "compare"]] | None = None
+
+
+async def make_flashcards(ctx: ToolContext, a: CardsArgs) -> dict:
+    doc_ids = [_doc(ctx, a.document).id] if a.document else None
+    return await study.generate_cards(ctx.db, query=a.topic, count=a.count, course_id=_course_id(ctx, a.course),
+                                      document_ids=doc_ids, kinds=a.kinds)
+
+
+class ReviewArgs(ToolArgs):
+    course: str | None = None
+    limit: int = Field(default=10, ge=1, le=30)
+
+
+def review_flashcards(ctx: ToolContext, a: ReviewArgs) -> dict:
+    cards = study.due_cards(ctx.db, _course_id(ctx, a.course), a.limit)
+    return {"due_cards": [study.card_out(c, reveal=False) for c in cards], "count": len(cards),
+            "how": "Ask one card at a time (show front only). After the user answers, reveal the back and call "
+                   "record_flashcard_review with how well they knew it."}
+
+
+class RecordArgs(ToolArgs):
+    card_id: int
+    grade: int = Field(ge=0, le=5, description="0-2 forgot, 3 hard, 4 good, 5 easy")
+
+
+def record_flashcard_review(ctx: ToolContext, a: RecordArgs) -> dict:
+    return study.review(ctx.db, a.card_id, a.grade)
+
+
+class StatsArgs(ToolArgs):
+    course: str | None = None
+
+
+def flashcard_stats(ctx: ToolContext, a: StatsArgs) -> dict:
+    cid = _course_id(ctx, a.course)
+    return {**study.deck_stats(ctx.db, cid), "often_forgotten": study.weak_cards(ctx.db, cid)}
+
+
+class QuizArgs(ToolArgs):
+    topic: str
+    count: int = Field(default=5, ge=1, le=20)
+    course: str | None = None
+    document: str | None = None
+    types: list[Literal["mcq", "true_false", "short", "calculation", "concept"]] | None = None
+
+
+async def make_quiz(ctx: ToolContext, a: QuizArgs) -> dict:
+    doc_ids = [_doc(ctx, a.document).id] if a.document else None
+    q = await study.generate_quiz(ctx.db, query=a.topic, count=a.count, course_id=_course_id(ctx, a.course),
+                                  document_ids=doc_ids, types=a.types)
+    return {**q, "how": "Show the questions (not the answers). When the user answers, call grade_quiz."}
+
+
+class GradeQuizArgs(ToolArgs):
+    quiz_id: int
+    answers: list[str] = Field(description="The user's answers in question order ('B', 'true', '42', text)")
+
+
+async def grade_quiz(ctx: ToolContext, a: GradeQuizArgs) -> dict:
+    return await study.grade_quiz(ctx.db, a.quiz_id, a.answers)
+
+
+class DocRefArgs(ToolArgs):
+    document: str
+
+
+def delete_material(ctx: ToolContext, a: DocRefArgs) -> dict:
+    return {"deleted": docs.delete_document(ctx.db, _doc(ctx, a.document).id)}
+
+
+def describe_delete_material(ctx: ToolContext, a: DocRefArgs) -> str:
+    d = _doc(ctx, a.document)
+    return f"Delete “{d.title}” ({d.filename}) and its search index"
+
+
+class UpdateMaterialArgs(ToolArgs):
+    document: str
+    course: str | None = None
+    category: Literal["lecture_notes", "textbook", "slides", "homework", "study_guide", "exam_review", "paper",
+                      "notes", "syllabus", "transcript", "other"] | None = None
+    title: str | None = None
+
+
+def update_material(ctx: ToolContext, a: UpdateMaterialArgs) -> dict:
+    d = _doc(ctx, a.document)
+    if a.course:
+        d.course_id = _course_id(ctx, a.course)
+    if a.category:
+        d.category = a.category
+    if a.title:
+        d.title = a.title[:500]
+    ctx.db.commit()
+    return {"updated": docs.doc_out(d)}
+
+
+def describe_update_material(ctx: ToolContext, a: UpdateMaterialArgs) -> str:
+    d = _doc(ctx, a.document)
+    parts = [x for x in (a.course and f"course → {a.course}", a.category and f"type → {a.category}",
+                         a.title and f"title → {a.title}") if x]
+    return f"Update “{d.title}”: " + ", ".join(parts)
+
+
+from sqlalchemy import func  # noqa: E402
+
+register(Tool("search_materials", "Find passages in the user's study materials (uploads, slides, notes, syllabuses, "
+              "lecture transcripts) to answer a question with citations. Use for any question about course content.",
+              SearchArgs, "read", safe(search_materials)), A, Category.ACADEMICS)
+register(Tool("list_materials", "The user's study materials (documents) by course/type and processing status.",
+              ListMaterialsArgs, "read", safe(list_materials)), A, Category.ACADEMICS)
+register(Tool("summarize_material", "Summarise a whole document or a page range: summary, key concepts, formula "
+              "sheet, glossary, study notes or concept map (with page references).", SummarizeArgs, "read",
+              safe(summarize_material)), A, Category.ACADEMICS)
+register(Tool("make_flashcards", "Create flashcards from the user's materials on a topic (stored, each with its "
+              "source).", CardsArgs, "read", safe(make_flashcards)), W, None)
+register(Tool("review_flashcards", "Flashcards due for review (spaced repetition).", ReviewArgs, "read",
+              safe(review_flashcards)), A, Category.ACADEMICS)
+register(Tool("record_flashcard_review", "Record how well the user knew a flashcard (schedules its next review).",
+              RecordArgs, "read", safe(record_flashcard_review)), W, None)
+register(Tool("flashcard_stats", "Flashcard progress: due, mastered, accuracy, concepts often forgotten.",
+              StatsArgs, "read", safe(flashcard_stats)), A, Category.ACADEMICS)
+register(Tool("make_quiz", "Create a practice quiz from the user's materials (labelled as practice, not a real "
+              "exam).", QuizArgs, "read", safe(make_quiz)), W, None)
+register(Tool("grade_quiz", "Grade the user's answers to a practice quiz and explain mistakes.", GradeQuizArgs,
+              "read", safe(grade_quiz)), W, None)
+register(Tool("delete_material", "Propose deleting a study material document (user confirms).", DocRefArgs, "write",
+              safe(delete_material), describe_delete_material, destructive=True), W, None)
+register(Tool("update_material", "Propose changing a document's course, type or title (user confirms).",
+              UpdateMaterialArgs, "write", safe(update_material), describe_update_material), W, None)
+
+
 from app.ai.routing import register_group  # noqa: E402
 
 register_group("academic", {"academic_overview", "academic_course"},
@@ -608,3 +821,9 @@ register_group("planner", {"study_priorities", "plan_study", "schedule_study_pla
                r"\b(plan|schedule|study|studied|studying|priorit|focus|work on|should i|hours? (available|free)|"
                r"i have \d|free time|session|replan|re-plan|move my study|prepared|ready for|exam|midterm|final|"
                r"week|today|tomorrow|falling behind|time)")
+register_group("study", {"search_materials", "list_materials", "summarize_material", "make_flashcards",
+                          "review_flashcards", "record_flashcard_review", "flashcard_stats", "make_quiz", "grade_quiz",
+                          "delete_material", "update_material"},
+               r"\b(explain|what is|what are|define|definition|summar|chapter|lecture|slides?|notes|material|document|"
+               r"pdf|textbook|reading|flashcard|cards?|quiz|practice|review|memori|formula|concept|example|compare|"
+               r"beginner|socratic|study|teach me|help me understand|find everything|search)")

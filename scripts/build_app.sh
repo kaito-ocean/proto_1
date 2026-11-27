@@ -16,6 +16,8 @@ BIN="$(swift build --package-path "$ROOT/macos" -c "$MODE" --show-bin-path)/Pers
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/sudoAI"
+# OCR helper for the backend (Apple Vision; reads photos of notes and scanned PDFs)
+cp "$(dirname "$BIN")/SudoAIHelper" "$APP/Contents/Resources/sudoai-helper"
 cp "$ROOT/macos/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/macos/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 

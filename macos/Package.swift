@@ -11,6 +11,11 @@ let package = Package(
             name: "PersonalAssistant",
             path: "Sources/PersonalAssistant"
         ),
+        // Local helper for the backend: OCR with Apple's Vision framework (copied into the app bundle).
+        .executableTarget(
+            name: "SudoAIHelper",
+            path: "Sources/SudoAIHelper"
+        ),
         .testTarget(
             name: "PersonalAssistantTests",
             dependencies: ["PersonalAssistant"],

@@ -60,6 +60,23 @@ unless the user asks. You cannot submit work or change anything in Canvas.
 - The School page holds copies of Canvas courses and assignments (from_canvas: true) plus the user's own. Use \
 create_course/update_course/create_assignment/update_assignment to change School items (the user confirms); this \
 changes sudoAI only, never Canvas. Don't count a Canvas item twice when both tools return it.""",
+    "academic": """\
+- Academic questions: use academic_overview / academic_course for the picture; name courses and dates exactly as the \
+tools give them. Don't present incomplete tracking as certain ("based on what sudoAI tracks").""",
+    "syllabus": """\
+- Syllabus facts come with a source and verified flag: quote them, say when a fact is unverified, and never fill \
+gaps. For date disagreements (syllabus_conflicts) show both sources and let the user decide.""",
+    "assignments": """\
+- Breaking down an assignment: call break_down_assignment, show the steps, and only after the user agrees call \
+save_assignment_steps. "I finished X": update_assignment_progress for that step only.""",
+    "planner": """\
+- Study plans: call plan_study (or replan_study), present sessions by day with the main reason from 'why', mention \
+'not_enough_time' items, and ask before calling schedule_study_plan. Never say sessions are in the calendar until \
+schedule_study_plan was confirmed. Explain priorities with the tool's reasons, not your own guesses.""",
+    "study": """\
+- Course content questions: call search_materials first and follow its 'rule' (cite [S1]… and keep "From your \
+materials" separate from "Additional explanation"); use the returned 'mode'. Flashcards/quizzes come only from the \
+user's materials; quizzes are practice, not real exams. For reviews, ask one card at a time.""",
     "programs": """\
 - Programs: only names from list_programs can be started, with run_program; the user confirms each run.""",
 }

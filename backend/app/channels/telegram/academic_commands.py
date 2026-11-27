@@ -301,3 +301,215 @@ async def study_time_cmd(app_state, p, args) -> str:
     if not by:
         lines.append("Nothing logged yet. Tell me e.g. “I studied finance for 2 hours”.")
     return "\n".join(lines)
+
+
+# ---------- Phase 5: materials, study, flashcards, quizzes ----------
+
+MEDIA_KEYS = ("document", "photo", "audio", "voice", "video", "video_note")
+_CATEGORY_WORDS = {"slides": "slides", "slide": "slides", "presentation": "slides", "lecture": "lecture_notes",
+                   "notes": "lecture_notes", "textbook": "textbook", "chapter": "textbook", "book": "textbook",
+                   "homework": "homework", "assignment": "homework", "syllabus": "syllabus", "review": "exam_review",
+                   "guide": "study_guide", "paper": "paper", "article": "paper"}
+
+
+def _caption_course_and_category(db, caption: str):
+    course, category = None, "notes"
+    words = caption.lower().split()
+    for w in words:
+        if w.strip(".,") in _CATEGORY_WORDS:
+            category = _CATEGORY_WORDS[w.strip(".,")]
+            break
+    leftover = " ".join(w for w in words if w.strip(".,") not in _CATEGORY_WORDS)
+    if leftover.strip():
+        try:
+            course = actx.find_course(db, leftover)
+        except actx.CourseNotFound:
+            course = None
+    return course, category
+
+
+async def handle_upload(app_state, p, msg: dict, client) -> str:
+    from app.academic import documents
+    caption = (msg.get("caption") or "").strip()
+    if msg.get("audio") or msg.get("voice") or msg.get("video") or msg.get("video_note"):
+        media = msg.get("audio") or msg.get("voice") or msg.get("video") or msg.get("video_note")
+        data, path = await client.download(media["file_id"])
+        name = media.get("file_name") or f"recording_{msg.get('message_id', 0)}{_ext(path, '.ogg')}"
+        from app.academic import lectures
+        with SessionLocal() as db:
+            course, _ = _caption_course_and_category(db, caption)
+            lec, created = lectures.add_lecture(db, data, name, course_id=course.id if course else None,
+                                                title=caption or None)
+            where = f" for {esc(course.name)}" if course else ""
+        return (f"🎙 Saved the recording{where}. I'll transcribe it in the background and tell you when the summary "
+                f"is ready." if created else "I already have this recording.")
+    if msg.get("photo"):
+        best = max(msg["photo"], key=lambda x: x.get("file_size") or 0)
+        data, path = await client.download(best["file_id"])
+        name = f"photo_{msg.get('message_id', 0)}{_ext(path, '.jpg')}"
+    else:
+        d = msg["document"]
+        data, path = await client.download(d["file_id"])
+        name = d.get("file_name") or f"file{_ext(path, '')}"
+    with SessionLocal() as db:
+        course, category = _caption_course_and_category(db, caption)
+        try:
+            doc, created = documents.add_document(db, data, name, course_id=course.id if course else None,
+                                                  category=category, source="telegram")
+        except documents.DocumentError as e:
+            return esc(str(e))
+        where = f" to {esc(course.name)}" if course else " (no course: add one in the caption next time, e.g. “finance slides”)"
+    if not created:
+        return f"I already have this file: <b>{esc(doc.title)}</b>."
+    return f"📄 Saved <b>{esc(doc.title)}</b>{where} as {esc(category.replace('_', ' '))}. Reading it now; ask me about it in a minute."
+
+
+def _ext(path: str, default: str) -> str:
+    import os
+    e = os.path.splitext(path or "")[1]
+    return e if e else default
+
+
+@command("academic_files", help_text=" [course]: your study materials")
+async def academic_files(app_state, p, args) -> str:
+    from sqlalchemy import select
+    from app.academic import documents
+    from app.db.models import AcademicDocument
+    with SessionLocal() as db:
+        q = select(AcademicDocument).order_by(AcademicDocument.created_at.desc())
+        if args:
+            try:
+                q = q.where(AcademicDocument.course_id == actx.find_course(db, " ".join(args)).id)
+            except actx.CourseNotFound as e:
+                return esc(str(e))
+        rows = [documents.doc_out(d) for d in db.scalars(q.limit(30))]
+    if not rows:
+        return "No study materials yet. Send me a PDF, slides or a photo of your notes (caption: the course)."
+    return "<b>Study materials</b>\n" + "\n".join(
+        f"• {esc(r['title'])} — {esc(r.get('course') or 'no course')}, {esc(r['category'].replace('_', ' '))}"
+        + ("" if r["status"] == "indexed" else f" <i>({esc(r['status'])})</i>") for r in rows)
+
+
+@command("search_materials", help_text=" &lt;words&gt;: find passages in your materials")
+async def search_materials_cmd(app_state, p, args) -> str:
+    from app.academic import retrieval
+    if not args:
+        return "What should I look for? e.g. /search_materials capital budgeting"
+    with SessionLocal() as db:
+        hits = await retrieval.search(db, " ".join(args), k=6)
+    if not hits:
+        return "Nothing found in your materials."
+    return "<b>Found</b>\n" + "\n\n".join(f"<b>{esc(h.citation())}</b>\n{esc(h.text[:300])}…" for h in hits)
+
+
+@command("study", help_text=" &lt;question&gt;: ask about your materials")
+async def study_cmd(app_state, p, args):
+    return {"chat": "Using my course materials: " + " ".join(args)} if args else "Ask a question, e.g. /study what is NPV?"
+
+
+@command("explain", help_text=" &lt;topic&gt;: explain from your materials")
+async def explain_cmd(app_state, p, args):
+    return {"chat": "Explain from my course materials, step by step: " + " ".join(args)} if args else \
+        "What should I explain? e.g. /explain bond valuation"
+
+
+@command("summarize", help_text=" &lt;document or topic&gt;: a summary with sources")
+async def summarize_cmd(app_state, p, args):
+    return {"chat": "Summarize from my materials: " + " ".join(args)} if args else \
+        "What should I summarize? e.g. /summarize lecture 3 slides"
+
+
+@command("flashcards", perm=Perm.OWNER_WRITE, category=None, help_text=" &lt;topic&gt;: make 10 flashcards")
+async def flashcards_cmd(app_state, p, args) -> str:
+    from app.academic import study
+    from app.academic.llm import ModelUnavailable
+    if not args:
+        return "About what? e.g. /flashcards capital budgeting"
+    topic = " ".join(args)
+    with SessionLocal() as db:
+        try:
+            r = await study.generate_cards(db, query=topic, count=10)
+        except (LookupError, ModelUnavailable) as e:
+            return esc(str(e))
+    return (f"🃏 Made {r['created']} flashcards in “{esc(r['deck'])}”" +
+            (f" ({r['skipped_duplicates']} duplicates skipped)" if r["skipped_duplicates"] else "") +
+            ". Review them with /review.")
+
+
+def _card_view(card, reveal: bool):
+    from app.academic import study
+    c = study.card_out(card)
+    text = f"🃏 <b>{esc(c['front'])}</b>"
+    if c.get("choices"):
+        text += "\n" + "\n".join(f"{'ABCD'[i]}. {esc(x)}" for i, x in enumerate(c["choices"][:4]))
+    if reveal:
+        text += f"\n\n<b>Answer:</b> {esc(c['back'])}\n<i>{esc(c.get('source') or '')}</i>"
+        buttons = [[{"text": "Again", "callback_data": f"fc:{card.id}:g:1"},
+                    {"text": "Hard", "callback_data": f"fc:{card.id}:g:3"},
+                    {"text": "Good", "callback_data": f"fc:{card.id}:g:4"},
+                    {"text": "Easy", "callback_data": f"fc:{card.id}:g:5"}]]
+    else:
+        buttons = [[{"text": "Show answer", "callback_data": f"fc:{card.id}:show"}]]
+    return text, buttons
+
+
+def _next_card(db, course_id=None):
+    from app.academic import study
+    due = study.due_cards(db, course_id, limit=1)
+    return due[0] if due else None
+
+
+@command("review", help_text=" [course]: review flashcards that are due")
+async def review_cmd(app_state, p, args):
+    with SessionLocal() as db:
+        cid = None
+        if args:
+            try:
+                cid = actx.find_course(db, " ".join(args)).id
+            except actx.CourseNotFound as e:
+                return esc(str(e))
+        card = _next_card(db, cid)
+        if card is None:
+            return "No flashcards are due. 🎉"
+        return _card_view(card, reveal=False)
+
+
+def flashcard_callback(data: str):
+    """fc:<id>:show → reveal; fc:<id>:g:<grade> → record, then the next due card."""
+    from app.academic import study
+    from app.db.models import Flashcard
+    parts = data.split(":")
+    cid = int(parts[1])
+    with SessionLocal() as db:
+        card = db.get(Flashcard, cid)
+        if card is None:
+            return "That card no longer exists.", None
+        if parts[2] == "show":
+            return _card_view(card, reveal=True)
+        r = study.review(db, cid, int(parts[3]))
+        nxt = _next_card(db, card.course_id)
+        done = f"✓ Next review in {r['next_review_in_days']:g} day(s)."
+        if nxt is None:
+            return done + "\nAll due cards reviewed. 🎉", None
+        text, buttons = _card_view(nxt, reveal=False)
+        return done + "\n\n" + text, buttons
+
+
+@command("quiz", perm=Perm.OWNER_WRITE, category=None, help_text=" &lt;topic&gt;: a 5-question practice quiz")
+async def quiz_cmd(app_state, p, args) -> str:
+    from app.academic import study
+    from app.academic.llm import ModelUnavailable
+    if not args:
+        return "On what? e.g. /quiz time value of money"
+    with SessionLocal() as db:
+        try:
+            q = await study.generate_quiz(db, query=" ".join(args), count=5)
+        except (LookupError, ModelUnavailable) as e:
+            return esc(str(e))
+    lines = [f"<b>{esc(q['title'])}</b> (quiz {q['quiz_id']})", f"<i>{esc(q['label'])}</i>"]
+    for x in q["questions"]:
+        lines.append(f"\n{x['n']}. {esc(x['q'])}")
+        for i, c in enumerate(x.get("choices") or []):
+            lines.append(f"   {'ABCD'[i]}. {esc(c)}")
+    lines.append("\nReply with your answers, e.g. “quiz answers: 1 B, 2 true, 3 …”, and I'll grade them.")
+    return "\n".join(lines)

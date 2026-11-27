@@ -264,6 +264,12 @@ class TelegramBot:
         principal, is_new = self._principal(frm, text)
         if is_new and principal.role == Role.PENDING:
             await self._ask_owner_to_approve(principal)
+        if any(msg.get(k) for k in academic_commands.MEDIA_KEYS):
+            if principal.is_owner:
+                await self._upload(principal, chat_id, msg)
+            elif principal.role != Role.BLOCKED:
+                await self.client.send(chat_id, "Only the owner can send files to the assistant.")
+            return
         if not text:
             if principal.role != Role.BLOCKED:
                 await self.client.send(chat_id, "I can only read text messages for now.")
@@ -506,11 +512,28 @@ class TelegramBot:
         handler = getattr(self, f"_cmd_{name}")
         await handler(principal, chat_id, args)
 
+    async def _upload(self, p: Principal, chat_id: int, msg: dict) -> None:
+        """Files from the owner: documents/photos → study materials; audio → lecture recordings."""
+        with SessionLocal() as db:
+            rbac.log_access(db, p, "upload", True, "owner", Perm.OWNER_WRITE)
+        try:
+            text = await academic_commands.handle_upload(self.app, p, msg, self.client)
+        except TelegramError as e:
+            text = esc(str(e))
+        except Exception:
+            log.exception("Upload failed")
+            text = "⚠️ I couldn't save that file. Try again, or upload it in the sudoAI app."
+        for chunk in split(text):
+            await self.client.send(chat_id, chunk)
+
     async def _cmd_academic(self, name: str, p: Principal, chat_id: int, args) -> None:
         """Academic commands (already authorized). A failure never breaks the bot."""
         buttons = None
         try:
             text = await academic_commands.HANDLERS[name][2](self.app, p, list(args))
+            if isinstance(text, dict) and "chat" in text:   # a shortcut for a question to the assistant
+                await self._chat(p, chat_id, text["chat"])
+                return
             if isinstance(text, tuple):
                 text, buttons = text
         except Exception:
@@ -741,6 +764,10 @@ class TelegramBot:
                 if op == "approve":
                     await self._notify_user(tg, "You've been approved. Send /help to see what I can do.")
                     await self.client.send(chat_id, text, buttons=buttons)
+                await self.client.answer_callback(cq["id"])
+            elif kind == "fc":  # flashcard review: show answer / grade
+                text, buttons = academic_commands.flashcard_callback(data)
+                await self.client.edit(chat_id, message_id, text, buttons)
                 await self.client.answer_callback(cq["id"])
             elif kind == "grp":
                 _, gid, op = data.split(":")

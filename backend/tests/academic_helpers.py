@@ -22,7 +22,13 @@ def iso(hours: float) -> str:
 
 
 @pytest.fixture
-def school(client):
+def school(client, monkeypatch):
+    # Tests never call the real embedding model on this Mac (tests that need embeddings fake them).
+    from app.academic import llm
+
+    async def no_embeddings(texts, model, timeout=120):
+        return None
+    monkeypatch.setattr(llm, "embed", no_embeddings)
     client.patch("/api/settings/general", json={"timezone": "America/New_York"})
     fin = client.post("/api/courses", json={"name": "Corporate Finance", "professor": "Prof. Smith",
                                             "schedule": [{"weekday": 0, "start": "09:00", "end": "10:15"}]}).json()

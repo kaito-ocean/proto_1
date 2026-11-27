@@ -83,6 +83,21 @@ async def _assistant_loop(app, interval: float = 60.0) -> None:
         await asyncio.sleep(interval)
 
 
+async def _academic_jobs_loop(app, idle: float = 3.0) -> None:
+    """Background academic work (indexing documents, embeddings, transcription), one job at a time."""
+    from app.academic import jobs
+    await asyncio.sleep(5)
+    while True:
+        try:
+            ran = await jobs.run_next(app.state)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Academic job loop failed")
+            ran = False
+        await asyncio.sleep(0.2 if ran else idle)
+
+
 async def _calendar_loop(app, interval: float = 300.0) -> None:
     """Keep the Google Calendar copy fresh in the background (every 5 minutes when connected)."""
     await asyncio.sleep(5)
@@ -127,6 +142,7 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
         if not any(isinstance(c, assistant_svc.TelegramForward) for c in notifications_svc.CHANNELS):
             notifications_svc.CHANNELS.append(assistant_svc.TelegramForward())
         assistant_task = asyncio.create_task(_assistant_loop(app)) if config.reminders else None
+        jobs_task = asyncio.create_task(_academic_jobs_loop(app)) if config.reminders else None
         log.info("Backend started (instance %s, dev=%s)", instance_id[:8], config.dev)
         yield
         if reminders:
@@ -137,6 +153,8 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
             canvas_sync.cancel()
         if assistant_task:
             assistant_task.cancel()
+        if jobs_task:
+            jobs_task.cancel()
         await app.state.telegram.aclose()
         await app.state.canvas.aclose()
         await app.state.gcal.aclose()
