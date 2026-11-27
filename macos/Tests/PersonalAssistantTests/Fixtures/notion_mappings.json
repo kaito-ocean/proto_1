@@ -1,0 +1,1 @@
+[{"entity":"tasks","data_source_id":"9d613140-0fe0-4da7-bb91-12385b7a4797","data_source_name":"Tasks","property_map":{"title":"Name","due_at":"Due","estimated_minutes":"Estimate"},"property_list":[{"field":"title","property":"Name"},{"field":"due_at","property":"Due"},{"field":"estimated_minutes","property":"Estimate"}],"enabled":true,"synced_count":0}]

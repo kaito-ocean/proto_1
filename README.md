@@ -4,13 +4,15 @@ A local-first Mac app: AI assistant (Ollama), dashboard, tasks, schedule, school
 notes, habits, goals, and Notion sync. Your data stays in a local SQLite file; AI
 runs on your Mac.
 
-Status: **Phase 4 done** — dashboard, AI chat, tasks, schedule, school, notes, habits, goals, automatic backend. Next: Notion (Phase 5). See [CHECKLIST.md](CHECKLIST.md) and
+Status: **Phase 5 done** — everything from Phase 4 plus Notion (Keychain token, search, import, database mapping, push sync). Next: AI tools (Phase 6).
+
+Notion setup: [docs/NOTION_SETUP.md](docs/NOTION_SETUP.md) See [CHECKLIST.md](CHECKLIST.md) and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Tests
 ```bash
-cd backend && uv run pytest     # 25 backend tests
-cd macos && swift test         # 10 Swift tests (incl. decoding real backend JSON)
+cd backend && uv run pytest     # 39 backend tests (Notion is faked, no account needed)
+cd macos && swift test         # 14 Swift tests (incl. decoding real backend JSON)
 ```
 
 ## Requirements

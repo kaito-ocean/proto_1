@@ -108,8 +108,8 @@ Design choices worth knowing:
 | Chat | `GET/POST /conversations`, `PATCH/DELETE /conversations/{id}`, `POST /conversations/{id}/messages` (streams), `POST /actions/{id}/confirm`, `POST /actions/{id}/reject` |
 | Memory | `/memories` CRUD |
 | AI | `GET /ai/status`, `GET /ai/models` |
-| Notion | `GET /notion/status`, `GET /notion/search`, `GET /notion/pages/{id}`, `GET /notion/databases/{id}/schema`, `/notion/mappings` CRUD, `POST /notion/sync/{entity}` |
-| Settings | `GET/PATCH /settings`, `PUT /settings/secrets/notion` (write-only; never returned) |
+| Notion | `GET /notion/status`, `PUT/DELETE /notion/token`, `GET /notion/search?q&kind`, `GET/PATCH /notion/pages/{id}`, `POST /notion/pages`, `POST /notion/pages/{id}/import`, `GET /notion/fields`, `GET /notion/data_sources/{id}?entity`, `GET /notion/mappings`, `PUT/DELETE /notion/mappings/{entity}`, `POST /notion/sync[/{entity}]` |
+| Settings | `GET /settings`, `PATCH /settings/ai`, `PATCH /settings/general` |
 | Notifications | `GET /notifications`, `POST /notifications/{id}/read` |
 
 Streaming chat uses **Server-Sent Events** (a standard way to push text chunks over one HTTP response).
@@ -173,14 +173,19 @@ saved as a new note (via a confirmed `create_note`).
 
 - **Auth**: an *internal integration token* (you create it at notion.so/my-integrations,
   then "share" specific pages/databases with it — Notion only lets it see what you share).
-- **Storage**: production → macOS Keychain; development → `backend/.env` (git-ignored).
-  The token is write-only through the API; responses only ever say "configured: yes/no".
+- **Storage**: the Swift app keeps the token in the macOS Keychain and hands it to the backend
+  (`PUT /notion/token`) every time a backend becomes ready. The backend holds it **in memory only**.
+  For backend-only development, `NOTION_TOKEN` in `backend/.env` also works. Responses only ever
+  say configured/connected.
+- **API version**: pinned to `2025-09-03`, where database tables are "data sources"; mappings store
+  the data source id. Details and sync rules: [NOTION_SETUP.md](NOTION_SETUP.md).
 - **Mapping**: Notion databases all have different columns. Settings → Notion lets you
   pick a database for each entity, then the backend fetches that database's schema and
   you map local fields (title, due date, status...) to its properties.
-- **Sync** (one-way push first: app → Notion, on demand): `sync_records` stores
-  local id ↔ Notion page id, so re-syncing updates the existing page instead of creating
-  a duplicate. A content hash detects whether anything changed.
+- **Sync** (one-way push: app → Notion, on demand): `sync_records` stores local id ↔ Notion page id,
+  so re-syncing updates the existing page instead of creating a duplicate. A content hash skips
+  unchanged rows. Never-synced rows first look for an unlinked page with the same title and link to
+  it. Progress is committed row by row, so an interrupted sync never causes duplicates next time.
 - **Errors/rate limits**: Notion allows ~3 requests/s; the client throttles, retries on
   429 using `Retry-After`, and surfaces readable errors. The app works fully offline;
   Notion failures never block local saves.
@@ -189,6 +194,8 @@ saved as a new note (via a confirmed `create_note`).
 
 ## 7. Native shell & packaging
 
+- **Schema changes**: until Alembic is introduced, startup runs a small forward-only step that adds
+  new nullable columns to existing tables (never drops or rewrites data).
 - **Why a Swift Package instead of an `.xcodeproj`?** Xcode opens `Package.swift`
   directly and runs it with ⌘R, the files are plain text (easy to review in git), and
   `scripts/build_app.sh` assembles the `.app` bundle (Info.plist, bundled backend, signing).

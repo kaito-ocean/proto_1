@@ -16,7 +16,7 @@ def get_settings(request: Request, db: Session = Depends(get_db)):
         "ai": svc.get_ai(db, cfg),
         "general": svc.get_general(db),
         # Secrets are never returned — only whether one is configured.
-        "notion": {"configured": cfg.notion_token is not None},
+        "notion": {"configured": request.app.state.notion.client is not None},
     }
 
 

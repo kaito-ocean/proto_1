@@ -10,6 +10,7 @@ struct NotesView: View {
     @State private var courseFilter: Int?
     @State private var search = ""
     @State private var error: String?
+    @State private var importing = false
 
     var body: some View {
         HSplitView {
@@ -65,6 +66,13 @@ struct NotesView: View {
         }
         .navigationTitle("Notes")
         .searchable(text: $search, prompt: "Search notes")
+        .toolbar {
+            ToolbarItem {
+                Button { importing = true } label: { Label("Import from Notion", systemImage: "square.and.arrow.down") }
+                    .help("Import from Notion")
+            }
+        }
+        .sheet(isPresented: $importing) { NotionImportSheet { selected = $0 } }
         .task(id: "\(String(describing: courseFilter))|\(search)|\(events.dataVersion)") { await load() }
         .overlay(alignment: .bottom) { if let error { ErrorBanner(message: error) { self.error = nil }.padding() } }
     }

@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Needed when running the raw executable from Xcode/SwiftPM (no .app bundle yet).
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
+        backend.onReady = { api in await NotionSecrets.handOver(to: api) }
         Task { await backend.start() }
     }
 
@@ -67,6 +68,16 @@ final class DataEvents {
     private(set) var dataVersion = 0  // anything else: events, courses, notes, habits, goals
     func tasksChanged() { tasksVersion += 1; dataVersion += 1 }
     func dataChanged() { dataVersion += 1 }
+}
+
+enum NotionSecrets {
+    /// Give the Keychain's Notion token to a freshly started backend. No network check here,
+    /// so startup works offline; Settings shows the real connection status.
+    static func handOver(to api: APIClient) async {
+        guard let token = KeychainStore.read(.notionToken) else { return }
+        struct Body: Encodable { let token: String; let validate: Bool }
+        let _: NotionStatus? = try? await api.put("/notion/token", Body(token: token, validate: false))
+    }
 }
 
 extension EnvironmentValues {

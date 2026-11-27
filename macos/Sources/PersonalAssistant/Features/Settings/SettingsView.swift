@@ -9,7 +9,6 @@ struct SettingsView: View {
     @State private var ai: AISettings?
     @State private var savedAI: AISettings?
     @State private var general: GeneralSettings?
-    @State private var notionConfigured = false
     @State private var models: [OllamaModel] = []
     @State private var status: AIStatus?
     @State private var testing = false
@@ -28,13 +27,7 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
             }
-            Section("Notion") {
-                LabeledContent("Status") {
-                    HStack { StatusDot(ok: notionConfigured); Text(notionConfigured ? "Token configured" : "Not configured") }
-                }
-                Text("Connecting Notion (token stored in your Keychain, database mappings, sync) is built in Phase 5.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+            NotionSettingsSection()
             backendSection
         }
         .formStyle(.grouped)
@@ -140,7 +133,6 @@ struct SettingsView: View {
             ai = s.ai
             savedAI = s.ai
             general = s.general
-            notionConfigured = s.notion.configured
         } catch { self.error = error.localizedDescription }
         await test()
     }

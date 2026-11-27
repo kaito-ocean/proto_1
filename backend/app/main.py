@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import __version__
-from app.api import ai, chat, dashboard, habits, schedule, school, settings, tasks
+from app.api import ai, chat, dashboard, habits, notion, schedule, school, settings, tasks
 from app.config import Config, get_config
 from app.db.session import dispose_db, init_db
 from app.logging_setup import setup_logging
@@ -25,7 +25,7 @@ log = logging.getLogger("sudoai")
 APP_ID = "sudoai"  # BackendManager checks this to recognise "our" backend on the port
 
 
-def create_app(config: Config | None = None, db_url: str | None = None) -> FastAPI:
+def create_app(config: Config | None = None, db_url: str | None = None, notion_transport=None) -> FastAPI:
     config = config or get_config()
     instance_id = uuid.uuid4().hex
 
@@ -35,6 +35,7 @@ def create_app(config: Config | None = None, db_url: str | None = None) -> FastA
         setup_logging(config.log_dir, config.dev)
         init_db(db_url or f"sqlite:///{config.db_path}")
         app.state.llm = OllamaProvider()
+        app.state.notion = notion.NotionState(config.notion_token, transport=notion_transport)
         if config.auth_token is None:
             log.warning("SUDOAI_AUTH_TOKEN not set: API auth disabled (development only)")
         if config.parent_pid:
@@ -42,6 +43,8 @@ def create_app(config: Config | None = None, db_url: str | None = None) -> FastA
         log.info("Backend started (instance %s, dev=%s)", instance_id[:8], config.dev)
         yield
         await app.state.llm.aclose()
+        if app.state.notion.client:
+            await app.state.notion.client.aclose()
         dispose_db()
         log.info("Backend stopped cleanly")
 
@@ -91,6 +94,6 @@ def create_app(config: Config | None = None, db_url: str | None = None) -> FastA
         return {"app": APP_ID, "version": __version__, "instance_id": instance_id, "status": "ok"}
 
     for router in (tasks.router, chat.router, ai.router, settings.router, schedule.router, school.router,
-                   habits.router, dashboard.router):
+                   habits.router, dashboard.router, notion.router):
         app.include_router(router, prefix="/api")
     return app

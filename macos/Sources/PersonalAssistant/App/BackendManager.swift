@@ -24,6 +24,8 @@ final class BackendManager {
     private(set) var api: APIClient?
     private(set) var ownsProcess = false
     let launch: LaunchConfig
+    /// Runs every time a backend becomes ready (first start, restarts, attaching) — e.g. to hand over secrets.
+    var onReady: (@MainActor (APIClient) async -> Void)?
 
     private var process: Process?
     private var stopping = false
@@ -48,6 +50,7 @@ final class BackendManager {
             if let existing = await attachToExistingInstance() {
                 api = existing
                 ownsProcess = false
+                await onReady?(existing)
                 state = .ready
                 log("Attached to backend owned by another app instance")
             } else {
@@ -126,6 +129,7 @@ final class BackendManager {
                 api = client
                 BackendLock(pid: p.processIdentifier, ownerPid: getpid(), port: port, token: token)
                     .write(in: launch.dataDir)
+                await onReady?(client)
                 state = .ready
                 return
             }

@@ -39,3 +39,19 @@ def test_habit_log_one_per_day(db):
     db.add(HabitLog(habit_id=h.id, day=date.today()))
     with pytest.raises(IntegrityError):
         db.commit()
+
+
+def test_add_missing_columns_upgrades_old_database(tmp_path):
+    from sqlalchemy import create_engine, inspect, text
+    from app.db.session import add_missing_columns
+    engine = create_engine(f"sqlite:///{tmp_path}/old.db")
+    Base.metadata.create_all(engine)
+    with engine.begin() as c:  # simulate a database created before data_source_name existed
+        c.execute(text('ALTER TABLE notion_mappings DROP COLUMN data_source_name'))
+        c.execute(text("INSERT INTO notion_mappings (entity, database_id, property_map, enabled, created_at, updated_at) "
+                       "VALUES ('tasks', 'abc', '{}', 1, '2026-01-01', '2026-01-01')"))
+    assert add_missing_columns(engine) == ["notion_mappings.data_source_name"]
+    assert "data_source_name" in {c["name"] for c in inspect(engine).get_columns("notion_mappings")}
+    with engine.connect() as c:
+        assert c.execute(text("SELECT database_id FROM notion_mappings")).scalar() == "abc"  # data kept
+    assert add_missing_columns(engine) == []  # idempotent

@@ -277,7 +277,9 @@ class NotionMapping(TimestampMixin, Base):
     __tablename__ = "notion_mappings"
     id: Mapped[int] = mapped_column(primary_key=True)
     entity: Mapped[str] = mapped_column(String(32), unique=True)  # tasks | notes | courses | assignments | goals | habits
-    database_id: Mapped[str] = mapped_column(String(64))
+    # Notion API 2025-09-03+ calls a database's table a "data source". The column keeps its original name.
+    data_source_id: Mapped[str] = mapped_column("database_id", String(64))
+    data_source_name: Mapped[str | None] = mapped_column(String(300))
     # {"title": "Name", "due_at": "Due", "status": "Status", ...} — local field -> Notion property name
     property_map: Mapped[dict] = mapped_column(JSON, default=dict)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)

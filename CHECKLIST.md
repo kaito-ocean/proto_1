@@ -43,8 +43,16 @@ Legend: [x] done & tested · [ ] not started · [~] in progress
 - [ ] Visual check of the new screens by you
 
 ## Phase 5 – Notion
-- [ ] Token storage (Keychain/env) · [ ] Search & page retrieval
-- [ ] Database schema + mapping UI · [ ] Push sync with dedupe
+- [x] Token: macOS Keychain (Swift) → handed to backend in memory at startup; validated on save; never returned/logged (tested)
+- [x] Client: API 2025-09-03 (data sources), ~3 req/s throttle, retries on 429/529/5xx with Retry-After, friendly errors
+- [x] Search pages & databases; read page content as Markdown; create pages; rename/append to pages
+- [x] Import a Notion page as a local note (Notes → Import from Notion)
+- [x] Per-entity database mapping UI with suggestions and type checking (tasks, courses, assignments, notes, goals, habits)
+- [x] One-way push sync: create/update, skip unchanged, link same-title pages, no re-creating deleted pages, course relations, note bodies
+- [x] Safe startup migration for new columns (keeps existing data)
+- [x] Tests: 39 backend (incl. fake Notion server), 14 Swift (incl. Notion response decoding)
+- [ ] Live test with your real Notion workspace (needs your new token, entered in Settings)
+- [ ] Pull sync (Notion → app) — deliberately not built; import covers one-off copies
 
 ## Phase 6 – AI capabilities
 - [ ] Tool registry + confirm/reject flow · [ ] Context builder
