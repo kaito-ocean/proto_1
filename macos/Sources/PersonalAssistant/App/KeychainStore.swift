@@ -9,6 +9,8 @@ enum KeychainStore {
 
     enum Account: String {
         case notionToken = "notion-token"
+        case googleClient = "google-oauth-client"          // the imported client JSON (Desktop app client)
+        case googleRefreshToken = "google-refresh-token"
     }
 
     static func read(_ account: Account) -> String? {

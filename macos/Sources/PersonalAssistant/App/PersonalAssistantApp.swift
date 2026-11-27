@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TitleBarDoubleClick.install()
         backend.onReady = { [events] api in
             await NotionSecrets.handOver(to: api)
+            await GoogleSecrets.handOver(to: api)
             if let s: AllSettings = try? await api.get("/settings") { events.applyTime(s.general) }
         }
         Task { await backend.start() }
@@ -107,6 +108,17 @@ enum NotionSecrets {
         guard let token = KeychainStore.read(.notionToken) else { return }
         struct Body: Encodable { let token: String; let validate: Bool }
         let _: NotionStatus? = try? await api.put("/notion/token", Body(token: token, validate: false))
+    }
+}
+
+enum GoogleSecrets {
+    struct Credentials: Encodable { let clientJson: String; let refreshToken: String? }
+
+    /// Give the Keychain's Google client file and refresh token to a freshly started backend (no network).
+    static func handOver(to api: APIClient) async {
+        guard let client = KeychainStore.read(.googleClient) else { return }
+        let body = Credentials(clientJson: client, refreshToken: KeychainStore.read(.googleRefreshToken))
+        let _: GoogleStatus? = try? await api.put("/google/credentials", body)
     }
 }
 

@@ -23,3 +23,6 @@ dist/
 # Swift
 macos/.build/
 macos/.swiftpm/
+# Google OAuth client files (import them in Settings; never commit)
+client_secret*.json
+*.apps.googleusercontent.com.json
