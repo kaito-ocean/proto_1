@@ -138,3 +138,67 @@ async def syllabus_conflicts_cmd(app_state, p, args) -> str:
         f"• <b>{esc(x['course'])} {esc(x['item'])}</b>: syllabus says {esc(x['syllabus_says'])}; "
         + "; ".join(f"{esc(e['source'])} says {esc(e['date'])}" for e in x["elsewhere"]) for x in c) + \
         "\n<i>sudoAI doesn't pick one: check with your instructor.</i>"
+
+
+# ---------- Phase 3: assignments ----------
+
+@command("assignment_breakdown", perm=Perm.OWNER_WRITE, category=None,
+         help_text=" &lt;assignment&gt;: split it into steps (you confirm)")
+async def assignment_breakdown(app_state, p, args) -> str | tuple:
+    from app.academic import breakdown as bd
+    from app.academic.llm import ModelUnavailable
+    from app.ai.tools import TOOLS, ToolContext, describe, parse_args
+    from app.channels import guest_chat
+    from app.db.models import PendingAction
+    if not args:
+        return "Which assignment? e.g. /assignment_breakdown research report"
+    with SessionLocal() as db:
+        tz = user_tz(db)
+        try:
+            a = bd.find_assignment(db, " ".join(args))
+            d = await bd.draft(db, a, tz)
+        except (bd.AssignmentNotFound, ModelUnavailable) as e:
+            return esc(str(e))
+        tool = TOOLS["save_assignment_steps"]
+        raw = {"draft_id": d["draft_id"]}
+        summary = describe(tool, ToolContext(db=db, tz=tz, principal=p), parse_args(tool, raw, tz))
+        pa = PendingAction(conversation_id=guest_chat.conversation_for(p), tool_name=tool.name, arguments=raw,
+                           summary=summary[:500])
+        db.add(pa)
+        db.commit()
+        aid = pa.id
+    lines = [f"<b>{esc(d['assignment'])}</b> — {esc(d['course'] or '')}", f"<i>{esc(d['note'])}</i>"]
+    lines += [f"{s['step']}. {esc(s['title'])} — {s['minutes']} min" + (f" (by {esc(s['due'])})" if s.get("due") else "")
+              for s in d["steps"]]
+    lines.append(f"Total: {esc(d['total'])}")
+    return "\n".join(lines), [[{"text": "✅ Save steps", "callback_data": f"act:{aid}:c"},
+                                {"text": "Cancel", "callback_data": f"act:{aid}:x"}]]
+
+
+@command("assignment_progress", help_text=" [assignment]: steps and what's left")
+async def assignment_progress(app_state, p, args) -> str:
+    from app.academic import breakdown as bd
+    with SessionLocal() as db:
+        tz = user_tz(db)
+        if not args:
+            w = bd.workload(db, tz)
+            lines = [f"<b>Work left: {w['total_remaining_hours']} h</b>"] + [
+                f"• {esc(r['title'])} ({esc(r['course'] or '')}) — {r['remaining_minutes'] // 60} h "
+                f"{r['remaining_minutes'] % 60} min" + (" ⚠️ behind" if r.get("behind_on") else "")
+                for r in w["assignments"][:15]]
+            return "\n".join(lines)
+        try:
+            info = bd.analyze(db, bd.find_assignment(db, " ".join(args)), tz)
+        except bd.AssignmentNotFound as e:
+            return esc(str(e))
+    lines = [f"<b>{esc(info['title'])}</b> — due {esc(info['due'] or 'no date')}",
+             f"Estimated work: {esc(info['estimated_work'])}"]
+    if info["steps"]:
+        lines.append(f"Progress: {info.get('progress_percent', 0)}%")
+        lines += [("✅ " if s["done"] else "▫️ ") + f"{s['step']}. {esc(s['title'])} ({s['minutes']} min)"
+                  for s in info["steps"]]
+    else:
+        lines.append(f"No steps yet. /assignment_breakdown {esc(info['title'])}")
+    if info["behind_schedule"]:
+        lines.append("⚠️ Behind on: " + esc(", ".join(info["behind_schedule"])))
+    return "\n".join(lines)

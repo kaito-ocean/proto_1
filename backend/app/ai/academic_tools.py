@@ -4,6 +4,7 @@ results; anything that changes data is a write tool (the user confirms)."""
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import Field
@@ -171,6 +172,230 @@ register(Tool("correct_syllabus_fact", "Propose correcting or confirming a sylla
               CorrectFactArgs, "write", safe(correct_syllabus_fact), describe_correct_fact), W, None)
 
 
+
+# ---------- Phase 3: assignment breakdown and progress ----------
+
+from app.academic import breakdown as bd  # noqa: E402
+from app.db.models import Assignment, Milestone  # noqa: E402
+
+
+class AssignmentArgs(ToolArgs):
+    assignment: str = Field(description="Assignment name (or part of it) or its assignment_id")
+    course: str | None = Field(default=None, description="Course, if the name is ambiguous")
+
+
+def _assignment(ctx: ToolContext, a) -> Assignment:
+    return bd.find_assignment(ctx.db, a.assignment, a.course)
+
+
+def assignment_details(ctx: ToolContext, a: AssignmentArgs) -> dict:
+    return bd.analyze(ctx.db, _assignment(ctx, a), ctx.tz)
+
+
+async def break_down_assignment(ctx: ToolContext, a: AssignmentArgs) -> dict:
+    return await bd.draft(ctx.db, _assignment(ctx, a), ctx.tz)
+
+
+class DraftArgs(ToolArgs):
+    draft_id: str
+
+
+def save_assignment_steps(ctx: ToolContext, a: DraftArgs) -> dict:
+    rows = bd.save(ctx.db, a.draft_id)
+    return {"saved_steps": [m.title for m in rows]}
+
+
+def describe_save_steps(ctx: ToolContext, a: DraftArgs) -> str:
+    d = bd.get_draft(ctx.db, a.draft_id)
+    x = ctx.db.get(Assignment, d["assignment_id"])
+    steps = "; ".join(f"{i + 1}. {s['title']} ({s['minutes']} min)" for i, s in enumerate(d["steps"]))
+    return f"Save {len(d['steps'])} steps for “{x.title}”: {steps}"[:500]
+
+
+class ProgressArgs(ToolArgs):
+    assignment: str | None = Field(default=None, description="Assignment name or id")
+    step: str | None = Field(default=None, description="Words from the step, e.g. 'research section'")
+    milestone_id: int | None = None
+    done: bool = True
+
+
+def _step(ctx: ToolContext, a: ProgressArgs) -> Milestone:
+    if a.milestone_id:
+        m = ctx.db.get(Milestone, a.milestone_id)
+        if m is None:
+            raise ToolError(f"No step {a.milestone_id}")
+        return m
+    if not a.assignment or not a.step:
+        raise ToolError("Give milestone_id, or the assignment and words from the step")
+    return bd.find_step(bd.find_assignment(ctx.db, a.assignment), a.step)
+
+
+def update_assignment_progress(ctx: ToolContext, a: ProgressArgs) -> dict:
+    return bd.set_done(ctx.db, _step(ctx, a), a.done)
+
+
+def describe_progress(ctx: ToolContext, a: ProgressArgs) -> str:
+    m = _step(ctx, a)
+    return f"Mark step “{m.title}” of “{m.assignment.title}” as {'done' if a.done else 'not done'}"
+
+
+class EditStepArgs(ToolArgs):
+    milestone_id: int
+    title: str | None = None
+    minutes: int | None = Field(default=None, ge=5, le=900)
+    due: datetime | None = None
+
+
+def edit_assignment_step(ctx: ToolContext, a: EditStepArgs) -> dict:
+    m = ctx.db.get(Milestone, a.milestone_id)
+    if m is None:
+        raise ToolError(f"No step {a.milestone_id}")
+    if a.title:
+        m.title = a.title[:300]
+    if a.minutes:
+        m.minutes = a.minutes
+    if a.due:
+        m.due_at = a.due
+    m.source = "manual"
+    ctx.db.commit()
+    return {"updated_step": bd.step_out(m, ctx.tz)}
+
+
+def describe_edit_step(ctx: ToolContext, a: EditStepArgs) -> str:
+    m = ctx.db.get(Milestone, a.milestone_id)
+    if m is None:
+        raise ToolError(f"No step {a.milestone_id}")
+    parts = [x for x in (a.title and f"title → {a.title}", a.minutes and f"{a.minutes} min",
+                         a.due and f"due {ctx.fmt(a.due)}") if x]
+    return f"Change step “{m.title}”: " + ", ".join(parts)
+
+
+class AddStepArgs(ToolArgs):
+    assignment: str
+    title: str = Field(min_length=1, max_length=300)
+    minutes: int = Field(default=30, ge=5, le=900)
+    after_step: int | None = Field(default=None, description="Step number to insert after; omit = at the end")
+
+
+def add_assignment_step(ctx: ToolContext, a: AddStepArgs) -> dict:
+    x = bd.find_assignment(ctx.db, a.assignment)
+    steps = list(x.milestones)
+    pos = len(steps) if a.after_step is None else max(0, min(a.after_step, len(steps)))
+    for m in steps[pos:]:
+        m.ordinal += 1
+    m = Milestone(assignment_id=x.id, ordinal=pos, title=a.title, minutes=a.minutes, source="manual",
+                  due_at=steps[pos - 1].due_at if pos and steps[pos - 1].due_at else x.due_at)
+    ctx.db.add(m)
+    ctx.db.commit()
+    return {"added_step": bd.step_out(m, ctx.tz)}
+
+
+def describe_add_step(ctx: ToolContext, a: AddStepArgs) -> str:
+    x = bd.find_assignment(ctx.db, a.assignment)
+    return f"Add step “{a.title}” ({a.minutes} min) to “{x.title}”" + (
+        f" after step {a.after_step}" if a.after_step else "")
+
+
+class StepIdArgs(ToolArgs):
+    milestone_id: int
+
+
+def remove_assignment_step(ctx: ToolContext, a: StepIdArgs) -> dict:
+    m = ctx.db.get(Milestone, a.milestone_id)
+    if m is None:
+        raise ToolError(f"No step {a.milestone_id}")
+    x, title = m.assignment, m.title
+    ctx.db.delete(m)
+    ctx.db.flush()
+    for i, s in enumerate(sorted(x.milestones, key=lambda s: s.ordinal)):
+        s.ordinal = i
+    ctx.db.commit()
+    return {"removed_step": title}
+
+
+def describe_remove_step(ctx: ToolContext, a: StepIdArgs) -> str:
+    m = ctx.db.get(Milestone, a.milestone_id)
+    if m is None:
+        raise ToolError(f"No step {a.milestone_id}")
+    return f"Remove step “{m.title}” from “{m.assignment.title}”"
+
+
+class ReorderArgs(ToolArgs):
+    assignment: str
+    order: list[int] = Field(description="milestone_ids in the new order")
+
+
+def reorder_assignment_steps(ctx: ToolContext, a: ReorderArgs) -> dict:
+    x = bd.find_assignment(ctx.db, a.assignment)
+    ids = [m.id for m in x.milestones]
+    if sorted(ids) != sorted(a.order):
+        raise ToolError("Give every step's milestone_id exactly once: " + ", ".join(map(str, ids)))
+    by_id = {m.id: m for m in x.milestones}
+    for i, mid in enumerate(a.order):
+        by_id[mid].ordinal = i
+    ctx.db.commit()
+    return {"order": [by_id[i].title for i in a.order]}
+
+
+def describe_reorder(ctx: ToolContext, a: ReorderArgs) -> str:
+    x = bd.find_assignment(ctx.db, a.assignment)
+    by_id = {m.id: m.title for m in x.milestones}
+    return f"Reorder steps of “{x.title}”: " + " → ".join(by_id.get(i, str(i)) for i in a.order)
+
+
+class EstimateArgs(ToolArgs):
+    assignment: str
+    hours: float | None = Field(default=None, gt=0, le=200, description="Your estimate of the total work")
+    difficulty: int | None = Field(default=None, ge=1, le=5, description="1 easy … 5 hard")
+
+
+def set_assignment_estimate(ctx: ToolContext, a: EstimateArgs) -> dict:
+    x = bd.find_assignment(ctx.db, a.assignment)
+    if a.hours:
+        x.estimate_minutes = int(a.hours * 60)
+    if a.difficulty:
+        x.difficulty = a.difficulty
+    ctx.db.commit()
+    return {"assignment": x.title, "estimated_work": bd.estimate(ctx.db, x)[0], "difficulty": x.difficulty}
+
+
+def describe_estimate(ctx: ToolContext, a: EstimateArgs) -> str:
+    x = bd.find_assignment(ctx.db, a.assignment)
+    parts = [x for x in (a.hours and f"{a.hours:g} h of work", a.difficulty and f"difficulty {a.difficulty}/5") if x]
+    return f"Set “{x.title}”: " + ", ".join(parts)
+
+
+def remaining_workload(ctx: ToolContext, a) -> dict:
+    return bd.workload(ctx.db, ctx.tz)
+
+
+
+register(Tool("assignment_details", "One assignment: instructions, rubric, submission format, points, due date, "
+              "estimated work, steps and progress, what's behind schedule.", AssignmentArgs, "read",
+              safe(assignment_details)), A, Category.ACADEMICS)
+register(Tool("break_down_assignment", "Draft concrete steps for an assignment from its real instructions "
+              "(shown first; save with save_assignment_steps after the user agrees).", AssignmentArgs, "read",
+              safe(break_down_assignment)), R, None)
+register(Tool("save_assignment_steps", "Propose saving a breakdown draft as the assignment's steps (user confirms).",
+              DraftArgs, "write", safe(save_assignment_steps), describe_save_steps), W, None)
+register(Tool("update_assignment_progress", "Propose marking a step of an assignment done (or not done), e.g. "
+              "'I finished the research section' (user confirms).", ProgressArgs, "write",
+              safe(update_assignment_progress), describe_progress), W, None)
+register(Tool("edit_assignment_step", "Propose changing a step's title, minutes or deadline (user confirms).",
+              EditStepArgs, "write", safe(edit_assignment_step), describe_edit_step), W, None)
+register(Tool("add_assignment_step", "Propose adding a step to an assignment (user confirms).", AddStepArgs,
+              "write", safe(add_assignment_step), describe_add_step), W, None)
+register(Tool("remove_assignment_step", "Propose removing a step (user confirms).", StepIdArgs, "write",
+              safe(remove_assignment_step), describe_remove_step, destructive=True), W, None)
+register(Tool("reorder_assignment_steps", "Propose a new order for an assignment's steps (user confirms).",
+              ReorderArgs, "write", safe(reorder_assignment_steps), describe_reorder), W, None)
+register(Tool("set_assignment_estimate", "Propose setting your own time estimate and/or difficulty for an "
+              "assignment (user confirms).", EstimateArgs, "write", safe(set_assignment_estimate), describe_estimate),
+         W, None)
+register(Tool("remaining_workload", "How much work is left across open assignments, and what is behind schedule.",
+              NoArgs, "read", safe(remaining_workload)), A, Category.ACADEMICS)
+
+
 from app.ai.routing import register_group  # noqa: E402
 
 register_group("academic", {"academic_overview", "academic_course"},
@@ -181,3 +406,10 @@ register_group("syllabus", {"syllabus_facts", "syllabus_compare", "syllabus_conf
                r"\b(syllab|policy|policies|grading|weight|percent|exam date|midterm|final|attendance|late|"
                r"integrity|plagiar|textbook|office hours|professor|instructor|strict|presentation|how many exams|"
                r"compare|requirement)")
+register_group("assignments", {"assignment_details", "break_down_assignment", "save_assignment_steps",
+                                "update_assignment_progress", "edit_assignment_step", "add_assignment_step",
+                                "remove_assignment_step", "reorder_assignment_steps", "set_assignment_estimate",
+                                "remaining_workload"},
+               r"\b(break ?down|breakdown|steps?|milestone|subtask|progress|finished|done with|completed|left to|"
+               r"remaining|behind|how much work|how much time|reserve|estimate|assignment|project|essay|paper|"
+               r"report|problem set|homework|instructions|rubric)")

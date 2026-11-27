@@ -507,6 +507,7 @@ class CanvasAssignment(Base):
     previous_due_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     due_changed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     canvas_updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    rubric: Mapped[list | None] = mapped_column(JSON)              # [{"criterion", "points", "ratings"}] (v3.0)
     removed: Mapped[bool] = mapped_column(Boolean, default=False)   # gone from Canvas (kept, hidden)
     synced_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     course: Mapped[CanvasCourse] = relationship(back_populates="assignments")

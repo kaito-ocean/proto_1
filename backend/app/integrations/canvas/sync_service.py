@@ -290,7 +290,9 @@ class CanvasSync:
             submitted_at=ts(sub.get("submitted_at")), score=sub.get("score"),
             grade=str(sub["grade"]) if sub.get("grade") is not None else None,
             late=sub.get("late") if sub else None, missing=sub.get("missing") if sub else None,
-            excused=sub.get("excused") if sub else None, canvas_updated_at=ts(a.get("updated_at")), removed=False)
+            excused=sub.get("excused") if sub else None, canvas_updated_at=ts(a.get("updated_at")), removed=False,
+            rubric=[{"criterion": r.get("description"), "details": r.get("long_description"),
+                     "points": r.get("points")} for r in a.get("rubric") or [] if r.get("description")] or None)
         if changed:
             changes["updated_assignments"] += 1
             row.synced_at = now

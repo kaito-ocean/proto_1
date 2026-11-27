@@ -508,13 +508,17 @@ class TelegramBot:
 
     async def _cmd_academic(self, name: str, p: Principal, chat_id: int, args) -> None:
         """Academic commands (already authorized). A failure never breaks the bot."""
+        buttons = None
         try:
             text = await academic_commands.HANDLERS[name][2](self.app, p, list(args))
+            if isinstance(text, tuple):
+                text, buttons = text
         except Exception:
             log.exception("Academic command /%s failed", name)
             text = "⚠️ That isn't available right now. Try again later."
-        for chunk in split(text):
-            await self.client.send(chat_id, chunk)
+        chunks = split(text)
+        for i, chunk in enumerate(chunks):
+            await self.client.send(chat_id, chunk, buttons=buttons if i == len(chunks) - 1 else None)
 
     async def _cmd_canvas(self, name: str, p: Principal, chat_id: int, args) -> None:
         """Canvas commands (already authorized above). Never lets a Canvas problem break the bot."""
