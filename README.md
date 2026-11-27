@@ -54,15 +54,15 @@ Backend only: `SUDOAI_DEV=1 uv run uvicorn --factory app.main:create_app --port 
 (API docs at http://127.0.0.1:8765/docs; auth is off when `SUDOAI_AUTH_TOKEN` isn't set).
 
 ## Stop Keychain prompts after updates (one-time, optional)
-Each rebuild otherwise gets a new temporary signature, and macOS asks again before sudoAI may read its saved
-keys (Google, Notion). A self-made certificate keeps the app's identity stable:
-1. Open **Keychain Access** → menu **Keychain Access → Certificate Assistant → Create a Certificate…**
-2. Name: `sudoAI Local Signing` · Identity Type: **Self-Signed Root** · Certificate Type: **Code Signing** → Create.
-3. Rebuild (`scripts/build_app.sh`, which finds the certificate by name even though macOS marks it "not trusted").
-   Choose **Always Allow** when asked.
-   Note: macOS also ties Keychain items to the exact build unless the app is signed with an Apple-issued
-   certificate (a Team ID), so with a self-signed certificate it can still ask after an update. Signing with an
-   Apple Development certificate (free with an Apple ID in Xcode) stops that.
+macOS asks before sudoAI may read its saved keys (Google, Notion, Telegram). It remembers **Always Allow** across
+updates only when the app is signed with an Apple-issued certificate (one with a Team ID).
+- **Best:** an Apple Development certificate. In Xcode → Settings → Accounts, add your Apple ID and click
+  *Manage Certificates → + → Apple Development* (free). `scripts/build_app.sh` uses it automatically.
+  After the first launch with it, choose **Always Allow** once.
+- **Fallback:** a self-signed certificate named `sudoAI Local Signing` (Keychain Access → Certificate Assistant →
+  Create a Certificate…, type *Code Signing*). Its identity is stable, but macOS may still ask after updates.
+- Without either, builds are signed ad-hoc and every update asks again.
+- To force a specific certificate: `SUDOAI_SIGN_IDENTITY=<SHA-1> scripts/build_app.sh`.
 
 ## Building the release
 ```bash

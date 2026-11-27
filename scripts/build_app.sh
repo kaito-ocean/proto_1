@@ -28,17 +28,29 @@ if [[ "$MODE" == "release" ]]; then
   cp -R "$BACKEND" "$APP/Contents/Resources/backend"
 fi
 
-# Signing. A stable self-signed certificate named "sudoAI Local Signing" (see README) keeps the app's identity
-# the same across rebuilds, so macOS doesn't ask again for Keychain access after every update.
-# Without it, fall back to an ad-hoc signature (works, but each rebuild triggers Keychain "Allow" prompts).
-IDENTITY="sudoAI Local Signing"
-# A self-signed certificate isn't "trusted" by macOS (no -v here); codesign still uses it and the identity stays stable.
-HASH=$(security find-identity -p codesigning 2>/dev/null | awk -v id="\"$IDENTITY\"" 'index($0, id) {print $2; exit}')
+# Signing, best first:
+# 1. An Apple Development certificate (free with an Apple ID in Xcode). It carries a Team ID, which is what lets
+#    macOS keep Keychain "Always Allow" across updates.
+# 2. The self-signed "sudoAI Local Signing" certificate (see README): stable identity, but macOS may still ask
+#    for Keychain access after updates.
+# 3. Ad-hoc: works, but each rebuild asks for Keychain access again.
+# Override with SUDOAI_SIGN_IDENTITY="<certificate SHA-1 or name>".
+IDS=$(security find-identity -p codesigning 2>/dev/null)
+HASH="${SUDOAI_SIGN_IDENTITY:-}"
+NAME="$HASH"
+if [[ -z "$HASH" ]]; then
+  HASH=$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Apple Development: / {print $2; exit}')
+  NAME="Apple Development"
+fi
+if [[ -z "$HASH" ]]; then
+  HASH=$(echo "$IDS" | awk '/"sudoAI Local Signing"/ {print $2; exit}')
+  NAME="sudoAI Local Signing"
+fi
 if [[ -n "$HASH" ]]; then
   codesign --force --deep --sign "$HASH" "$APP"
-  echo "==> Signed with '$IDENTITY'"
+  echo "==> Signed with $NAME ($(codesign -dv "$APP" 2>&1 | awk -F= '/^TeamIdentifier/ {print "team " $2}'))"
 else
   codesign --force --deep --sign - "$APP"
-  echo "==> Signed ad-hoc (create the '$IDENTITY' certificate to avoid Keychain prompts after updates)"
+  echo "==> Signed ad-hoc (see README: Stop Keychain prompts after updates)"
 fi
 echo "==> Built $APP"
