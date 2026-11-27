@@ -97,16 +97,16 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
         tz = user_tz(db)
         principal = principal or Principal.local_owner()
         general = settings_svc.get_general(db)
-        memories = [m.content for m in db.scalars(select(Memory).order_by(Memory.id))] if principal.is_owner else []
+        memories = [m.content for m in db.scalars(select(Memory).order_by(Memory.id))] if principal.private else []
         # Rebuilt for every message, so a name change in Settings applies from the next message on.
-        if principal.is_owner:
+        if principal.private:
             prompt = system_prompt(general.timezone, memories=memories, snapshot=_snapshot(db, tz),
                                    user_name=general.user_name,
                                    google_calendar=bool(gcal is not None and gcal.auth.connected))
-        else:  # guests: no memories, no snapshot of the owner's day, nothing personal in the prompt
+        else:  # guests and group chats: no memories, no snapshot of the owner's day, nothing personal in the prompt
             prompt = guest_system_prompt(general.timezone, principal, owner_name=general.user_name)
         messages = [{"role": "system", "content": prompt}] + _history(db, conv_id)
-        if principal.is_owner and general.user_name and messages[-1]["role"] == "user":
+        if principal.private and general.user_name and messages[-1]["role"] == "user":
             # Small models copy names from earlier replies. A note next to the newest message (sent to the
             # model only, never saved) makes a name change in Settings stick immediately.
             messages[-1] = {**messages[-1], "content": messages[-1]["content"]

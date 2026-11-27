@@ -51,3 +51,10 @@ struct AccessLogEntry: Codable, Sendable, Hashable {
 }
 
 struct GuestMessage: Codable, Sendable, Hashable { var role: String; var content: String; var createdAt: Date }
+
+struct TelegramGroup: Codable, Sendable, Identifiable, Equatable {
+    var chatId: Int64
+    var title: String?
+    var status: String
+    var id: Int64 { chatId }
+}

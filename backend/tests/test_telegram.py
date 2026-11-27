@@ -59,6 +59,7 @@ def tg(client):
         async def go():
             b = TelegramBot(client.app.state, transport=transport)
             b.client = TelegramClient(GOOD, transport)
+            b.me = {"id": 1, "is_bot": True, "username": "sudo_test_bot"}
             for u in updates:
                 await b.handle_update(u)
             await b.client.aclose()
@@ -217,3 +218,106 @@ def test_client_errors_hide_the_token():
         await c.aclose()
         return str(e.value)
     assert "secret" not in asyncio.run(go())
+
+
+# ---------- group chats ----------
+
+GROUP = -100777
+
+
+def gmsg(frm, text, mention=True, reply_to_bot=False, name=None):
+    body = f"@sudo_test_bot {text}" if mention else text
+    m = {"message_id": 42, "text": body, "chat": {"id": GROUP, "type": "supergroup", "title": "Study group"},
+         "from": {"id": frm, "is_bot": False, "first_name": name or f"N{frm}"}}
+    if mention:
+        m["entities"] = [{"type": "mention", "offset": 0, "length": len("@sudo_test_bot")}]
+    if reply_to_bot:
+        m["reply_to_message"] = {"message_id": 7, "from": {"id": 1, "is_bot": True}}
+    return {"update_id": 9, "message": m}
+
+
+def added_by(frm):
+    return {"update_id": 8, "my_chat_member": {"chat": {"id": GROUP, "type": "supergroup", "title": "Study group"},
+                                               "from": {"id": frm}, "new_chat_member": {"status": "member"}}}
+
+
+def test_owner_adding_bot_allows_group_and_others_need_approval(tg):
+    tg.run(added_by(GUEST))
+    note = tg.sent(OWNER)[-1]
+    assert "Study group" in note["text"] and "grp:" in note["reply_markup"]["inline_keyboard"][0][0]["callback_data"]
+    tg.run(gmsg(OWNER, "hi"))
+    assert "allow this group" in tg.texts(GROUP)[-1]
+    tg.run(press(GUEST, f"grp:{GROUP}:allow", chat_id=OWNER))  # not the owner: refused
+    assert bot_mod.TelegramBot._groups()[str(GROUP)]["status"] == "pending"
+    tg.run(press(OWNER, f"grp:{GROUP}:allow"))
+    assert bot_mod.TelegramBot._groups()[str(GROUP)]["status"] == "allowed"
+    tg.run(added_by(OWNER))
+    assert bot_mod.TelegramBot._groups()[str(GROUP)]["status"] == "allowed"
+
+
+def test_group_answers_only_when_addressed_and_by_name(tg):
+    tg.run(added_by(OWNER))
+    llm = tg.client.app.state.llm
+    llm.script = ["Paris.", "Yes."]
+    tg.run(gmsg(OWNER, "just chatting", mention=False))
+    assert llm.calls == 0 and len(tg.sent(GROUP)) == 1  # only the hello on joining
+    tg.run(gmsg(OWNER, "capital of France?", name="Sudo"))
+    reply = tg.sent(GROUP)[-1]
+    assert reply["text"] == f'<a href="tg://user?id={OWNER}">Sudo</a>, Paris.'
+    assert reply["reply_parameters"]["message_id"] == 42
+    assert llm.last_messages[-1]["content"] == "capital of France?"  # the @mention is removed
+    tg.run(gmsg(OWNER, "sure?", mention=False, reply_to_bot=True))  # replying to the bot counts too
+    assert tg.sent(GROUP)[-1]["text"].endswith("Yes.")
+
+
+def test_owner_in_group_gets_no_private_data_or_changes(tg):
+    tg.run(added_by(OWNER))
+    tg.client.post("/api/tasks", json={"title": "Secret task"})
+    tg.client.post("/api/memories", json={"content": "Owner's private memory"})
+    llm = tg.client.app.state.llm
+    llm.script = [[("get_tasks", {}), ("create_task", {"title": "x"})], "Ask me privately."]
+    tg.run(gmsg(OWNER, "what are my tasks? also add x"))
+    system = llm.last_messages[0]["content"]
+    assert "private memory" not in system and "Secret task" not in system and "GROUP chat" in system
+    names = {t["function"]["name"] for t in llm.last_tools or []}
+    assert "get_tasks" not in names and "create_task" not in names
+    results = [json.loads(m["content"]) for m in llm.last_messages if m["role"] == "tool"]
+    assert all("group chats" in r["error"] for r in results)
+    with SessionLocal() as db:
+        assert db.query(Task).filter_by(title="x").count() == 0 and db.query(PendingAction).count() == 0
+    assert "Secret task" not in json.dumps(tg.sent(GROUP))
+
+
+def test_group_guests_follow_their_own_permissions(tg):
+    tg.run(added_by(OWNER))
+    tg.run(gmsg(GUEST, "hello?"))
+    assert "asked its owner" in tg.texts(GROUP)[-1] and tg.client.app.state.llm.calls == 0  # pending
+    with SessionLocal() as db:
+        uid = db.scalar(select(AssistantUser.id).where(AssistantUser.telegram_user_id == GUEST))
+        rbac.approve(db, uid, [Category.GENERAL_AI, Category.TASKS, Category.CALENDAR_AVAILABILITY])
+    tg.client.app.state.llm.script = ["ok"]
+    tg.run(gmsg(GUEST, "hi"))
+    names = {t["function"]["name"] for t in tg.client.app.state.llm.last_tools or []}
+    assert "get_tasks" not in names  # TASKS granted, but not shown in a group
+    assert "find_available_slots" in names or "get_free_time" in names
+    with SessionLocal() as db:
+        rbac.block(db, uid)
+    before = len(tg.sent(GROUP))
+    tg.run(gmsg(GUEST, "hi again"))
+    assert len(tg.sent(GROUP)) == before
+
+
+def test_group_and_private_histories_are_separate(tg):
+    tg.run(added_by(OWNER))
+    llm = tg.client.app.state.llm
+    llm.script = ["private answer", "group answer"]
+    tg.run(msg(OWNER, "my private question"), gmsg(OWNER, "group question"))
+    assert all("my private question" not in m["content"] for m in llm.last_messages)
+
+
+def test_groups_api(client):
+    client.app.state.telegram._save_group({"id": GROUP, "title": "Study group"}, "pending")
+    assert client.get("/api/telegram/groups").json() == [{"chat_id": GROUP, "title": "Study group", "status": "pending"}]
+    assert client.post(f"/api/telegram/groups/{GROUP}/allow").json()[0]["status"] == "allowed"
+    assert client.delete(f"/api/telegram/groups/{GROUP}").json() == []
+    assert client.post("/api/telegram/groups/5/allow").status_code == 404

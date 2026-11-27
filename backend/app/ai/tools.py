@@ -36,7 +36,7 @@ from app.services.dashboard import today_summary
 from app.integrations.google_calendar.auth import GoogleAuthError
 from app.integrations.google_calendar.client import GoogleApiError
 from app.integrations.google_calendar.event_service import NeedsScope
-from app.security.rbac import Category, Perm, Principal, authorize, log_access, resolve
+from app.security.rbac import Category, Perm, Principal, authorize, log_access, refresh, resolve
 from app.services.notion.client import NotionClient, NotionError
 from app.services.notion.convert import blocks_to_markdown, markdown_to_blocks, rich, title_of
 from app.services.notion.mapping import schema_properties
@@ -695,13 +695,14 @@ def check_permission(tool: Tool, ctx: ToolContext) -> None:
     """THE authorization point: runs before every tool execution and every proposal, for every principal.
     Based only on the verified principal and the tool's fixed classification; nothing from the model."""
     perm, cat = TOOL_PERMISSIONS[tool.name]
-    p = ctx.principal
-    if p.telegram_user_id is not None:
-        p = resolve(ctx.db, p.telegram_user_id)  # fresh from the database: revocations apply mid-conversation
+    p = refresh(ctx.db, ctx.principal)  # fresh from the database: revocations apply mid-conversation
     allowed, reason = authorize(p, perm, cat)
     if not allowed or p.telegram_user_id is not None or perm in (Perm.OWNER_WRITE, Perm.OWNER_EXECUTE, Perm.OWNER_ADMIN):
         log_access(ctx.db, p, f"tool:{tool.name}", allowed, reason, perm, cat)
     if not allowed:
+        if p.group_chat_id is not None and p.role.value in ("super_user", "read_only"):
+            raise NotAllowed("That isn't available in group chats, because everyone in the group would see it. "
+                             "Ask in a private chat with the assistant.")
         if perm in (Perm.OWNER_WRITE, Perm.OWNER_EXECUTE, Perm.OWNER_ADMIN):
             raise NotAllowed("Only the owner can do that. You could ask them to make this change.")
         raise NotAllowed("You don't have access to that information. The owner can grant it if they wish.")

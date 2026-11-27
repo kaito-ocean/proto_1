@@ -35,11 +35,14 @@ def conversation_for(principal: Principal) -> int:
     with SessionLocal() as db:
         if principal.user_id is None:
             raise ValueError("Telegram users must be registered before chatting")
-        conv = db.scalar(select(Conversation).where(Conversation.assistant_user_id == principal.user_id)
+        # Private chat and each group get separate histories, so nothing private carries over into a group.
+        channel = "telegram" if principal.group_chat_id is None else f"telegram_group:{principal.group_chat_id}"
+        conv = db.scalar(select(Conversation).where(Conversation.assistant_user_id == principal.user_id,
+                                                    Conversation.channel == channel)
                          .order_by(Conversation.id.desc()))
         if conv is None:
-            conv = Conversation(title=f"Telegram · {principal.display}"[:200], assistant_user_id=principal.user_id,
-                                channel="telegram")
+            title = f"Telegram · {principal.display}" + (" (group)" if principal.group_chat_id is not None else "")
+            conv = Conversation(title=title[:200], assistant_user_id=principal.user_id, channel=channel)
             db.add(conv)
             db.commit()
         return conv.id

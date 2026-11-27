@@ -64,11 +64,14 @@ class TelegramClient:
 
     async def get_updates(self, offset: int | None, timeout: int = 25) -> list[dict]:
         return await self.call("getUpdates", offset=offset, timeout=timeout,
-                               allowed_updates=["message", "callback_query"])
+                               allowed_updates=["message", "callback_query", "my_chat_member"])
 
-    async def send(self, chat_id: int, text: str, buttons: list[list[dict]] | None = None, html: bool = True) -> dict:
+    async def send(self, chat_id: int, text: str, buttons: list[list[dict]] | None = None, html: bool = True,
+                   reply_to: int | None = None) -> dict:
         return await self.call("sendMessage", chat_id=chat_id, text=text, parse_mode="HTML" if html else None,
                                link_preview_options={"is_disabled": True},
+                               reply_parameters={"message_id": reply_to, "allow_sending_without_reply": True}
+                               if reply_to else None,
                                reply_markup={"inline_keyboard": buttons} if buttons else None)
 
     async def edit(self, chat_id: int, message_id: int, text: str) -> None:

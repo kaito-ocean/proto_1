@@ -173,11 +173,17 @@ class TelegramBot:
     async def handle_update(self, update: dict) -> None:
         if "callback_query" in update:
             await self._callback(update["callback_query"])
+        elif "my_chat_member" in update:
+            await self._membership(update["my_chat_member"])
         elif "message" in update:
             msg = update["message"]
-            if msg.get("chat", {}).get("type") != "private" or msg.get("from", {}).get("is_bot"):
-                return  # groups come later; never talk to other bots
-            await self._message(msg)
+            if msg.get("from", {}).get("is_bot"):
+                return  # never talk to other bots
+            kind = msg.get("chat", {}).get("type")
+            if kind == "private":
+                await self._message(msg)
+            elif kind in ("group", "supergroup"):
+                await self._group_message(msg)
 
     def _principal(self, frm: dict, first_message: str | None = None) -> tuple[Principal, bool]:
         with SessionLocal() as db:
@@ -220,9 +226,125 @@ class TelegramBot:
         q.append(now)
         return True
 
+    # ---------- group chats ----------
+    # The bot answers in a group only when addressed: @mentioned, replied to, or /command@bot. Other group messages
+    # are ignored and not stored. Groups must be allowed by the owner (automatic when the owner adds the bot).
+
+    def _addressed(self, msg: dict, text: str) -> tuple[bool, str]:
+        me = self.me or {}
+        name = (me.get("username") or "").lower()
+        hit = False
+        for e in msg.get("entities") or msg.get("caption_entities") or []:
+            part = text[e["offset"]:e["offset"] + e["length"]]  # (offsets are UTF-16; fine for ASCII @names)
+            if e["type"] == "mention" and name and part.lower() == f"@{name}":
+                hit = True
+            elif e["type"] == "text_mention" and (e.get("user") or {}).get("id") == me.get("id"):
+                hit = True
+            elif e["type"] == "bot_command" and name and part.lower().endswith(f"@{name}"):
+                hit = True
+        reply = msg.get("reply_to_message") or {}
+        if (reply.get("from") or {}).get("id") == me.get("id") and me.get("id") is not None:
+            hit = True
+        clean = text
+        if name:
+            import re
+            clean = re.sub(rf"@{re.escape(name)}\b", "", text, flags=re.IGNORECASE)
+        return hit, " ".join(clean.split())
+
+    async def _group_message(self, msg: dict) -> None:
+        text = (msg.get("text") or msg.get("caption") or "").strip()
+        addressed, clean = self._addressed(msg, text)
+        if not addressed:
+            return  # not for us: not read, not stored
+        frm, chat_id, msg_id = msg["from"], msg["chat"]["id"], msg.get("message_id")
+        principal, is_new = self._principal(frm, clean)
+        if principal.role == Role.BLOCKED:
+            return
+        mention = f'<a href="tg://user?id={frm["id"]}">{esc(frm.get("first_name") or frm.get("username") or "there")}</a>, '
+        status = self._group_status(msg["chat"])
+        if status != "allowed":
+            if status == "new" or (status == "pending" and principal.is_owner):
+                await self._ask_owner_about_group(msg["chat"], frm)
+            if principal.is_owner:
+                await self.client.send(chat_id, mention + "I've sent you a private message to allow this group.",
+                                       reply_to=msg_id)
+            else:
+                await self.client.send(chat_id, mention + "the owner hasn't allowed me in this group yet.",
+                                       reply_to=msg_id)
+            return
+        if is_new and principal.role == Role.PENDING:
+            await self._ask_owner_to_approve(principal)
+        if clean.startswith("/"):
+            await self.client.send(chat_id, mention + "commands only work in a private chat with me.", reply_to=msg_id)
+            return
+        if not clean:
+            await self.client.send(chat_id, mention + "yes? Ask me something after the @mention.", reply_to=msg_id)
+            return
+        if not principal.is_owner:
+            if _get_state().get("paused"):
+                await self.client.send(chat_id, mention + "I'm paused right now.", reply_to=msg_id)
+                return
+            if not self._rate_ok(principal.telegram_user_id):
+                await self.client.send(chat_id, mention + "please wait a minute before asking again.", reply_to=msg_id)
+                return
+        await self._chat(rbac.in_group(principal, chat_id), chat_id, clean, reply_to=msg_id, prefix=mention)
+
+    @staticmethod
+    def _groups() -> dict:
+        return dict(_get_state().get("groups") or {})
+
+    def _group_status(self, chat: dict) -> str:
+        g = self._groups().get(str(chat["id"]))
+        return g["status"] if g else "new"
+
+    def _save_group(self, chat: dict | int, status: str | None, title: str | None = None) -> None:
+        groups = self._groups()
+        key = str(chat["id"] if isinstance(chat, dict) else chat)
+        if status is None:
+            groups.pop(key, None)
+        else:
+            old = groups.get(key, {})
+            groups[key] = {"title": title or (chat.get("title") if isinstance(chat, dict) else None) or old.get("title")
+                           or "Group", "status": status}
+        _set_state(groups=groups)
+
+    async def _membership(self, upd: dict) -> None:
+        """The bot was added to or removed from a group."""
+        chat, frm = upd.get("chat") or {}, upd.get("from") or {}
+        if chat.get("type") not in ("group", "supergroup"):
+            return
+        new = (upd.get("new_chat_member") or {}).get("status")
+        if new in ("left", "kicked"):
+            self._save_group(chat, None)
+            return
+        if new not in ("member", "administrator"):
+            return
+        with SessionLocal() as db:
+            owner = rbac.get_owner_id(db)
+        if owner is not None and frm.get("id") == owner:
+            self._save_group(chat, "allowed")
+            await self.client.send(chat["id"], "Hi! Mention me (@" + esc((self.me or {}).get("username") or "me")
+                                   + ") or reply to my message and I'll answer. In groups I only use general "
+                                   "knowledge and free/busy times, never private information.")
+        else:
+            await self._ask_owner_about_group(chat, frm)
+
+    async def _ask_owner_about_group(self, chat: dict, frm: dict) -> None:
+        self._save_group(chat, "pending")
+        with SessionLocal() as db:
+            owner = rbac.get_owner_id(db)
+        if owner is None:
+            return
+        who = esc(" ".join(x for x in (frm.get("first_name"), frm.get("last_name")) if x) or frm.get("username") or "Someone")
+        await self._notify_user(owner, f"👥 {who} wants me to answer in the group “{esc(chat.get('title') or 'Group')}”.\n"
+                                       "In groups I only share general answers and free/busy times.",
+                                buttons=[[{"text": "✅ Allow group", "callback_data": f"grp:{chat['id']}:allow"},
+                                          {"text": "Leave group", "callback_data": f"grp:{chat['id']}:leave"}]])
+
     # ---------- conversation ----------
 
-    async def _chat(self, principal: Principal, chat_id: int, text: str) -> None:
+    async def _chat(self, principal: Principal, chat_id: int, text: str, reply_to: int | None = None,
+                    prefix: str = "") -> None:
         with SessionLocal() as db:
             ai = settings_svc.get_ai(db, self.app.config)
         opts = ModelOptions(model=ai.model, base_url=ai.ollama_url, temperature=ai.temperature,
@@ -245,18 +367,18 @@ class TelegramBot:
             typing.cancel()
         if gate_text is not None:
             if gate_text:
-                await self.client.send(chat_id, esc(gate_text))
+                await self.client.send(chat_id, prefix + esc(gate_text), reply_to=reply_to)
             return
         reply = "".join(parts).strip()
         if error:
-            reply = (reply + "\n\n" if reply else "") + ("⚠️ " + error if principal.is_owner else
+            reply = (reply + "\n\n" if reply else "") + ("⚠️ " + error if principal.private else
                                                          "⚠️ The assistant isn't available right now.")
-        for chunk in split(md_to_html(reply)) if reply else []:
-            await self.client.send(chat_id, chunk)
-        for a in actions:
+        for i, chunk in enumerate(split(md_to_html(reply)) if reply else []):
+            await self.client.send(chat_id, (prefix + chunk) if i == 0 else chunk, reply_to=reply_to if i == 0 else None)
+        for a in actions if principal.group_chat_id is None else []:  # (none can exist in groups: writes are denied)
             await self._send_card(chat_id, a)
         if not reply and not actions:
-            await self.client.send(chat_id, "…")
+            await self.client.send(chat_id, prefix + "…", reply_to=reply_to)
 
     async def _keep_typing(self, chat_id: int) -> None:
         while True:
@@ -494,6 +616,22 @@ class TelegramBot:
                 if op == "approve":
                     await self._notify_user(tg, "You've been approved. Send /help to see what I can do.")
                     await self.client.send(chat_id, text, buttons=buttons)
+                await self.client.answer_callback(cq["id"])
+            elif kind == "grp":
+                _, gid, op = data.split(":")
+                title = self._groups().get(gid, {}).get("title", "the group")
+                if op == "allow":
+                    self._save_group(int(gid), "allowed")
+                    await self.client.send(int(gid), "The owner allowed me here. Mention me to ask something.")
+                else:
+                    self._save_group(int(gid), None)
+                    try:
+                        await self.client.call("leaveChat", chat_id=int(gid))
+                    except TelegramError:
+                        pass
+                with SessionLocal() as db:
+                    rbac.log_access(db, principal, f"admin:group_{op}:{gid}", True, "owner (Telegram)", Perm.OWNER_ADMIN)
+                await self.client.edit(chat_id, message_id, f"{esc(title)}: <b>{'✅ allowed' if op == 'allow' else 'left'}</b>")
                 await self.client.answer_callback(cq["id"])
             elif kind == "perm":
                 _, uid, cat = data.split(":")

@@ -46,3 +46,29 @@ async def clear_token(request: Request):
 def pause(data: PauseIn, request: Request):
     _set_state(paused=data.paused)
     return _bot(request).status()
+
+
+@router.get("/groups")
+def groups(request: Request):
+    return [{"chat_id": int(k), "title": v.get("title"), "status": v.get("status")}
+            for k, v in TelegramBot._groups().items()]
+
+
+@router.post("/groups/{chat_id}/allow")
+def allow_group(chat_id: int, request: Request):
+    if str(chat_id) not in TelegramBot._groups():
+        raise HTTPException(404, "Unknown group")
+    _bot(request)._save_group(chat_id, "allowed")
+    return groups(request)
+
+
+@router.delete("/groups/{chat_id}")
+async def leave_group(chat_id: int, request: Request):
+    bot = _bot(request)
+    bot._save_group(chat_id, None)
+    if bot.client:
+        try:
+            await bot.client.call("leaveChat", chat_id=chat_id)
+        except TelegramError:
+            pass  # already gone
+    return groups(request)

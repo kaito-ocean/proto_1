@@ -13,7 +13,7 @@ Roles
 from __future__ import annotations
 
 import enum
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -71,10 +71,16 @@ class Principal:
     user_id: int | None = None            # assistant_users.id
     categories: frozenset[Category] = field(default_factory=frozenset)
     display: str = "owner"
+    group_chat_id: int | None = None      # set when asking inside a Telegram group: replies are seen by everyone
 
     @property
     def is_owner(self) -> bool:
         return self.role == Role.SUPER_USER
+
+    @property
+    def private(self) -> bool:
+        """The owner in a private chat (or the Mac app): the only context where personal data may be shown."""
+        return self.is_owner and self.group_chat_id is None
 
     @staticmethod
     def local_owner() -> "Principal":
@@ -132,9 +138,34 @@ def resolve(db: Session, telegram_user_id: int) -> Principal:
                      display=name or str(telegram_user_id))
 
 
+def in_group(principal: Principal, chat_id: int) -> Principal:
+    """The same person, asking inside a group chat (where every reply is visible to all members)."""
+    return replace(principal, group_chat_id=chat_id)
+
+
+def refresh(db: Session, principal: Principal) -> Principal:
+    """Re-read a Telegram principal from the database, keeping its context (private chat or group)."""
+    if principal.telegram_user_id is None:
+        return principal
+    fresh = resolve(db, principal.telegram_user_id)
+    return in_group(fresh, principal.group_chat_id) if principal.group_chat_id is not None else fresh
+
+
+# In a group, everyone (the owner included) gets only what is safe to show to all members.
+GROUP_SAFE = frozenset({Category.GENERAL_AI, Category.CALENDAR_AVAILABILITY})
+
+
 # ---------- the decision ----------
 
 def authorize(principal: Principal, permission: Perm, category: Category | None) -> tuple[bool, str]:
+    if principal.group_chat_id is not None and principal.role in (Role.SUPER_USER, Role.READ_ONLY):
+        if permission == Perm.PUBLIC_READ:
+            ok = principal.is_owner or Category.GENERAL_AI in principal.categories
+        elif permission == Perm.AUTHORIZED_READ and category in GROUP_SAFE:
+            ok = principal.is_owner or (Category.GENERAL_AI in principal.categories and category in principal.categories)
+        else:
+            ok = False
+        return (True, "group: safe to share") if ok else (False, "not available in group chats")
     if principal.role == Role.SUPER_USER:
         return True, "owner"
     if principal.role == Role.BLOCKED:

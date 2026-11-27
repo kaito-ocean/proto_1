@@ -6,6 +6,7 @@ struct TelegramSettingsSection: View {
 
     @State private var status: TelegramStatus?
     @State private var users: [AssistantUser] = []
+    @State private var groups: [TelegramGroup] = []
     @State private var tokenField = ""
     @State private var ownerField = ""
     @State private var working = false
@@ -76,6 +77,31 @@ struct TelegramSettingsSection: View {
                 Text("The owner is recognised only by the numeric id Telegram attaches to each message, never by name. To find yours: send your bot any message, click Refresh, then click This is me next to your name. Everyone else needs your approval and can only read what you allow.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section {
+                if groups.isEmpty {
+                    Text("Not in any groups yet.").foregroundStyle(.secondary)
+                }
+                ForEach(groups) { g in
+                    HStack {
+                        Image(systemName: "person.3").foregroundStyle(g.status == "allowed" ? .green : .orange)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(g.title ?? "Group")
+                            Text(g.status == "allowed" ? "Answers @mentions" : "Waiting for you to allow it")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if g.status != "allowed" {
+                            Button("Allow") { Task { await groupAction(g, allow: true) } }
+                        }
+                        Button("Leave", role: .destructive) { Task { await groupAction(g, allow: false) } }
+                    }
+                }
+            } header: {
+                Text("Telegram groups")
+            } footer: {
+                Text("Add your bot to a group, then mention it (@\(status?.botUsername ?? "yourbot") question) or reply to one of its messages. It answers by name. Groups you add it to are allowed automatically; groups added by others wait for you. In groups the bot never uses your private data: only general answers and free/busy times, and it can't change anything. If it ignores @mentions, open @BotFather → /setprivacy → choose your bot → Disable (it still ignores messages that don't mention it).")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -96,6 +122,7 @@ struct TelegramSettingsSection: View {
     private func load() async {
         status = try? await api?.get("/telegram/status")
         users = (try? await api?.get("/users")) ?? []
+        groups = (try? await api?.get("/telegram/groups")) ?? []
     }
 
     private func saveToken() async {
@@ -126,6 +153,18 @@ struct TelegramSettingsSection: View {
     private func setPaused(_ on: Bool) async {
         struct Body: Encodable { let paused: Bool }
         do { status = try await api?.put("/telegram/pause", Body(paused: on)) } catch { self.error = error.localizedDescription }
+    }
+
+    private func groupAction(_ g: TelegramGroup, allow: Bool) async {
+        guard let api else { return }
+        do {
+            if allow {
+                groups = try await api.post("/telegram/groups/\(g.chatId)/allow", [String: String]())
+            } else {
+                try await api.delete("/telegram/groups/\(g.chatId)")
+                groups = (try? await api.get("/telegram/groups")) ?? []
+            }
+        } catch { self.error = error.localizedDescription }
     }
 
     private func setOwner(_ id: Int64?) async {
