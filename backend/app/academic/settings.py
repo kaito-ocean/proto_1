@@ -43,6 +43,8 @@ class AcademicSettings(BaseModel):
     remind_milestones: bool = True
     remind_sessions: bool = True
     remind_flashcards: bool = True
+    weekly_report: bool = True        # Sunday, with the evening review
+    monthly_report: bool = True       # on the 1st, with the evening review
     embed_model: str = "nomic-embed-text"
     whisper_model: str = "small"
     whisper_device: str = Field(default="cpu", pattern="^(cpu|auto|mps)$")

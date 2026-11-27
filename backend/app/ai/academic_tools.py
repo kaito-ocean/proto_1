@@ -1154,6 +1154,69 @@ register(Tool("delete_lecture", "Propose deleting a lecture recording and its tr
               LectureRefArgs, "write", safe(delete_lecture), describe_delete_lecture, destructive=True), W, None)
 
 
+
+# ---------- Phase 8: analytics ----------
+
+from app.academic import analytics as an  # noqa: E402
+
+
+class ReportArgs(ToolArgs):
+    period: Literal["daily", "weekly", "monthly"] = "weekly"
+
+
+def academic_report(ctx: ToolContext, a: ReportArgs) -> dict:
+    fn = {"daily": an.daily, "weekly": an.weekly, "monthly": an.monthly}[a.period]
+    return fn(ctx.db, ctx.tz)
+
+
+def academic_risks(ctx: ToolContext, a) -> dict:
+    return an.risks(ctx.db, ctx.tz)
+
+
+def course_attention(ctx: ToolContext, a) -> dict:
+    return an.course_attention(ctx.db, ctx.tz)
+
+
+class AcademicSettingsArgs(ToolArgs):
+    session_minutes: int | None = Field(default=None, ge=15, le=240)
+    break_minutes: int | None = Field(default=None, ge=0, le=60)
+    max_study_hours_per_day: float | None = Field(default=None, ge=0.5, le=14)
+    reminder_days: list[int] | None = Field(default=None, description="e.g. [7, 3, 1, 0]")
+    course: str | None = Field(default=None, description="With importance: which course")
+    importance: float | None = Field(default=None, ge=0.5, le=2, description="Course importance 0.5–2 (1 = normal)")
+    weekly_report: bool | None = None
+    monthly_report: bool | None = None
+
+
+def update_academic_settings(ctx: ToolContext, a: AcademicSettingsArgs) -> dict:
+    patch = a.model_dump(exclude_none=True, exclude={"course", "importance"})
+    if a.importance is not None:
+        if not a.course:
+            raise ToolError("Which course is the importance for?")
+        imp = dict(acad.get(ctx.db).course_importance)
+        imp[str(actx.find_course(ctx.db, a.course).id)] = a.importance
+        patch["course_importance"] = imp
+    s2 = acad.save(ctx.db, patch)
+    return {"saved": list(patch)}
+
+
+def describe_academic_settings(ctx: ToolContext, a: AcademicSettingsArgs) -> str:
+    parts = [f"{k.replace('_', ' ')} → {v}" for k, v in a.model_dump(exclude_none=True).items()]
+    return "Change academic settings: " + ", ".join(parts)
+
+
+register(Tool("academic_report", "Daily, weekly or monthly academic report (deadlines, completed work, study hours, "
+              "exam prep, remaining work, grades, GPA, consistency, areas to improve) with what it's based on.",
+              ReportArgs, "read", safe(academic_report)), R, None)
+register(Tool("academic_risks", "Am I falling behind? Risks with evidence (overdue, behind on steps, work vs free "
+              "time, declining grades, unprepared exams).", NoArgs, "read", safe(academic_risks)), R, None)
+register(Tool("course_attention", "Which course needs more attention, and why.", NoArgs, "read",
+              safe(course_attention)), R, None)
+register(Tool("update_academic_settings", "Propose changing study session length, breaks, daily study cap, reminder "
+              "days, reports, or a course's importance (user confirms).", AcademicSettingsArgs, "write",
+              safe(update_academic_settings), describe_academic_settings), W, None)
+
+
 from app.ai.routing import register_group  # noqa: E402
 
 register_group("academic", {"academic_overview", "academic_course"},
@@ -1192,3 +1255,6 @@ register_group("lectures", {"list_lectures", "lecture_summary", "search_lectures
                              "correct_transcript", "delete_lecture"},
                r"\b(lecture|recording|recorded|transcri|professor said|prof said|what did (the )?(professor|prof|"
                r"teacher|instructor) say|in class|audio|class today|yesterday's class)")
+register_group("analytics", {"academic_report", "academic_risks", "course_attention", "update_academic_settings"},
+               r"\b(report|behind|falling|risk|attention|struggl|performance|how am i doing|progress|consistent|"
+               r"enough time|spending|weekly|monthly|improve|session length|reminders?|remind me)")

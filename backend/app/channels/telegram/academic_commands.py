@@ -634,3 +634,35 @@ async def lecture_search_cmd(app_state, p, args) -> str:
         return "Nothing found in your lecture transcripts."
     return "<b>In your lectures</b>\n" + "\n\n".join(f"<b>{esc(h.citation())}</b>\n{esc(h.text[:300])}…"
                                                        for h in hits)
+
+
+# ---------- Phase 8: reports & settings ----------
+
+@command("report", perm=Perm.OWNER_READ, category=None, help_text=" [daily|weekly|monthly]: academic report")
+async def report_cmd(app_state, p, args) -> str:
+    from app.academic import analytics as an
+    kind = (args[0].lower() if args else "weekly")
+    if kind not in ("daily", "weekly", "monthly"):
+        return "Use /report daily, /report weekly or /report monthly."
+    with SessionLocal() as db:
+        tz = user_tz(db)
+        if kind == "daily":
+            return await academic_today(app_state, p, [])
+        r = (an.weekly if kind == "weekly" else an.monthly)(db, tz)
+    return f"<b>Your academic {'week' if kind == 'weekly' else 'month'}</b>\n" + md_to_html(an.report_text(kind, r))
+
+
+@command("academic_settings", perm=Perm.OWNER_ADMIN, category=None, help_text=": study and reminder settings")
+async def academic_settings_cmd(app_state, p, args) -> str:
+    from app.academic import settings as acad
+    with SessionLocal() as db:
+        s = acad.get(db)
+    w = s.weights
+    return ("<b>Academic settings</b>\n"
+            f"Study sessions: {s.session_minutes} min + {s.break_minutes} min break, up to {s.max_study_hours_per_day:g} h/day\n"
+            f"Reminders: {', '.join(str(d) for d in s.reminder_days)} days before deadlines/exams\n"
+            f"Priority weights: deadline {w.deadline:g}, grade weight {w.weight:g}, effort {w.effort:g}, "
+            f"difficulty {w.difficulty:g}, progress {w.progress:g}, course {w.course:g}\n"
+            f"Reports: weekly {'on' if s.weekly_report else 'off'}, monthly {'on' if s.monthly_report else 'off'}\n"
+            f"Models: {esc(s.embed_model)} (search), Whisper {esc(s.whisper_model)}\n"
+            "Change them in the app (Settings → Academics) or just tell me, e.g. “make study sessions 45 minutes”.")

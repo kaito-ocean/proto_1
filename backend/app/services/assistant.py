@@ -46,7 +46,7 @@ STATE_KEY = "assistant_state"
 CONVERSATION_CHANNEL = "assistant"
 NUDGE_KINDS = ("study", "canvas", "conflict")
 ASSISTANT_KINDS = ("briefing_morning", "briefing_evening", "checkin", "nudge_study", "nudge_canvas",
-                   "nudge_conflict", "assistant_info")
+                   "nudge_conflict", "assistant_info", "academic_reminder", "academic_report")
 FORWARDED_REMINDERS = ("assignment_due", "task_overdue", "event_soon", "habit")
 BRIEFING_WINDOW = timedelta(hours=3)  # a briefing missed by more than this (Mac asleep, app closed) is skipped
 SKIP_PAUSE_AFTER = 5
@@ -406,7 +406,28 @@ async def briefing(app_state, which: str, now: datetime | None = None, force: bo
     with SessionLocal() as db:
         n = deliver(db, f"briefing_{which}", key, title, text)
         set_state(db, **{f"{which}_done": local.date().isoformat()})
+        if evening and not force:
+            academic_reports(db, local)
     return {"title": title, "body": text} if n else None
+
+
+def academic_reports(db: Session, local: datetime) -> None:
+    """With the evening review: the weekly report on Sundays, the monthly report on the 1st (if switched on)."""
+    try:
+        from app.academic import analytics
+        from app.academic import settings as acad
+        s = acad.get(db)
+        tz = local.tzinfo
+        if s.weekly_report and local.weekday() == 6:
+            r = analytics.weekly(db, tz)
+            deliver(db, "academic_report", f"report:weekly:{local.date().isoformat()}", "Your academic week",
+                    analytics.report_text("weekly", r))
+        if s.monthly_report and local.day == 1:
+            r = analytics.monthly(db, tz)
+            deliver(db, "academic_report", f"report:monthly:{local:%Y-%m}", "Your academic month",
+                    analytics.report_text("monthly", r))
+    except Exception:
+        log.exception("Academic report failed")
 
 
 # ---------- nudges ----------
@@ -561,6 +582,23 @@ def conflict_nudge(s: AssistantSettings, now: datetime) -> int:
     return made
 
 
+def academic_reminders(now: datetime) -> int:
+    """Deadline/exam reminders at your chosen days, overdue steps, flashcards due — one combined message."""
+    try:
+        from app.academic import analytics
+        from app.services import notifications as notif
+        with SessionLocal() as db:
+            tz = user_tz(db)
+            lines = analytics.due_reminders(db, tz, now, daily_plan_reminder_on=notif.get_settings(db).assignments)
+            if lines:
+                deliver(db, "academic_reminder", f"academic:digest:{now:%Y%m%d%H%M}", "Academic reminders",
+                        "\n".join(f"- {x}" for x in lines))
+            return len(lines)
+    except Exception:
+        log.exception("Academic reminders failed")
+        return 0
+
+
 def learn(now: datetime) -> None:
     """Pause study suggestions for a week if the last 5 were skipped or ignored (ignored = no answer in 24 h)."""
     with SessionLocal() as db:
@@ -668,6 +706,7 @@ async def tick(app_state, now: datetime | None = None) -> dict:
                     left -= done["study"]
                 with SessionLocal() as db:
                     _bump(db, local, sum(done.get(k, 0) for k in ("canvas", "conflict", "study")))
+                done["academic_reminders"] = academic_reminders(now)
                 slots = [t for t in checkin_slots(local.date(), s, tz) if t <= local < t + timedelta(minutes=30)]
                 if left > 0 and s.checkin_on and slots:
                     key = slots[-1].isoformat()
