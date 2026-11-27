@@ -32,8 +32,10 @@ fi
 # the same across rebuilds, so macOS doesn't ask again for Keychain access after every update.
 # Without it, fall back to an ad-hoc signature (works, but each rebuild triggers Keychain "Allow" prompts).
 IDENTITY="sudoAI Local Signing"
-if security find-identity -v -p codesigning 2>/dev/null | grep -q "$IDENTITY"; then
-  codesign --force --deep --sign "$IDENTITY" "$APP"
+# A self-signed certificate isn't "trusted" by macOS (no -v here); codesign still uses it and the identity stays stable.
+HASH=$(security find-identity -p codesigning 2>/dev/null | awk -v id="\"$IDENTITY\"" 'index($0, id) {print $2; exit}')
+if [[ -n "$HASH" ]]; then
+  codesign --force --deep --sign "$HASH" "$APP"
   echo "==> Signed with '$IDENTITY'"
 else
   codesign --force --deep --sign - "$APP"
