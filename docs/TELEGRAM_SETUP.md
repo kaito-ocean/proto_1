@@ -18,7 +18,7 @@ Telegram for new messages ("long polling").
 ## 3. Other people
 - Anyone who messages the bot waits for approval. You get **Approve / Reject / Block** buttons in Telegram, and
   they appear in **Users** in the sidebar.
-- Approved people are read-only. Choose what they may ask about (deny by default): general AI questions,
+- Approved people are read-only and can ask one question every 30 seconds (you have no limit). Choose what they may ask about (deny by default): general AI questions,
   free/busy times, event details, tasks, academics, notes, group summaries, Notion. Only you can change anything,
   run programs or manage users.
 - Owner commands (private chat only): `/pending`, `/users`, `/approve`, `/reject`, `/block`, `/unblock`,

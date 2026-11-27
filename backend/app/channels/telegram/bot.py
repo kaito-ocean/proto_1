@@ -26,7 +26,8 @@ from app.services.llm.base import ModelOptions
 
 log = logging.getLogger(__name__)
 
-GUEST_RATE = 8          # messages per minute for non-owners
+GUEST_RATE = 1          # questions per GUEST_WINDOW seconds for everyone except the owner
+GUEST_WINDOW = 30
 OFFSET_KEY = "telegram_offset"
 STATE_KEY = "telegram_state"
 
@@ -213,19 +214,21 @@ class TelegramBot:
             if _get_state().get("paused"):
                 await self.client.send(chat_id, "The assistant is paused right now. Please try again later.")
                 return
-            if not self._rate_ok(principal.telegram_user_id):
-                await self.client.send(chat_id, "You're sending messages quickly. Please wait a minute.")
+            if wait := self._rate_wait(principal.telegram_user_id):
+                await self.client.send(chat_id, f"Please wait {wait} seconds before asking again "
+                                                f"(one question every {GUEST_WINDOW} seconds).")
                 return
         await self._chat(principal, chat_id, text)
 
-    def _rate_ok(self, tg_id: int) -> bool:
+    def _rate_wait(self, tg_id: int) -> int:
+        """0 if this person may ask now (and counts the question), else seconds until they may."""
         q, now = self._recent[tg_id], time.monotonic()
-        while q and now - q[0] > 60:
+        while q and now - q[0] >= GUEST_WINDOW:
             q.popleft()
         if len(q) >= GUEST_RATE:
-            return False
+            return max(1, int(GUEST_WINDOW - (now - q[0]) + 0.999))
         q.append(now)
-        return True
+        return 0
 
     # ---------- group chats ----------
     # The bot answers in a group only when addressed: @mentioned, replied to, or /command@bot. Other group messages
@@ -291,8 +294,9 @@ class TelegramBot:
             if _get_state().get("paused"):
                 await self.client.send(chat_id, mention + "I'm paused right now.", reply_to=msg_id)
                 return
-            if not self._rate_ok(principal.telegram_user_id):
-                await self.client.send(chat_id, mention + "please wait a minute before asking again.", reply_to=msg_id)
+            if wait := self._rate_wait(principal.telegram_user_id):
+                await self.client.send(chat_id, mention + f"please wait {wait} seconds before asking again.",
+                                       reply_to=msg_id)
                 return
         await self._chat(rbac.in_group(principal, chat_id), chat_id, clean, reply_to=msg_id, prefix=mention)
 

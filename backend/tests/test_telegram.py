@@ -182,10 +182,11 @@ def test_pause_and_rate_limit_apply_to_guests_only(tg, monkeypatch):
     tg.run(msg(OWNER, "hello"))
     assert tg.texts(OWNER)[-1] == "hi owner"
     tg.run(msg(OWNER, "/resume"))
+    assert (bot_mod.GUEST_RATE, bot_mod.GUEST_WINDOW) == (1, 30)
     monkeypatch.setattr(bot_mod, "GUEST_RATE", 2)
     tg.client.app.state.llm.script = None
     tg.run(msg(GUEST, "a"), msg(GUEST, "b"), msg(GUEST, "c"))
-    assert "quickly" in tg.texts(GUEST)[-1]
+    assert "wait" in tg.texts(GUEST)[-1] and "seconds" in tg.texts(GUEST)[-1]
 
 
 def test_groups_and_other_bots_are_ignored(tg):
@@ -322,3 +323,30 @@ def test_groups_api(client):
     assert client.post(f"/api/telegram/groups/{GROUP}/allow").json()[0]["status"] == "allowed"
     assert client.delete(f"/api/telegram/groups/{GROUP}").json() == []
     assert client.post("/api/telegram/groups/5/allow").status_code == 404
+
+
+def test_one_question_per_30_seconds_for_others_not_owner(tg, monkeypatch):
+    tg.run(msg(GUEST, "hi"))
+    with SessionLocal() as db:
+        rbac.approve(db, db.scalar(select(AssistantUser.id).where(AssistantUser.telegram_user_id == GUEST)))
+    clock = [1000.0]
+    monkeypatch.setattr(bot_mod.time, "monotonic", lambda: clock[0])
+    llm = tg.client.app.state.llm
+    llm.script = None
+
+    def burst(*steps):  # one bot for all steps so the limiter remembers
+        async def go():
+            b = TelegramBot(tg.client.app.state, transport=httpx.MockTransport(tg.handler))
+            b.client = TelegramClient(GOOD, httpx.MockTransport(tg.handler))
+            b.me = {"id": 1, "is_bot": True, "username": "sudo_test_bot"}
+            for advance, update in steps:
+                clock[0] += advance
+                await b.handle_update(update)
+            await b.client.aclose()
+        asyncio.run(go())
+
+    burst((0, msg(GUEST, "q1")), (10, msg(GUEST, "q2")), (0, msg(OWNER, "o1")), (0, msg(OWNER, "o2")),
+          (20, msg(GUEST, "q3")))
+    guest = tg.texts(GUEST)
+    assert guest[-3] == "Hello, world" and "wait 20 seconds" in guest[-2] and guest[-1] == "Hello, world"
+    assert tg.texts(OWNER)[-2:] == ["Hello, world", "Hello, world"]  # the owner is never limited
