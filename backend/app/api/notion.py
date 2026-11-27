@@ -16,7 +16,7 @@ from app.schemas.school import NoteCreate, NoteOut
 from app.services import school as school_svc
 from app.services.common import Invalid, NotFound
 from app.services.notion.client import NOTION_VERSION, NotionClient, NotionError
-from app.services.notion.convert import blocks_to_markdown, markdown_to_blocks, rich, title_of
+from app.services.notion.convert import blocks_to_markdown, title_of
 from app.services.notion.mapping import ENTITIES, MappingError, schema_properties, suggest, validate
 from app.services.notion.sync import sync_entity
 
@@ -134,49 +134,6 @@ async def get_page(page_id: str, nc: NotionClient = Depends(client)):
             "markdown": blocks_to_markdown(blocks), "truncated": len(blocks) >= 500}
 
 
-class PageCreate(BaseModel):
-    title: str = Field(min_length=1, max_length=2000)
-    markdown: str = Field(default="", max_length=200_000)
-    parent_page_id: str | None = None
-    data_source_id: str | None = None
-
-
-@router.post("/pages", status_code=201)
-async def create_page(data: PageCreate, nc: NotionClient = Depends(client)):
-    """Create a page under a page, or a row in a data source (only its title is set)."""
-    if bool(data.parent_page_id) == bool(data.data_source_id):
-        raise HTTPException(422, "Give exactly one of parent_page_id or data_source_id")
-    try:
-        if data.parent_page_id:
-            parent, props = {"page_id": _id(data.parent_page_id)}, {"title": {"title": rich(data.title)}}
-        else:
-            ds = await nc.get_data_source(_id(data.data_source_id))
-            title_prop = next(n for n, p in schema_properties(ds).items() if p.get("type") == "title")
-            parent, props = {"type": "data_source_id", "data_source_id": data.data_source_id}, {title_prop: {"title": rich(data.title)}}
-        page = await nc.create_page(parent, props, markdown_to_blocks(data.markdown))
-    except NotionError as e:
-        raise _notion_http(e)
-    return {"id": page["id"], "url": page.get("url")}
-
-
-class PageUpdate(BaseModel):
-    title: str | None = Field(default=None, min_length=1, max_length=2000)
-    append_markdown: str | None = Field(default=None, max_length=200_000)
-
-
-@router.patch("/pages/{page_id}")
-async def update_page(page_id: str, data: PageUpdate, nc: NotionClient = Depends(client)):
-    """Supported edits: rename, and append content to the end of the page."""
-    try:
-        page = await nc.get_page(_id(page_id))
-        if data.title:
-            title_prop = next((n for n, p in page.get("properties", {}).items() if p.get("type") == "title"), "title")
-            page = await nc.update_page(page_id, {title_prop: {"title": rich(data.title)}})
-        if data.append_markdown:
-            await nc.append_blocks(page_id, markdown_to_blocks(data.append_markdown))
-    except NotionError as e:
-        raise _notion_http(e)
-    return {"id": page["id"], "url": page.get("url")}
 
 
 class ImportIn(BaseModel):

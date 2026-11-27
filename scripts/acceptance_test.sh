@@ -57,7 +57,11 @@ check "assistant used a tool to read data" "echo '$OUT2' | grep -q '\"type\": \"
 echo "10. Calendar works without Google (and explains how to connect)"
 check "calendar status responds" "api GET /calendar/status | grep -q '\"connected\"'"
 check "free-time search works on local data" "api GET '/calendar/availability?start_date=$(date -v+1d +%Y-%m-%d)&end_date=$(date -v+3d +%Y-%m-%d)&duration=60' | grep -q slots"
-check "connecting without a client file gives a clear message" "api POST /google/connect | grep -q 'Import your Google client file'"
+if api GET /google/status | grep -q '"client_configured":false'; then
+  check "connecting without a client file gives a clear message" "api POST /google/connect | grep -q 'Import your Google client file'"
+else
+  check "Google client configured: status responds" "api GET /google/status | grep -q '\"connected\"'"
+fi
 check "week overview responds" "api GET /calendar/week-overview | grep -q workload"
 
 echo "5. Create data that must survive a restart"

@@ -135,12 +135,6 @@ def test_search_read_import_create(connected, fake):
     assert note["title"] == "Week 3 lecture" and "- straight-line" in note["content"]
     assert connected.get("/api/notion/pages/not-an-id").status_code == 422
 
-    created = connected.post("/api/notion/pages", json={"parent_page_id": pid, "title": "Summary", "markdown": "Hi"})
-    assert created.status_code == 201
-    new_id = created.json()["id"]
-    connected.patch(f"/api/notion/pages/{new_id}", json={"title": "Summary v2", "append_markdown": "- more"})
-    assert fake._title(fake.pages[new_id]) == "Summary v2" and len(fake.blocks[new_id]) == 2
-
 
 # ---------- mappings & sync ----------
 

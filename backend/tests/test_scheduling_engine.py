@@ -115,13 +115,12 @@ def test_analysis_and_api(gc, fake):
     fake.add_event(CAL, "Meeting", at(MON, 10), at(MON, 12))
     fake.add_event(CAL, "Call", at(MON, 11), at(MON, 11, 30))  # overlaps Meeting
     gc.post("/api/calendar/sync")
-    a = gc.get("/api/calendar/analysis", params={"start_date": str(MON), "days": 3}).json()
+    with SessionLocal() as db:
+        a = engine.analyze(db, MON, 3)
     mon = a["days"][0]
     assert mon["events"] == 2 and mon["busy_minutes"] == 120 and mon["conflicts"] == ["Call ↔ Meeting"]
     assert a["busiest_day"].startswith("Monday") and a["conflict_count"] == 1
     assert mon["longest_free"]["minutes"] == 360  # 12:00-18:00
-    fb = gc.get("/api/calendar/free-busy", params={"start": at(MON, 0).isoformat(), "end": at(MON, 23).isoformat()}).json()
-    assert len(fb["busy"]) == 1 and fb["source"] == "google"  # overlapping events merged
     r = gc.get("/api/calendar/availability", params={"start_date": str(MON), "end_date": str(MON), "duration": 60}).json()
     assert r["slots"]
 

@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -117,16 +117,7 @@ async def conflicts(start: datetime, end: datetime, request: Request, exclude_re
 
 from datetime import date as _date  # noqa: E402
 
-from app.integrations.google_calendar.availability_service import google_busy  # noqa: E402
 from app.services import scheduling_engine as engine  # noqa: E402
-
-
-@router.get("/free-busy")
-async def free_busy(start: datetime, end: datetime, request: Request, db: Session = Depends(get_db)):
-    if end <= start:
-        raise HTTPException(422, "end must be after start")
-    busy, source = await google_busy(db, request.app.state.gcal, start, end)
-    return {"busy": [{"start": s, "end": e} for s, e in engine.merge(busy)], "source": source}
 
 
 @router.get("/availability")
@@ -140,22 +131,6 @@ async def availability(request: Request, start_date: _date, end_date: _date,
     return await engine.find_slots(db, request.app.state.gcal, start_date=start_date, end_date=end_date,
                                    duration_min=duration, activity=None if activity == "any" else activity,
                                    earliest=earliest, latest=latest, count=count)
-
-
-@router.get("/free")
-async def free(request: Request, day: _date, after: str | None = None, before: str | None = None,
-               db: Session = Depends(get_db)):
-    await request.app.state.gsync.ensure_fresh()
-    return await engine.free_periods(db, request.app.state.gcal, day, after, before)
-
-
-@router.get("/analysis")
-async def analysis(request: Request, start_date: _date | None = None, days: int = Query(default=7, ge=1, le=31),
-                   db: Session = Depends(get_db)):
-    from app.services.common import local_today
-    await request.app.state.gsync.ensure_fresh()
-    return engine.analyze(db, start_date or local_today(user_tz(db)), days)
-
 
 
 @router.get("/week-overview")

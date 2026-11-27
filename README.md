@@ -86,6 +86,9 @@ scripts/acceptance_test.sh
 ```
 Drives the installed app: startup, chat, persistence, Ollama failure, no leftover processes.
 
+## Cleaning up
+`scripts/clean.sh` deletes build output and caches (about 500 MB); the build scripts recreate them.
+
 ## Tests
 ```bash
 cd backend && uv run pytest
