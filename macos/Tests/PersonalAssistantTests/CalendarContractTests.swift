@@ -47,3 +47,11 @@ private func fixture<T: Decodable>(_ name: String, as: T.Type) throws -> T {
     #expect(r.slots.count == 3 && r.source == "not_connected")
     #expect(r.slots.first?.label == "Monday 09:00–10:30" && r.slots.first?.reasons.first == "within your study hours")
 }
+
+@Test func decodesWeekOverview() throws {
+    let w = try fixture("week_overview", as: WeekOverview.self)
+    #expect(w.calendar.days.count == 7 && w.workload.fits)
+    #expect(w.suggestions.map(\.for) == ["Problem set", "Midterm (Finance)"])
+    #expect(w.suggestions.allSatisfy { $0.slotStart != nil && $0.suggestedSlot != nil })
+    #expect(w.deadlines.first?.course == "Finance")
+}

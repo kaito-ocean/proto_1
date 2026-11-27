@@ -168,6 +168,17 @@ async def analyze_schedule(ctx: ToolContext, a: AnalyzeArgs) -> dict:
     return engine.analyze(ctx.db, a.start_date or ctx.today, a.days)
 
 
+class PlanWeekArgs(ToolArgs):
+    start_date: date | None = Field(default=None, description="Default today")
+    days: int = Field(default=7, ge=3, le=14)
+
+
+async def plan_week(ctx: ToolContext, a: PlanWeekArgs) -> dict:
+    from app.services.week_planner import week_overview
+    await _fresh(ctx)
+    return await week_overview(ctx.db, ctx.gcal, a.start_date or ctx.today, a.days)
+
+
 # ---------- changing ----------
 
 class CreateCalendarEventArgs(ToolArgs):
@@ -370,6 +381,9 @@ CALENDAR_TOOLS = [
          FreeTimeArgs, "read", get_free_time),
     Tool("analyze_schedule", "How busy a day or week is: events, busy and free hours, longest free block, "
          "busiest/lightest days, conflicts, big free blocks.", AnalyzeArgs, "read", analyze_schedule),
+    Tool("plan_week", "Analyze the upcoming week for planning: calendar load, tasks and deadlines due, overdue work, "
+         "habits, goals, whether the work fits, and suggested free slots before each deadline.",
+         PlanWeekArgs, "read", plan_week),
     Tool("create_calendar_event", "Propose adding an event to Google Calendar (user confirms).",
          CreateCalendarEventArgs, "write", create_calendar_event, describe_create, needs_google=True,
          auto_execute=_auto_create),

@@ -16,6 +16,7 @@ struct ScheduleView: View {
     @State private var googleDetail: GoogleEventDetail?
     @State private var newEventStart: Date?
     @State private var findingTime = false
+    @State private var showingWeek = false
     @State private var picked: PickedSlot?
     @State private var syncing = false
     @State private var error: String?
@@ -57,6 +58,16 @@ struct ScheduleView: View {
                 }
             }
         }
+        .sheet(isPresented: $showingWeek) {
+            WeekOverviewSheet(start: mode == .week ? days.first! : cal.startOfDay(for: .now)) { s in
+                Task {
+                    try? await Task.sleep(for: .milliseconds(350))
+                    if let start = s.slotStart {
+                        picked = PickedSlot(start: start, title: s.for, minutes: min(s.minutes, 180))
+                    }
+                }
+            }
+        }
         .sheet(item: $picked) { p in
             NewEventSheet(start: p.start, title: p.title, durationMinutes: p.minutes) { events.dataChanged() }
         }
@@ -72,6 +83,7 @@ struct ScheduleView: View {
             Text(title).font(.title3.weight(.semibold)).padding(.leading, 6)
             Spacer()
             googleControls
+            Button { showingWeek = true } label: { Label("Week overview", systemImage: "chart.bar.doc.horizontal") }
             Button { findingTime = true } label: { Label("Find time", systemImage: "sparkle.magnifyingglass") }
             Button { newEventStart = defaultNewStart } label: { Label("New event", systemImage: "plus") }
         }

@@ -155,3 +155,13 @@ async def analysis(request: Request, start_date: _date | None = None, days: int 
     from app.services.common import local_today
     await request.app.state.gsync.ensure_fresh()
     return engine.analyze(db, start_date or local_today(user_tz(db)), days)
+
+
+
+@router.get("/week-overview")
+async def week_overview(request: Request, start_date: _date | None = None, days: int = Query(default=7, ge=3, le=14),
+                        db: Session = Depends(get_db)):
+    from app.services.common import local_today
+    from app.services.week_planner import week_overview as overview
+    await request.app.state.gsync.ensure_fresh()
+    return await overview(db, request.app.state.gcal, start_date or local_today(user_tz(db)), days)
