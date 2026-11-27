@@ -52,7 +52,7 @@ cd ~/Desktop/sudoAI/backend && uv sync
 ```
 Run the app in development mode (backend from source with hot reload, data in `backend/data/`):
 - **Xcode:** File → Open → `macos/Package.swift`, scheme *PersonalAssistant*, ⌘R; or
-- `scripts/build_app.sh --dev`, then open `dist/sudoAI.app`.
+- `scripts/build_app.sh --dev`, then open `dist/app.noindex/sudoAI.app`.
 
 > **macOS Desktop permission (development builds only):** because the project is in `~/Desktop`, macOS asks
 > whether *sudoAI* may access the Desktop folder the first time each new development build starts
@@ -80,7 +80,7 @@ Runs the tests, packages the backend with PyInstaller, and smoke-tests the resul
 ```bash
 scripts/build_app.sh
 ```
-Release Swift build + bundled backend + icon + ad-hoc signature → `dist/sudoAI.app`.
+Release Swift build + bundled backend + icon + ad-hoc signature → `dist/app.noindex/sudoAI.app` (a folder Spotlight ignores, so only the installed app appears in search).
 ```bash
 scripts/install_app.sh
 ```

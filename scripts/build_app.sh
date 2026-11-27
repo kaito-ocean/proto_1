@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MODE="release"
 [[ "${1:-}" == "--dev" ]] && MODE="debug"
 
-APP="$ROOT/dist/sudoAI.app"
+APP="$ROOT/dist/app.noindex/sudoAI.app"  # .noindex: Spotlight skips it, so only /Applications shows up
 rm -rf "$ROOT/dist/PersonalAssistant.app"  # old name (before v1.0)
 echo "==> Building Swift app ($MODE)"
 swift build --package-path "$ROOT/macos" -c "$MODE"
