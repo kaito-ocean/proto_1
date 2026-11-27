@@ -33,6 +33,9 @@ from app.services import school as school_svc
 from app.services import tasks as tasks_svc
 from app.services.common import Invalid, NotFound, day_bounds, local_today
 from app.services.dashboard import today_summary
+from app.integrations.google_calendar.auth import GoogleAuthError
+from app.integrations.google_calendar.client import GoogleApiError
+from app.integrations.google_calendar.event_service import NeedsScope
 from app.services.notion.client import NotionClient, NotionError
 from app.services.notion.convert import blocks_to_markdown, markdown_to_blocks, rich, title_of
 from app.services.notion.mapping import schema_properties
@@ -47,6 +50,8 @@ class ToolContext:
     db: Session
     tz: ZoneInfo
     notion: NotionClient | None = None
+    gcal: Any = None   # GoogleCalendarClient (None in contexts without Google)
+    gsync: Any = None  # CalendarSync
 
     @property
     def today(self) -> date:
@@ -82,6 +87,9 @@ class Tool:
     describe: Callable[[ToolContext, Any], str] | None = None  # write tools: confirmation text
     destructive: bool = False
     needs_notion: bool = False
+    needs_google: bool = False          # only offered when Google Calendar is connected
+    hide_when_google: bool = False      # replaced by a calendar tool when Google is connected
+    auto_execute: Callable[[ToolContext], bool] | None = None  # write tool that may skip confirmation
 
     def schema(self) -> dict:
         return {"type": "function", "function": {
@@ -621,9 +629,10 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
          UpdateTaskArgs, "write", update_task, describe_update_task),
     Tool("delete_task", "Propose deleting a task (user confirms).", TaskIdArgs, "write", delete_task, describe_delete_task,
          destructive=True),
-    Tool("get_schedule", "Calendar for a date range: events, classes and free time.", GetScheduleArgs, "read", get_schedule),
+    Tool("get_schedule", "Calendar for a date range: events, classes and free time.", GetScheduleArgs, "read", get_schedule,
+         hide_when_google=True),
     Tool("create_event", "Propose adding a calendar event (user confirms).", CreateEventArgs, "write", create_event,
-         describe_create_event),
+         describe_create_event, hide_when_google=True),
     Tool("search_notes", "Find the user's notes (returns ids and previews).", SearchNotesArgs, "read", search_notes),
     Tool("get_note", "Read the full text of one note.", NoteIdArgs, "read", get_note),
     Tool("create_note", "Propose saving a new Markdown note, e.g. a summary or flashcards (user confirms).",
@@ -649,8 +658,10 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
 ]}
 
 
-def tool_schemas(notion_connected: bool) -> list[dict]:
-    return [t.schema() for t in TOOLS.values() if notion_connected or not t.needs_notion]
+def tool_schemas(notion_connected: bool, google_connected: bool = False) -> list[dict]:
+    return [t.schema() for t in TOOLS.values()
+            if (notion_connected or not t.needs_notion) and (google_connected or not t.needs_google)
+            and not (google_connected and t.hide_when_google)]
 
 
 def parse_args(tool: Tool, raw: Any, tz: ZoneInfo) -> ToolArgs:
@@ -659,15 +670,33 @@ def parse_args(tool: Tool, raw: Any, tz: ZoneInfo) -> ToolArgs:
     return tool.args.model_validate(raw or {}, context={"tz": tz})
 
 
+def _as_tool_error(ctx: ToolContext, e: Exception) -> ToolError:
+    if isinstance(e, ToolError):
+        return e
+    ctx.db.rollback()
+    return ToolError(str(e))
+
+
+EXPECTED_ERRORS = (ToolError, NotFound, Invalid, NotionError, GoogleApiError, GoogleAuthError, NeedsScope, ValueError)
+
+
 async def execute(tool: Tool, ctx: ToolContext, args: ToolArgs) -> dict:
     """Run a tool. Raises ToolError with a readable message on any expected failure."""
     try:
         return await tool.run(ctx, args)
-    except (NotFound, Invalid) as e:
-        ctx.db.rollback()
-        raise ToolError(str(e))
-    except NotionError as e:
-        raise ToolError(str(e))
-    except ValueError as e:  # pydantic validation inside services
-        ctx.db.rollback()
-        raise ToolError(str(e))
+    except EXPECTED_ERRORS as e:
+        raise _as_tool_error(ctx, e)
+
+
+def describe(tool: Tool, ctx: ToolContext, args: ToolArgs) -> str:
+    """The confirmation text for a write tool. Same error handling as execute()."""
+    try:
+        return tool.describe(ctx, args) if tool.describe else tool.name
+    except EXPECTED_ERRORS as e:
+        raise _as_tool_error(ctx, e)
+
+
+# Calendar tools live in their own module; registered here so TOOLS is complete.
+from app.ai.calendar_tools import CALENDAR_TOOLS  # noqa: E402
+
+TOOLS.update({t.name: t for t in CALENDAR_TOOLS})

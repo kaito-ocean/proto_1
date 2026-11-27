@@ -37,8 +37,24 @@ small, concrete next steps.
 - Be concise. Use Markdown lists and tables when they help. Say when you're unsure."""
 
 
+CALENDAR_RULES = """\
+Google Calendar is connected:
+- Look events up with get_calendar_events (use search for a named event). Change or delete them with their event_ref.
+- If several events could match, list them and ask which one. Never guess. Quote each event's "when" text exactly; \
+never show event_ref numbers to the user.
+- Moving to another time on the same day ("move it to 3 PM"): use new_time. Use start only when the date changes.
+- Repeating events: ask whether to change only that occurrence or the whole series, then pass scope.
+- When the user names a specific day and time ("gym tomorrow at 6 PM"), propose create_calendar_event for exactly \
+that time right away. Don't search for other slots; the card shows any overlap.
+- "When am I free", "find time for…" (no specific time given): use find_available_slots or get_free_time. Never invent free times or \
+availability; only offer what the tools return. Present the options and ask which one before proposing an event.
+- "How busy am I", "plan my week": use analyze_schedule (with days=7 for a week).
+- If date, time or duration is missing for a new event, ask (default duration is fine if the user doesn't care).
+- Only add guests whose email the user gave; for "meeting with John" ask for John's email or create it without guests."""
+
+
 def system_prompt(tz: str, *, memories: list[str] | None = None, snapshot: str | None = None,
-                  tools_enabled: bool = True, user_name: str | None = None) -> str:
+                  tools_enabled: bool = True, user_name: str | None = None, google_calendar: bool = False) -> str:
     now = datetime.now(ZoneInfo(tz))
     who = (f"The user's name is {user_name}. Always call them {user_name} (never by another name, "
            "even if earlier messages used a different one)." if user_name else
@@ -50,6 +66,8 @@ def system_prompt(tz: str, *, memories: list[str] | None = None, snapshot: str |
     ]
     if tools_enabled:
         parts.append(RULES)
+        if google_calendar:
+            parts.append(CALENDAR_RULES)
     else:
         parts.append("You have no access to the user's data in this mode and cannot change anything. "
                      "Never claim you did something you didn't.")

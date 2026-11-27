@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.ai.prompts import system_prompt
-from app.ai.tools import TOOLS, ToolContext, ToolError, execute, parse_args, tool_schemas
+from app.ai.tools import TOOLS, ToolContext, ToolError, describe, execute, parse_args, tool_schemas
 from app.db.models import ActionStatus, Conversation, Memory, Message, PendingAction, utcnow
 from app.db.session import SessionLocal
 from app.services import settings as settings_svc
@@ -89,7 +89,8 @@ def _call_label(name: str, result: dict | None, error: str | None) -> str:
     return name.replace("_", " ") + (f" ({', '.join(counts)})" if counts else "")
 
 
-async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, notion_client) -> AsyncIterator[dict]:
+async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, notion_client,
+                   gcal=None, gsync=None) -> AsyncIterator[dict]:
     """Yields SSE events: delta, thinking, tool, action, done, error."""
     with SessionLocal() as db:
         tz = user_tz(db)
@@ -97,15 +98,18 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
         memories = [m.content for m in db.scalars(select(Memory).order_by(Memory.id))]
         # Rebuilt for every message, so a name change in Settings applies from the next message on.
         prompt = system_prompt(general.timezone, memories=memories, snapshot=_snapshot(db, tz),
-                               user_name=general.user_name)
+                               user_name=general.user_name, google_calendar=bool(gcal is not None and gcal.auth.connected))
         messages = [{"role": "system", "content": prompt}] + _history(db, conv_id)
         if general.user_name and messages[-1]["role"] == "user":
             # Small models copy names from earlier replies. A note next to the newest message (sent to the
             # model only, never saved) makes a name change in Settings stick immediately.
             messages[-1] = {**messages[-1], "content": messages[-1]["content"]
                             + f"\n\n[Note from the app, not the user: address the user as {general.user_name}.]"}
-        tools = tool_schemas(notion_client is not None)
-        ctx = ToolContext(db=db, tz=tz, notion=notion_client)
+        google_on = bool(gcal is not None and gcal.auth.connected)
+        if google_on and gsync is not None:
+            await gsync.ensure_fresh()  # so cards and answers describe current calendar data
+        tools = tool_schemas(notion_client is not None, google_on)
+        ctx = ToolContext(db=db, tz=tz, notion=notion_client, gcal=gcal, gsync=gsync)
         proposed: dict[str, int] = {}  # dedupe identical proposals within one turn
         last_text_id = None
         wrote_text = False  # separates text from different rounds with a blank line
@@ -166,10 +170,22 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
                             yield {"type": "tool", "name": name, "status": "done", "label": _call_label(name, result, None)}
                         else:
                             key = name + json.dumps(args.model_dump(mode="json"), sort_keys=True)
-                            if key in proposed:
+                            if key not in proposed and tool.auto_execute and tool.auto_execute(ctx):
+                                # The user turned confirmation off for this kind of change: do it now,
+                                # and still show a card (already done) so nothing happens silently.
+                                summary = describe(tool, ctx, args)
+                                result = await execute(tool, ctx, args)
+                                pa = PendingAction(conversation_id=conv_id, message_id=user_msg_id, tool_name=name,
+                                                   arguments=args.model_dump(mode="json", exclude_unset=True),
+                                                   summary=summary[:500], status=ActionStatus.executed, result=result)
+                                db.add(pa)
+                                db.commit()
+                                proposed[key] = pa.id
+                                yield {"type": "action", "action": action_out(pa)}
+                            elif key in proposed:
                                 pa = db.get(PendingAction, proposed[key])
                             else:
-                                summary = tool.describe(ctx, args) if tool.describe else name
+                                summary = describe(tool, ctx, args)
                                 pa = PendingAction(conversation_id=conv_id, message_id=user_msg_id, tool_name=name,
                                                    arguments=args.model_dump(mode="json", exclude_unset=True),
                                                    summary=summary[:500])
@@ -177,8 +193,12 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
                                 db.commit()
                                 proposed[key] = pa.id
                                 yield {"type": "action", "action": action_out(pa)}
-                            result = {"status": "proposed_awaiting_user_confirmation", "action_id": pa.id,
-                                      "summary": pa.summary, "note": "Not done yet. The user must press Confirm."}
+                            # Tell the model the real state of this action.
+                            if pa.status == ActionStatus.executed:
+                                result = {"status": "executed", "summary": pa.summary, **(pa.result or {})}
+                            else:
+                                result = {"status": "proposed_awaiting_user_confirmation", "action_id": pa.id,
+                                          "summary": pa.summary, "note": "Not done yet. The user must press Confirm."}
                     except ValidationError as e:
                         errs = "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()[:5])
                         result = {"error": f"Invalid arguments: {errs}"}
@@ -186,6 +206,11 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
                     except (ToolError, json.JSONDecodeError) as e:
                         result = {"error": str(e)}
                         yield {"type": "tool", "name": name, "status": "error", "label": _call_label(name, None, str(e))}
+                    except Exception:  # never let one tool break the whole reply
+                        log.exception("Tool %s failed unexpectedly", name)
+                        db.rollback()
+                        result = {"error": "That step failed unexpectedly. Tell the user it didn't work; don't retry it."}
+                        yield {"type": "tool", "name": name, "status": "error", "label": f"{name}: failed"}
                 payload = json.dumps(result, default=str)
                 db.add(Message(conversation_id=conv_id, role="tool", tool_name=name, content=payload))
                 db.commit()
@@ -202,7 +227,7 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
         yield {"type": "done", "assistant_message_id": last_text_id}
 
 
-async def resolve_action(action_id: int, confirm: bool, notion_client) -> dict:
+async def resolve_action(action_id: int, confirm: bool, notion_client, gcal=None, gsync=None) -> dict:
     """Run (or cancel) a proposed action and record the real outcome in the conversation."""
     with SessionLocal() as db:
         pa = db.get(PendingAction, action_id)
@@ -218,7 +243,7 @@ async def resolve_action(action_id: int, confirm: bool, notion_client) -> dict:
         else:
             try:
                 args = parse_args(tool, pa.arguments, tz)
-                result = await execute(tool, ToolContext(db=db, tz=tz, notion=notion_client), args)
+                result = await execute(tool, ToolContext(db=db, tz=tz, notion=notion_client, gcal=gcal, gsync=gsync), args)
                 pa.status, pa.result = ActionStatus.executed, result
                 note = {"status": "confirmed_and_executed", "summary": pa.summary, "result": result}
             except (ToolError, ValidationError) as e:

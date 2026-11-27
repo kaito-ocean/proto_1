@@ -93,12 +93,13 @@ async def send_message(conv_id: int, data: SendMessage, request: Request, db: Se
                         max_tokens=ai.max_tokens, context_length=ai.context_length, think=ai.think)
     llm = request.app.state.llm
     notion_client = request.app.state.notion.client
+    gcal, gsync = request.app.state.gcal, request.app.state.gsync
     conv_id, user_msg_id, title = conv.id, user_msg.id, conv.title
 
     async def stream():
         yield _sse({"type": "start", "user_message_id": user_msg_id, "title": title})
         async for event in run_turn(conv_id=conv_id, user_msg_id=user_msg_id, llm=llm, opts=opts,
-                                    notion_client=notion_client):
+                                    notion_client=notion_client, gcal=gcal, gsync=gsync):
             yield _sse(event)
 
     return StreamingResponse(stream(), media_type="text/event-stream",
@@ -110,7 +111,8 @@ async def send_message(conv_id: int, data: SendMessage, request: Request, db: Se
 @router.post("/actions/{action_id}/confirm")
 async def confirm_action(action_id: int, request: Request):
     try:
-        return await resolve_action(action_id, True, request.app.state.notion.client)
+        return await resolve_action(action_id, True, request.app.state.notion.client,
+                                    request.app.state.gcal, request.app.state.gsync)
     except LookupError:
         raise HTTPException(404, "Action not found")
 
@@ -118,7 +120,8 @@ async def confirm_action(action_id: int, request: Request):
 @router.post("/actions/{action_id}/reject")
 async def reject_action(action_id: int, request: Request):
     try:
-        return await resolve_action(action_id, False, request.app.state.notion.client)
+        return await resolve_action(action_id, False, request.app.state.notion.client,
+                                    request.app.state.gcal, request.app.state.gsync)
     except LookupError:
         raise HTTPException(404, "Action not found")
 
