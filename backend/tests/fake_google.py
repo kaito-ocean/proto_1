@@ -289,6 +289,8 @@ class FakeGoogle:
         out = {}
         for item in body.get("items", []):
             cid = item["id"]
+            if cid == "primary":
+                cid = next(c for c, v in self.calendars.items() if v.get("primary"))
             if cid not in self.events:
                 out[cid] = {"errors": [{"domain": "global", "reason": "notFound"}], "busy": []}
                 continue

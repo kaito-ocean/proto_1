@@ -4,6 +4,8 @@ import SwiftUI
 struct NewEventSheet: View {
     @Environment(\.api) private var api
     let start: Date?
+    var title: String = ""
+    var durationMinutes: Int? = nil
     var onSaved: () -> Void
     @State private var calendars: [GoogleCalendarItem]?
     @State private var connected: Bool?
@@ -11,7 +13,8 @@ struct NewEventSheet: View {
     var body: some View {
         Group {
             if connected == true, let calendars {
-                GoogleEventEditor(detail: nil, start: start, calendars: calendars, onSaved: onSaved)
+                GoogleEventEditor(detail: nil, start: start, calendars: calendars, suggestedTitle: title,
+                                  durationMinutes: durationMinutes, onSaved: onSaved)
             } else if connected == false {
                 EventEditor(event: nil, start: start, onSaved: onSaved)
             } else {
@@ -43,6 +46,8 @@ struct GoogleEventEditor: View {
     let detail: GoogleEventDetail?
     let start: Date?
     let calendars: [GoogleCalendarItem]
+    var suggestedTitle: String = ""
+    var durationMinutes: Int? = nil
     var onSaved: () -> Void
 
     static let localCalendar = "__local__"
@@ -186,7 +191,8 @@ struct GoogleEventEditor: View {
         let cal = AppTime.calendar
         calendarId = calendars.first(where: { $0.primary && $0.writable })?.id ?? calendars.first(where: \.writable)?.id ?? Self.localCalendar
         guard let d = detail else {
-            if let start { startAt = start; endAt = start.addingTimeInterval(3600) }
+            title = suggestedTitle
+            if let start { startAt = start; endAt = start.addingTimeInterval(Double((durationMinutes ?? 60) * 60)) }
             startDay = cal.startOfDay(for: startAt)
             endDay = startDay
             weekdays = [weekdayIndex(startAt)]

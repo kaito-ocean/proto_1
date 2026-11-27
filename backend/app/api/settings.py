@@ -34,3 +34,16 @@ def patch_general(patch: GeneralSettingsPatch, db: Session = Depends(get_db)):
         return svc.update_general(db, patch.model_dump(exclude_unset=True))
     except ValidationError as e:
         raise HTTPException(422, e.errors(include_url=False, include_context=False))
+
+
+@router.get("/scheduling")
+def get_scheduling(db: Session = Depends(get_db)):
+    return svc.get_scheduling(db)
+
+
+@router.patch("/scheduling")
+def patch_scheduling(patch: dict, db: Session = Depends(get_db)):
+    try:
+        return svc.update_scheduling(db, patch)
+    except ValidationError as e:
+        raise HTTPException(422, "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()))

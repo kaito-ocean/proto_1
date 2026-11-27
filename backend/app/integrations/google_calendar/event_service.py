@@ -96,7 +96,7 @@ class EventCreateIn(EventFields):
 
 
 def default_calendar_id(db: Session) -> str:
-    pref = settings_svc.get_scheduling(db).default_calendar_id if hasattr(settings_svc, "get_scheduling") else None
+    pref = settings_svc.get_scheduling(db).default_calendar_id
     if pref and (c := db.get(GoogleCalendar, pref)) and c.writable:
         return pref
     primary = db.scalar(select(GoogleCalendar).where(GoogleCalendar.primary.is_(True)))

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Config
 from app.db.models import Setting
-from app.schemas.settings import AISettings, GeneralSettings
+from app.schemas.settings import AISettings, GeneralSettings, SchedulingPreferences
 
 
 def _system_timezone() -> str:
@@ -55,4 +55,17 @@ def get_general(db: Session) -> GeneralSettings:
 def update_general(db: Session, patch: dict) -> GeneralSettings:
     merged = GeneralSettings(**{**get_general(db).model_dump(), **patch})
     _save(db, "general", merged.model_dump())
+    return merged
+
+
+def get_scheduling(db: Session) -> SchedulingPreferences:
+    try:
+        return SchedulingPreferences(**_load(db, "scheduling"))
+    except ValueError:
+        return SchedulingPreferences()
+
+
+def update_scheduling(db: Session, patch: dict) -> SchedulingPreferences:
+    merged = SchedulingPreferences(**{**get_scheduling(db).model_dump(), **patch})
+    _save(db, "scheduling", merged.model_dump())
     return merged

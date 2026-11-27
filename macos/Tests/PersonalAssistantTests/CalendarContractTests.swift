@@ -41,3 +41,9 @@ private func fixture<T: Decodable>(_ name: String, as: T.Type) throws -> T {
 @Test func hexColours() {
     _ = Color(hex: "#4285f4"); _ = Color(hex: nil); _ = Color(hex: "bad")  // never crashes
 }
+
+@Test func decodesAvailability() throws {
+    let r = try fixture("availability", as: AvailabilityResult.self)
+    #expect(r.slots.count == 3 && r.source == "not_connected")
+    #expect(r.slots.first?.label == "Monday 09:00–10:30" && r.slots.first?.reasons.first == "within your study hours")
+}

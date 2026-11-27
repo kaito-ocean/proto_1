@@ -15,6 +15,8 @@ struct ScheduleView: View {
     @State private var editing: EventItem?
     @State private var googleDetail: GoogleEventDetail?
     @State private var newEventStart: Date?
+    @State private var findingTime = false
+    @State private var picked: PickedSlot?
     @State private var syncing = false
     @State private var error: String?
 
@@ -47,6 +49,17 @@ struct ScheduleView: View {
         .sheet(item: Binding(get: { newEventStart.map { IdentifiedDate(date: $0) } }, set: { newEventStart = $0?.date })) {
             NewEventSheet(start: $0.date) { events.dataChanged() }
         }
+        .sheet(isPresented: $findingTime) {
+            FindTimeSheet { slot, title, minutes in
+                Task {  // open the editor once this sheet has closed
+                    try? await Task.sleep(for: .milliseconds(350))
+                    picked = PickedSlot(start: slot.start, title: title, minutes: minutes)
+                }
+            }
+        }
+        .sheet(item: $picked) { p in
+            NewEventSheet(start: p.start, title: p.title, durationMinutes: p.minutes) { events.dataChanged() }
+        }
     }
 
     private var header: some View {
@@ -59,6 +72,7 @@ struct ScheduleView: View {
             Text(title).font(.title3.weight(.semibold)).padding(.leading, 6)
             Spacer()
             googleControls
+            Button { findingTime = true } label: { Label("Find time", systemImage: "sparkle.magnifyingglass") }
             Button { newEventStart = defaultNewStart } label: { Label("New event", systemImage: "plus") }
         }
         .padding()
@@ -187,6 +201,13 @@ struct ScheduleView: View {
 }
 
 struct IdentifiedDate: Identifiable { let date: Date; var id: Date { date } }
+
+struct PickedSlot: Identifiable {
+    let start: Date
+    let title: String
+    let minutes: Int
+    var id: Date { start }
+}
 
 /// Hour grid with one column per day. Overlapping blocks are placed side by side.
 struct TimelineGrid: View {
