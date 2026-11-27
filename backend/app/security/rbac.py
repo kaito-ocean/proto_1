@@ -1,0 +1,234 @@
+"""Role-based access control for the assistant.
+
+The model decides how to answer; this module decides what each person may access or do. Every tool call is
+checked here immediately before it runs (see app.ai.tools.execute), using the verified numeric Telegram id.
+
+Roles
+- SUPER_USER: the configured owner id (or the owner using the Mac app). Computed, never stored.
+- READ_ONLY: approved users; may read only the categories granted to them (deny by default).
+- PENDING: waiting for approval; no AI access, no personal data.
+- BLOCKED: ignored.
+"""
+
+from __future__ import annotations
+
+import enum
+from dataclasses import dataclass, field
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db.models import AssistantUser, Setting, UserAccessLog, UserApprovalRequest, UserPermission, utcnow
+from app.services.common import Invalid, NotFound
+
+
+class Role(str, enum.Enum):
+    SUPER_USER = "super_user"
+    READ_ONLY = "read_only"
+    PENDING = "pending"
+    BLOCKED = "blocked"
+
+
+class Perm(str, enum.Enum):
+    PUBLIC_READ = "PUBLIC_READ"          # general information
+    OWNER_READ = "OWNER_READ"            # owner's personal information, owner only
+    AUTHORIZED_READ = "AUTHORIZED_READ"  # readable by users granted the tool's category
+    OWNER_WRITE = "OWNER_WRITE"          # create / edit / delete data
+    OWNER_EXECUTE = "OWNER_EXECUTE"      # run programs or other consequential actions
+    OWNER_ADMIN = "OWNER_ADMIN"          # users, permissions, integrations, settings
+
+
+class Category(str, enum.Enum):
+    GENERAL_AI = "general_ai"                        # chat with the AI at all
+    CALENDAR_AVAILABILITY = "calendar_availability"  # free/busy only: no titles, places or descriptions
+    CALENDAR_DETAILS = "calendar_details"            # event names, times, places
+    TASKS = "tasks"                                  # tasks and deadlines
+    ACADEMICS = "academics"                          # courses, assignments, exams
+    NOTES_PERSONAL = "notes_personal"                # notes, habits and other personal information
+    GROUP_SUMMARIES = "group_summaries"              # summaries of authorized Telegram groups
+    INTEGRATIONS = "integrations"                    # Notion and other connected services
+
+
+CATEGORY_LABELS = {
+    Category.GENERAL_AI: "General AI questions",
+    Category.CALENDAR_AVAILABILITY: "Calendar availability (free/busy only)",
+    Category.CALENDAR_DETAILS: "Calendar event details",
+    Category.TASKS: "Tasks and deadlines",
+    Category.ACADEMICS: "University assignments and academics",
+    Category.NOTES_PERSONAL: "Notes and personal information",
+    Category.GROUP_SUMMARIES: "Telegram group summaries",
+    Category.INTEGRATIONS: "Other connected integrations (Notion)",
+}
+
+OWNER_SETTING = "telegram_owner_id"
+
+
+@dataclass(frozen=True)
+class Principal:
+    """Who is asking. Built only by the backend from verified data, never from message text."""
+    role: Role
+    telegram_user_id: int | None = None   # None = the owner using the Mac app
+    user_id: int | None = None            # assistant_users.id
+    categories: frozenset[Category] = field(default_factory=frozenset)
+    display: str = "owner"
+
+    @property
+    def is_owner(self) -> bool:
+        return self.role == Role.SUPER_USER
+
+    @staticmethod
+    def local_owner() -> "Principal":
+        return Principal(role=Role.SUPER_USER, display="owner (Mac app)")
+
+
+# ---------- owner id (changeable only from the Mac app's authenticated local API) ----------
+
+def get_owner_id(db: Session) -> int | None:
+    row = db.get(Setting, OWNER_SETTING)
+    return int(row.value) if row and row.value is not None else None
+
+
+def set_owner_id(db: Session, telegram_user_id: int | None) -> None:
+    if telegram_user_id is not None and telegram_user_id <= 0:
+        raise Invalid("A Telegram user id is a positive number")
+    row = db.get(Setting, OWNER_SETTING)
+    if row:
+        row.value = telegram_user_id
+    else:
+        db.add(Setting(key=OWNER_SETTING, value=telegram_user_id))
+    db.commit()
+
+
+# ---------- resolving who's asking ----------
+
+def register(db: Session, telegram_user_id: int, username: str | None = None, display_name: str | None = None,
+             first_message: str | None = None) -> AssistantUser:
+    """First contact creates a PENDING user plus an approval request. Updates names on later contact."""
+    u = db.scalar(select(AssistantUser).where(AssistantUser.telegram_user_id == telegram_user_id))
+    if u is None:
+        u = AssistantUser(telegram_user_id=telegram_user_id, role=Role.PENDING.value)
+        db.add(u)
+        db.flush()
+        if telegram_user_id != get_owner_id(db):
+            db.add(UserApprovalRequest(user_id=u.id, first_message=(first_message or "")[:300] or None))
+    u.username, u.display_name, u.last_seen_at = username, display_name, utcnow()
+    db.commit()
+    return u
+
+
+def resolve(db: Session, telegram_user_id: int) -> Principal:
+    """The principal for a verified Telegram id. Always reads the database: revocations apply immediately."""
+    u = db.scalar(select(AssistantUser).where(AssistantUser.telegram_user_id == telegram_user_id))
+    name = (u.display_name or u.username) if u else None
+    if telegram_user_id == get_owner_id(db):
+        return Principal(role=Role.SUPER_USER, telegram_user_id=telegram_user_id, user_id=u.id if u else None,
+                         display=name or "owner")
+    if u is None:
+        return Principal(role=Role.PENDING, telegram_user_id=telegram_user_id, display="unknown")
+    role = Role(u.role) if u.role in (r.value for r in Role) and u.role != Role.SUPER_USER.value else Role.BLOCKED
+    cats = frozenset(Category(p.category) for p in u.permissions if p.category in Category._value2member_map_) \
+        if role == Role.READ_ONLY else frozenset()
+    return Principal(role=role, telegram_user_id=telegram_user_id, user_id=u.id, categories=cats,
+                     display=name or str(telegram_user_id))
+
+
+# ---------- the decision ----------
+
+def authorize(principal: Principal, permission: Perm, category: Category | None) -> tuple[bool, str]:
+    if principal.role == Role.SUPER_USER:
+        return True, "owner"
+    if principal.role == Role.BLOCKED:
+        return False, "blocked"
+    if principal.role == Role.PENDING:
+        return False, "waiting for the owner's approval"
+    # READ_ONLY
+    if Category.GENERAL_AI not in principal.categories:
+        return False, "no access to the assistant"
+    if permission == Perm.PUBLIC_READ:
+        return True, "public"
+    if permission == Perm.AUTHORIZED_READ and category is not None and category in principal.categories:
+        return True, f"granted {category.value}"
+    if permission == Perm.AUTHORIZED_READ:
+        return False, f"not granted {category.value if category else 'this information'}"
+    return False, "only the owner can do this"
+
+
+def log_access(db: Session, principal: Principal, operation: str, allowed: bool, reason: str,
+               permission: Perm | None = None, category: Category | None = None) -> None:
+    db.add(UserAccessLog(telegram_user_id=principal.telegram_user_id, operation=operation[:100],
+                         permission=permission.value if permission else None,
+                         category=category.value if category else None, allowed=allowed, reason=reason[:300]))
+    db.commit()
+
+
+# ---------- user management (owner only: called from the Mac app API or owner Telegram commands) ----------
+
+def _user(db: Session, user_id: int) -> AssistantUser:
+    u = db.get(AssistantUser, user_id)
+    if u is None:
+        raise NotFound(f"User {user_id} not found")
+    if u.telegram_user_id == get_owner_id(db):
+        raise Invalid("The owner (Super User) can't be changed through user management.")
+    return u
+
+
+def _close_request(db: Session, u: AssistantUser, status: str) -> None:
+    for r in db.scalars(select(UserApprovalRequest).where(UserApprovalRequest.user_id == u.id,
+                                                          UserApprovalRequest.status == "pending")):
+        r.status, r.decided_at = status, utcnow()
+
+
+DEFAULT_GRANTS = (Category.GENERAL_AI,)  # approved users can chat; nothing personal until you grant it
+
+
+def approve(db: Session, user_id: int, categories: list[Category] | None = None) -> AssistantUser:
+    u = _user(db, user_id)
+    u.role, u.approved_at = Role.READ_ONLY.value, utcnow()
+    _close_request(db, u, "approved")
+    db.commit()
+    set_categories(db, user_id, list(categories) if categories is not None else list(DEFAULT_GRANTS))
+    return u
+
+
+def reject(db: Session, user_id: int) -> AssistantUser:
+    u = _user(db, user_id)
+    u.role = Role.BLOCKED.value
+    u.permissions.clear()
+    _close_request(db, u, "rejected")
+    db.commit()
+    return u
+
+
+def block(db: Session, user_id: int) -> AssistantUser:
+    u = _user(db, user_id)
+    u.role = Role.BLOCKED.value
+    db.commit()
+    return u
+
+
+def unblock(db: Session, user_id: int) -> AssistantUser:
+    u = _user(db, user_id)
+    u.role = Role.READ_ONLY.value if u.approved_at else Role.PENDING.value
+    db.commit()
+    return u
+
+
+def revoke(db: Session, user_id: int) -> AssistantUser:
+    """Back to waiting for approval, all permissions removed."""
+    u = _user(db, user_id)
+    u.role, u.approved_at = Role.PENDING.value, None
+    u.permissions.clear()
+    db.commit()
+    return u
+
+
+def set_categories(db: Session, user_id: int, categories: list[Category]) -> AssistantUser:
+    u = _user(db, user_id)
+    if u.role != Role.READ_ONLY.value and categories:
+        raise Invalid("Approve the user before granting access")
+    u.permissions.clear()
+    db.flush()
+    for c in dict.fromkeys(categories):
+        u.permissions.append(UserPermission(category=Category(c).value))
+    db.commit()
+    return u

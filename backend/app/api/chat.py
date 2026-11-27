@@ -32,7 +32,9 @@ def _get_conv(db: Session, conv_id: int) -> Conversation:
 
 @router.get("/conversations", response_model=list[ConversationOut])
 def list_conversations(db: Session = Depends(get_db)):
-    return db.scalars(select(Conversation).order_by(Conversation.updated_at.desc()))
+    """The owner's own conversations (Telegram users' chats are shown under Users & Permissions)."""
+    return db.scalars(select(Conversation).where(Conversation.assistant_user_id.is_(None))
+                      .order_by(Conversation.updated_at.desc()))
 
 
 @router.post("/conversations", response_model=ConversationOut, status_code=201)

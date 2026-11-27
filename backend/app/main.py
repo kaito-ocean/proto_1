@@ -13,7 +13,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app import __version__
 import asyncio
 
-from app.api import ai, calendar, chat, dashboard, google, habits, notifications, notion, schedule, school, settings, tasks
+from app.api import ai, calendar, chat, dashboard, google, users, habits, notifications, notion, schedule, school, settings, tasks
 from app.integrations.google_calendar.auth import GoogleAuth, GoogleAuthError
 from app.integrations.google_calendar.event_service import NeedsScope
 from app.integrations.google_calendar.client import GoogleApiError, GoogleCalendarClient
@@ -157,7 +157,7 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
         return {"app": APP_ID, "version": __version__, "instance_id": instance_id, "status": "ok"}
 
     for router in (tasks.router, chat.router, ai.router, settings.router, schedule.router, school.router,
-                   habits.router, dashboard.router, notion.router, notifications.router, google.router, calendar.router):
+                   habits.router, dashboard.router, notion.router, notifications.router, google.router, calendar.router, users.router):
         app.include_router(router, prefix="/api")
     app.include_router(google.callback_router)  # Google's sign-in redirect (public, state-checked)
     return app

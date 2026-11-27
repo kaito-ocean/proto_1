@@ -12,6 +12,7 @@ import enum
 from datetime import date, datetime, timezone
 
 from sqlalchemy import (
+    BigInteger,
     JSON,
     Boolean,
     Date,
@@ -82,6 +83,10 @@ class Conversation(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(200), default="New conversation")
     model: Mapped[str | None] = mapped_column(String(100))
+    # Who this conversation belongs to: None = the owner using the Mac app; otherwise a Telegram user.
+    assistant_user_id: Mapped[int | None] = mapped_column(ForeignKey("assistant_users.id", ondelete="CASCADE"),
+                                                          index=True)
+    channel: Mapped[str | None] = mapped_column(String(20))  # app | telegram
     messages: Mapped[list[Message]] = relationship(
         back_populates="conversation", cascade="all, delete-orphan", order_by="Message.id"
     )
@@ -350,3 +355,61 @@ class GoogleEvent(Base):
     html_link: Mapped[str | None] = mapped_column(String(1000))
     etag: Mapped[str | None] = mapped_column(String(100))
     updated: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+# ---------- v2: Telegram users and access control ----------
+
+class AssistantUser(TimestampMixin, Base):
+    """A Telegram user who has contacted the assistant.
+
+    `role` holds read_only | pending | blocked. Super User is never stored here: it's computed by comparing the
+    verified Telegram id with the owner id configured in the Mac app, so it can't be granted or removed by
+    user management.
+    """
+
+    __tablename__ = "assistant_users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    telegram_user_id: Mapped[int] = mapped_column(BigInteger, unique=True, index=True)  # numeric, verified by Telegram
+    username: Mapped[str | None] = mapped_column(String(100))      # display only, never trusted
+    display_name: Mapped[str | None] = mapped_column(String(200))  # display only, never trusted
+    role: Mapped[str] = mapped_column(String(20), default="pending")
+    approved_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    last_seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    note: Mapped[str | None] = mapped_column(String(300))
+    permissions: Mapped[list[UserPermission]] = relationship(back_populates="user", cascade="all, delete-orphan")
+
+
+class UserPermission(Base):
+    """One information category a read-only user may access (deny by default: no row = no access)."""
+
+    __tablename__ = "user_permissions"
+    __table_args__ = (UniqueConstraint("user_id", "category", name="uq_user_category"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("assistant_users.id", ondelete="CASCADE"), index=True)
+    category: Mapped[str] = mapped_column(String(40))
+    granted_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    user: Mapped[AssistantUser] = relationship(back_populates="permissions")
+
+
+class UserApprovalRequest(Base):
+    __tablename__ = "user_approval_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("assistant_users.id", ondelete="CASCADE"), index=True)
+    first_message: Mapped[str | None] = mapped_column(String(300))  # what they wrote first, to help you decide
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | approved | rejected
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+class UserAccessLog(Base):
+    """Every authorization decision (tool calls, commands, admin actions). No message content."""
+
+    __tablename__ = "user_access_logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    telegram_user_id: Mapped[int | None] = mapped_column(BigInteger, index=True)  # None = owner in the Mac app
+    operation: Mapped[str] = mapped_column(String(100))   # e.g. tool:create_calendar_event, command:/approve
+    permission: Mapped[str | None] = mapped_column(String(30))
+    category: Mapped[str | None] = mapped_column(String(40))
+    allowed: Mapped[bool] = mapped_column(Boolean)
+    reason: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)

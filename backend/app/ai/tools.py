@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
@@ -36,6 +36,7 @@ from app.services.dashboard import today_summary
 from app.integrations.google_calendar.auth import GoogleAuthError
 from app.integrations.google_calendar.client import GoogleApiError
 from app.integrations.google_calendar.event_service import NeedsScope
+from app.security.rbac import Category, Perm, Principal, authorize, log_access, resolve
 from app.services.notion.client import NotionClient, NotionError
 from app.services.notion.convert import blocks_to_markdown, markdown_to_blocks, rich, title_of
 from app.services.notion.mapping import schema_properties
@@ -52,6 +53,7 @@ class ToolContext:
     notion: NotionClient | None = None
     gcal: Any = None   # GoogleCalendarClient (None in contexts without Google)
     gsync: Any = None  # CalendarSync
+    principal: Principal = field(default_factory=Principal.local_owner)  # who is asking (verified by the backend)
 
     @property
     def today(self) -> date:
@@ -658,10 +660,15 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
 ]}
 
 
-def tool_schemas(notion_connected: bool, google_connected: bool = False) -> list[dict]:
+def tool_schemas(notion_connected: bool, google_connected: bool = False,
+                 principal: Principal | None = None) -> list[dict]:
+    """Tools offered to the model. Filtered by permission too, but that's convenience: the real check is in
+    execute(), immediately before every run."""
+    principal = principal or Principal.local_owner()
     return [t.schema() for t in TOOLS.values()
             if (notion_connected or not t.needs_notion) and (google_connected or not t.needs_google)
-            and not (google_connected and t.hide_when_google)]
+            and not (google_connected and t.hide_when_google)
+            and authorize(principal, *TOOL_PERMISSIONS[t.name])[0]]
 
 
 def parse_args(tool: Tool, raw: Any, tz: ZoneInfo) -> ToolArgs:
@@ -680,8 +687,29 @@ def _as_tool_error(ctx: ToolContext, e: Exception) -> ToolError:
 EXPECTED_ERRORS = (ToolError, NotFound, Invalid, NotionError, GoogleApiError, GoogleAuthError, NeedsScope, ValueError)
 
 
+class NotAllowed(ToolError):
+    """Raised by the authorization check. The message is safe to show the user."""
+
+
+def check_permission(tool: Tool, ctx: ToolContext) -> None:
+    """THE authorization point: runs before every tool execution and every proposal, for every principal.
+    Based only on the verified principal and the tool's fixed classification; nothing from the model."""
+    perm, cat = TOOL_PERMISSIONS[tool.name]
+    p = ctx.principal
+    if p.telegram_user_id is not None:
+        p = resolve(ctx.db, p.telegram_user_id)  # fresh from the database: revocations apply mid-conversation
+    allowed, reason = authorize(p, perm, cat)
+    if not allowed or p.telegram_user_id is not None or perm in (Perm.OWNER_WRITE, Perm.OWNER_EXECUTE, Perm.OWNER_ADMIN):
+        log_access(ctx.db, p, f"tool:{tool.name}", allowed, reason, perm, cat)
+    if not allowed:
+        if perm in (Perm.OWNER_WRITE, Perm.OWNER_EXECUTE, Perm.OWNER_ADMIN):
+            raise NotAllowed("Only the owner can do that. You could ask them to make this change.")
+        raise NotAllowed("You don't have access to that information. The owner can grant it if they wish.")
+
+
 async def execute(tool: Tool, ctx: ToolContext, args: ToolArgs) -> dict:
     """Run a tool. Raises ToolError with a readable message on any expected failure."""
+    check_permission(tool, ctx)
     try:
         return await tool.run(ctx, args)
     except EXPECTED_ERRORS as e:
@@ -689,7 +717,8 @@ async def execute(tool: Tool, ctx: ToolContext, args: ToolArgs) -> dict:
 
 
 def describe(tool: Tool, ctx: ToolContext, args: ToolArgs) -> str:
-    """The confirmation text for a write tool. Same error handling as execute()."""
+    """The confirmation text for a write tool. Checked too: preparing a card can read private data."""
+    check_permission(tool, ctx)
     try:
         return tool.describe(ctx, args) if tool.describe else tool.name
     except EXPECTED_ERRORS as e:
@@ -700,3 +729,33 @@ def describe(tool: Tool, ctx: ToolContext, args: ToolArgs) -> str:
 from app.ai.calendar_tools import CALENDAR_TOOLS  # noqa: E402
 
 TOOLS.update({t.name: t for t in CALENDAR_TOOLS})
+
+
+# ---------- permission classification of every tool ----------
+# Deny by default: a tool missing from this table makes the backend refuse to start.
+R, A, W = Perm.OWNER_READ, Perm.AUTHORIZED_READ, Perm.OWNER_WRITE
+TOOL_PERMISSIONS: dict[str, tuple[Perm, Category | None]] = {
+    # personal overviews mixing many kinds of data: owner only
+    "get_daily_summary": (R, None), "get_weekly_report": (R, None), "plan_week": (R, None),
+    # readable when the category is granted
+    "get_tasks": (A, Category.TASKS),
+    "get_school_assignments": (A, Category.ACADEMICS),
+    "get_schedule": (A, Category.CALENDAR_DETAILS),
+    "get_calendar_events": (A, Category.CALENDAR_DETAILS),
+    "analyze_schedule": (A, Category.CALENDAR_DETAILS),
+    "find_available_slots": (A, Category.CALENDAR_AVAILABILITY),   # times only, no event names
+    "get_free_time": (A, Category.CALENDAR_AVAILABILITY),          # times only, no event names
+    "search_notes": (A, Category.NOTES_PERSONAL), "get_note": (A, Category.NOTES_PERSONAL),
+    "get_habit_progress": (A, Category.NOTES_PERSONAL),
+    "search_notion": (A, Category.INTEGRATIONS), "get_notion_page": (A, Category.INTEGRATIONS),
+    # changes: owner only
+    "create_task": (W, None), "update_task": (W, None), "delete_task": (W, None),
+    "create_event": (W, None), "create_note": (W, None),
+    "create_assignment": (W, None), "update_assignment": (W, None),
+    "log_habit": (W, None), "save_memory": (W, None),
+    "create_notion_page": (W, None), "update_notion_page": (W, None),
+    "create_calendar_event": (W, None), "update_calendar_event": (W, None), "delete_calendar_event": (W, None),
+}
+_missing = set(TOOLS) - set(TOOL_PERMISSIONS)
+if _missing:
+    raise RuntimeError(f"Tools without a permission classification: {sorted(_missing)}")

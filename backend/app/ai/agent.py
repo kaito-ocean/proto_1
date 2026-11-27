@@ -9,10 +9,11 @@ from typing import Any
 from pydantic import ValidationError
 from sqlalchemy import select
 
-from app.ai.prompts import system_prompt
+from app.ai.prompts import guest_system_prompt, system_prompt
 from app.ai.tools import TOOLS, ToolContext, ToolError, describe, execute, parse_args, tool_schemas
 from app.db.models import ActionStatus, Conversation, Memory, Message, PendingAction, utcnow
 from app.db.session import SessionLocal
+from app.security.rbac import Principal
 from app.services import settings as settings_svc
 from app.services.common import user_tz
 from app.services.dashboard import today_summary
@@ -90,17 +91,22 @@ def _call_label(name: str, result: dict | None, error: str | None) -> str:
 
 
 async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, notion_client,
-                   gcal=None, gsync=None) -> AsyncIterator[dict]:
+                   gcal=None, gsync=None, principal: Principal | None = None) -> AsyncIterator[dict]:
     """Yields SSE events: delta, thinking, tool, action, done, error."""
     with SessionLocal() as db:
         tz = user_tz(db)
+        principal = principal or Principal.local_owner()
         general = settings_svc.get_general(db)
-        memories = [m.content for m in db.scalars(select(Memory).order_by(Memory.id))]
+        memories = [m.content for m in db.scalars(select(Memory).order_by(Memory.id))] if principal.is_owner else []
         # Rebuilt for every message, so a name change in Settings applies from the next message on.
-        prompt = system_prompt(general.timezone, memories=memories, snapshot=_snapshot(db, tz),
-                               user_name=general.user_name, google_calendar=bool(gcal is not None and gcal.auth.connected))
+        if principal.is_owner:
+            prompt = system_prompt(general.timezone, memories=memories, snapshot=_snapshot(db, tz),
+                                   user_name=general.user_name,
+                                   google_calendar=bool(gcal is not None and gcal.auth.connected))
+        else:  # guests: no memories, no snapshot of the owner's day, nothing personal in the prompt
+            prompt = guest_system_prompt(general.timezone, principal, owner_name=general.user_name)
         messages = [{"role": "system", "content": prompt}] + _history(db, conv_id)
-        if general.user_name and messages[-1]["role"] == "user":
+        if principal.is_owner and general.user_name and messages[-1]["role"] == "user":
             # Small models copy names from earlier replies. A note next to the newest message (sent to the
             # model only, never saved) makes a name change in Settings stick immediately.
             messages[-1] = {**messages[-1], "content": messages[-1]["content"]
@@ -108,8 +114,8 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
         google_on = bool(gcal is not None and gcal.auth.connected)
         if google_on and gsync is not None:
             await gsync.ensure_fresh()  # so cards and answers describe current calendar data
-        tools = tool_schemas(notion_client is not None, google_on)
-        ctx = ToolContext(db=db, tz=tz, notion=notion_client, gcal=gcal, gsync=gsync)
+        tools = tool_schemas(notion_client is not None, google_on, principal)
+        ctx = ToolContext(db=db, tz=tz, notion=notion_client, gcal=gcal, gsync=gsync, principal=principal)
         proposed: dict[str, int] = {}  # dedupe identical proposals within one turn
         last_text_id = None
         wrote_text = False  # separates text from different rounds with a blank line
@@ -227,7 +233,8 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
         yield {"type": "done", "assistant_message_id": last_text_id}
 
 
-async def resolve_action(action_id: int, confirm: bool, notion_client, gcal=None, gsync=None) -> dict:
+async def resolve_action(action_id: int, confirm: bool, notion_client, gcal=None, gsync=None,
+                         principal: Principal | None = None) -> dict:
     """Run (or cancel) a proposed action and record the real outcome in the conversation."""
     with SessionLocal() as db:
         pa = db.get(PendingAction, action_id)
@@ -243,7 +250,9 @@ async def resolve_action(action_id: int, confirm: bool, notion_client, gcal=None
         else:
             try:
                 args = parse_args(tool, pa.arguments, tz)
-                result = await execute(tool, ToolContext(db=db, tz=tz, notion=notion_client, gcal=gcal, gsync=gsync), args)
+                ctx = ToolContext(db=db, tz=tz, notion=notion_client, gcal=gcal, gsync=gsync,
+                                  principal=principal or Principal.local_owner())
+                result = await execute(tool, ctx, args)  # permission checked again here, by the confirmer
                 pa.status, pa.result = ActionStatus.executed, result
                 note = {"status": "confirmed_and_executed", "summary": pa.summary, "result": result}
             except (ToolError, ValidationError) as e:
