@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.1.0 — 2026-11-27
+**Google Calendar.**
+- Connect your Google account (secure browser sign-in; access key kept in the Keychain; disconnect anytime).
+- Calendar section with Day / Week / Month views of Google events, local events and class times; choose calendars;
+  automatic and manual sync; works offline from the last sync.
+- Create, edit and delete Google events (repeat, reminders, guests, all-day, this event vs whole series).
+- Find time: ranked free slots from your calendars and scheduling preferences (working / study / gym hours,
+  blocked times, buffer, available days). Week overview: load, deadlines, whether it fits, suggestions.
+- Assistant: understands calendar requests ("gym tomorrow at 6", "how busy am I", "find 2 hours to study",
+  "move my dentist to 3", "plan my week"), always via confirm cards, never inventing free time.
+- Settings: Google Calendar and Scheduling sections.
+
 ## v1.0.0 — 2026-11-26
 First complete version of sudoAI.
 

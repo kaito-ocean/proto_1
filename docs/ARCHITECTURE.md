@@ -202,6 +202,37 @@ saved as a new note (via a confirmed `create_note`).
 - **Limitations to know**: the API can't edit every block type, can't change a
   database's column types freely, and only sees shared pages.
 
+## 6b. Google Calendar integration (v1.1)
+
+```
+backend/app/integrations/google_calendar/
+  auth.py                 OAuth for installed apps: PKCE (S256) + state, loopback redirect to this backend
+                          (http://localhost:<port>/), least-privilege scopes, refresh, invalid_grant → reconnect, revoke
+  client.py               REST v3 via httpx: token header, 401 refresh-retry, backoff on 429/403-rate/5xx, paging
+  sync_service.py         calendar list + per-calendar incremental sync (syncToken; 410 → full resync), local copy
+  calendar_service.py     calendars (selection), event details (live refresh, recurrence text)
+  event_service.py        create (client id → duplicate-safe), update (this|series), delete; series reloads
+  availability_service.py freeBusy for selected calendars, offline fallback to the local copy
+backend/app/services/scheduling_engine.py   busy = Google + local + classes + blocked; ranked slots; analysis
+backend/app/services/week_planner.py        week load + tasks/deadlines/habits/goals + checked suggestions
+backend/app/api/google.py, api/calendar.py  connection, sync, events, conflicts, availability, analysis
+backend/app/ai/calendar_tools.py            8 assistant tools (shown when relevant)
+```
+
+- **Credentials:** client file and refresh token in the macOS Keychain (Swift), handed to the backend in memory
+  at startup; the new refresh token is handed to the app once after sign-in. Never in SQLite, logs or prompts.
+- **Source of truth:** Google. Tables `google_calendars` / `google_events` are a cache (one row per occurrence,
+  like Google's singleEvents view), refreshed incrementally; cleared on disconnect.
+- **Repeating events:** changes need scope `this` or `series`; without it the API answers 409 and the assistant
+  tool refuses so the model asks. Series changes re-read the series (`events/{id}/instances`) because occurrence
+  ids embed their start time.
+- **Time zones:** times are sent with the user's IANA zone name so recurring events keep local time across DST;
+  all arithmetic uses zoneinfo and compares elapsed time in UTC.
+- **Assistant:** reading tools return short `event_ref`s and ready-to-quote `when` text (small models copy text
+  more reliably than they convert dates); free time only ever comes from the engine. Live testing with
+  qwen3.5:9b drove several rules: same-day moves use `new_time`, specific times are proposed directly,
+  "N hours for X" uses `find_available_slots`.
+
 ## 7. Native shell & packaging
 
 - **Schema changes**: until Alembic is introduced, startup runs a small forward-only step that adds

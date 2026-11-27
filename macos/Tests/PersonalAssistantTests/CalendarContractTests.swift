@@ -55,3 +55,12 @@ private func fixture<T: Decodable>(_ name: String, as: T.Type) throws -> T {
     #expect(w.suggestions.allSatisfy { $0.slotStart != nil && $0.suggestedSlot != nil })
     #expect(w.deadlines.first?.course == "Finance")
 }
+
+@Test func schedulingPreferencesRoundTrip() throws {
+    var p = try fixture("scheduling_prefs", as: SchedulingPreferences.self)
+    #expect(p.workingHours.start == "08:00" && p.studyHours.count == 2 && p.confirmBeforeCreating)
+    p.defaultCalendarId = nil
+    let obj = try #require(JSONSerialization.jsonObject(with: APIClient.encoder.encode(p)) as? [String: Any])
+    #expect(obj.keys.contains("default_calendar_id") && obj["default_calendar_id"] is NSNull)  // "Primary" clears it
+    #expect((obj["working_hours"] as? [String: String])?["end"] == "22:00")
+}

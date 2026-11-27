@@ -48,6 +48,30 @@ exposed you can add a new secret and delete the old one in the client's page.
    permissions (leave the checkboxes ticked) → you'll see "Google Calendar connected" → return to sudoAI.
 3. Your calendars appear in **Calendar**; pick which ones to show from the **Calendars** menu.
 
+## Using it
+- **Calendar** (sidebar): Day, Week and Month views. Google events use their calendar's colour; all-day events
+  sit in a row under the dates. **Calendars** menu: choose which calendars sudoAI shows and uses.
+  The sync button refreshes now; sudoAI also syncs every 5 minutes and whenever you open the calendar or chat.
+- Click an event for details → **Edit…** / **Delete…** (repeating events ask: this event or the whole series).
+- **New event** (or double-click a time) adds to Google when connected; choose *This Mac only* to keep it local.
+- **Find time**: duration + kind (study / gym / anything) → ranked free slots → **Add…**.
+- **Week overview**: busy vs free per day, what's due, whether it fits, and checked suggestions.
+- **Assistant** examples: "Schedule a gym session tomorrow at 6 PM", "How busy am I tomorrow?",
+  "Find a two-hour window for studying this week", "Move my dentist appointment to 3 PM",
+  "Cancel my Spanish class", "When am I free after 4 PM?", "Analyze my upcoming week and help me plan it".
+  Changes appear as **Confirm / Cancel** cards that show overlaps and invitations; nothing changes in Google
+  until you confirm (creating can skip confirmation if you turn that off in Settings → Scheduling;
+  changes and deletions always ask).
+
+## Scheduling preferences (Settings → Scheduling)
+Free time only counts inside your **working hours** (or **study / gym hours** for those activities), on your
+**available days**, minus **blocked times** and a **buffer** around other events. Also: default calendar,
+default event length, shortest useful free block, and whether the assistant must ask before creating events.
+
+## If Google is unavailable
+sudoAI keeps working: it shows the last synced events (with a note), finds free time from them, and tells you
+what went wrong. Changes need Google to be reachable and are only reported as done after Google confirms.
+
 ## 5. Disconnect
 **Settings → Google Calendar → Disconnect…** revokes sudoAI's access at Google and removes the key from your
 Keychain. Your Google events aren't touched. You can also remove access from Google's side at

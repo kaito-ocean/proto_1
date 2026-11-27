@@ -54,6 +54,12 @@ check "streamed a reply" "echo '$OUT' | grep -q '\"type\": \"delta\"' && echo '$
 OUT2=$(chat "$CONV" "How many open tasks do I have? Use your tools.")
 check "assistant used a tool to read data" "echo '$OUT2' | grep -q '\"type\": \"tool\"'"
 
+echo "10. Calendar works without Google (and explains how to connect)"
+check "calendar status responds" "api GET /calendar/status | grep -q '\"connected\"'"
+check "free-time search works on local data" "api GET '/calendar/availability?start_date=$(date -v+1d +%Y-%m-%d)&end_date=$(date -v+3d +%Y-%m-%d)&duration=60' | grep -q slots"
+check "connecting without a client file gives a clear message" "api POST /google/connect | grep -q 'Import your Google client file'"
+check "week overview responds" "api GET /calendar/week-overview | grep -q workload"
+
 echo "5. Create data that must survive a restart"
 TASK=$(api POST /tasks '{"title":"Acceptance test task (safe to delete)"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
 check "task created" "[[ -n '$TASK' ]]"

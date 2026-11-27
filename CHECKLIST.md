@@ -91,8 +91,21 @@ Legend: [x] done & tested · [ ] not started · [~] in progress
 - [x] "Your name" setting used by the assistant (sticks immediately, even mid-chat) and the greeting
 - [x] Removed unused placeholder code
 
+## v1.1.0 — Google Calendar
+- [x] Phase 1: inspection, plan, Google Cloud requirements
+- [x] Phase 2: OAuth (Desktop client, PKCE, loopback), Keychain hand-off, auto refresh, reconnect on revoke, disconnect + revoke
+- [x] Phase 3: calendar list + incremental sync (sync tokens, 410 recovery, paging, backoff), Calendar Day/Week/Month, colours, all-day row, details
+- [x] Phase 4: create / edit / delete (duplicate-safe ids, read-only calendars, this vs series, guests, reminders, repeat), editor UI
+- [x] Phase 5: free/busy + scheduling engine (preferences, buffer, blocked times, ranking, DST), Find time UI
+- [x] Phase 6: 8 assistant tools with confirm cards; live-tested with qwen3.5:9b and rules fixed from what it got wrong
+- [x] Phase 7: week overview combining calendar, tasks, deadlines, habits, goals; checked suggestions; UI sheet
+- [x] Phase 8: Scheduling settings UI, outage resilience, 121 backend + 32 Swift tests, docs, packaged and acceptance-tested
+- [ ] Phase 9: connect your real Google account and try it in the app (needs the Google Cloud steps in the setup guide)
+- Known quirks: the 9B model sometimes shows internal event numbers in replies; Google's handling of a separately
+  moved occurrence when a whole series' time changes isn't asserted (Google decides).
+
 ## Future (architecture ready, not built)
-- Desktop notifications (add a notification channel), voice input/output, Google Calendar/Gmail,
+- Desktop notifications (add a notification channel), voice input/output, Gmail,
   file/PDF upload and analysis, local semantic search over notes (embeddings via Ollama), Pomodoro,
   finance tracking, iOS app (reuse SwiftUI + backend API), Alembic migrations when the schema needs
   more than new nullable columns, a real Developer ID signature if the app is shared with others.

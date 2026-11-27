@@ -33,6 +33,7 @@ struct SettingsView: View {
             NotificationSettingsSection()
             MemorySettingsSection()
             GoogleSettingsSection()
+            SchedulingSettingsSection()
             NotionSettingsSection()
             backendSection
         }

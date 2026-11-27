@@ -159,3 +159,13 @@ def test_new_time_keeps_the_same_day(gc, fake):
     chat(gc, "x", [[("get_calendar_events", {"search": "dentist"})], "ok"])
     found = tool_results(gc)[0]["events"]
     assert found and found[0]["when"].startswith(at(d, 10).strftime("%a %b %-d"))  # searched without dates, found days ahead
+
+
+def test_chat_keeps_working_when_google_is_down(gc, fake):
+    gc.post("/api/calendar/sync")
+    gc.app.state.gsync.state.synced_at = None  # stale -> the turn tries to sync first
+    fake.fail_next = [503] * 30
+    ev = chat(gc, "what's up today?", [[("get_calendar_events", {})], "Here's your day."])
+    types = [e["type"] for e in ev]
+    assert types[-1] == "done" and "error" not in types  # the reply completes normally
+    assert "503" in gc.get("/api/calendar/status").json()["error"]  # and the problem is visible in Calendar

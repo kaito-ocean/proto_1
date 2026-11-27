@@ -4,7 +4,7 @@ A local-first Mac app: an AI assistant (running on your Mac through Ollama) plus
 schedule, school (courses, assignments, exams), notes, habits, goals, reminders, and optional Notion sync.
 Your data stays in a local SQLite database; nothing is sent to an AI service on the internet.
 
-**Version 1.0.0** — see [CHANGELOG.md](CHANGELOG.md). Packaged app tested from /Applications (23/23 acceptance checks).
+**Version 1.1.0** (Google Calendar) — see [CHANGELOG.md](CHANGELOG.md). Packaged app tested from /Applications (23/23 acceptance checks).
 See [CHECKLIST.md](CHECKLIST.md) for details and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it works.
 
 ## Install (everyday use)
@@ -21,12 +21,16 @@ Your data is in `~/Library/Application Support/sudoAI/` (database and logs). Ins
 reinstalling keeps it. Your Notion token (if any) is in the macOS Keychain.
 
 ## Using it
+- **Calendar:** Day / Week / Month views of your Google Calendar, local events and class times; **Find time**
+  (ranked free slots) and **Week overview** (load, deadlines, suggestions). Connect Google in
+  **Settings → Google Calendar** — see [docs/GOOGLE_CALENDAR_SETUP.md](docs/GOOGLE_CALENDAR_SETUP.md).
 - **⌘N** adds a task, event, note or habit from anywhere. The **bell** shows reminders.
 - **AI Assistant:** ask in plain language — "What's due this week?", "Plan my day",
   "I went to the gym and studied two hours", "Summarize my accounting notes and make 10 flashcards",
   "Give me my weekly report". The assistant looks things up itself; anything that would change your data
   appears as a card with **Confirm / Cancel**, and nothing changes until you confirm.
-- **Settings:** AI model and connection test, time zone, theme, reminders, saved memories, Notion
+- **Settings:** AI model and connection test, time zone, theme, Google Calendar, scheduling preferences,
+  reminders, saved memories, Notion
   ([setup guide](docs/NOTION_SETUP.md)).
 
 ## Development
@@ -71,11 +75,11 @@ Drives the installed app: startup, chat, persistence, Ollama failure, no leftove
 ```bash
 cd backend && uv run pytest
 ```
-66 tests; the AI model and Notion are faked, so no accounts are needed.
+121 tests; the AI model, Notion and Google are faked, so no accounts are needed.
 ```bash
 cd macos && swift test
 ```
-20 tests, including decoding real backend responses.
+32 tests, including decoding real backend responses.
 
 ## Privacy
 - The backend listens on 127.0.0.1 only and requires a per-launch secret that only the app knows.
