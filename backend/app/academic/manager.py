@@ -54,6 +54,12 @@ def study_minutes(db: Session, start: datetime, end: datetime) -> int:
     return sum(r.minutes_done or int((r.end_at - r.start_at).total_seconds() // 60) for r in rows)
 
 
+def study_minutes_course(db: Session, course_id: int, start: datetime, end: datetime) -> int:
+    rows = db.scalars(select(StudySession).where(StudySession.status == "done", StudySession.course_id == course_id,
+                                                 StudySession.start_at >= start, StudySession.start_at < end))
+    return sum(r.minutes_done or int((r.end_at - r.start_at).total_seconds() // 60) for r in rows)
+
+
 def status(db: Session, tz: ZoneInfo, now: datetime | None = None) -> dict:
     """The whole academic picture in a few lines: courses, workload, exams, overdue, reviews, study time."""
     now = now or utcnow()

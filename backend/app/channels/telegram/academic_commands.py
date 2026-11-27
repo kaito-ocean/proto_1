@@ -202,3 +202,102 @@ async def assignment_progress(app_state, p, args) -> str:
     if info["behind_schedule"]:
         lines.append("⚠️ Behind on: " + esc(", ".join(info["behind_schedule"])))
     return "\n".join(lines)
+
+
+# ---------- Phase 4: study planner ----------
+
+def _plan_card(p, plan_id: str, n: int, tz, db) -> list:
+    from app.ai.tools import TOOLS, ToolContext, describe, parse_args
+    from app.channels import guest_chat
+    from app.db.models import PendingAction
+    tool = TOOLS["schedule_study_plan"]
+    raw = {"plan_id": plan_id}
+    summary = describe(tool, ToolContext(db=db, tz=tz, principal=p), parse_args(tool, raw, tz))
+    pa = PendingAction(conversation_id=guest_chat.conversation_for(p), tool_name=tool.name, arguments=raw,
+                       summary=summary[:500])
+    db.add(pa)
+    db.commit()
+    return [[{"text": f"📅 Add {n} sessions to calendar", "callback_data": f"act:{pa.id}:c"},
+             {"text": "Not now", "callback_data": f"act:{pa.id}:x"}]]
+
+
+async def _plan(app_state, p, days: int, replan: bool = False):
+    from app.academic import planner as pl
+    gcal = getattr(app_state, "gcal", None)
+    gcal = gcal if gcal is not None and getattr(gcal.auth, "connected", False) else None
+    with SessionLocal() as db:
+        tz = user_tz(db)
+        missed = pl.mark_missed(db) if replan else []
+        plan = await pl.build(db, gcal, tz, days=days)
+        pid = pl.save_proposal(db, plan)
+        rows = pl.proposal(db, pid) if plan["sessions"] else []
+        lines = [f"<b>Study plan · {esc(plan['window'])}</b>"]
+        if missed:
+            lines.append("Missed (re-planned): " + esc(", ".join(missed)))
+        day = None
+        for r in rows:
+            d = r.start_at.astimezone(tz).strftime("%a %b %-d")
+            if d != day:
+                lines.append(f"\n<b>{d}</b>")
+                day = d
+            lines.append(f"• {r.start_at.astimezone(tz):%H:%M}–{r.end_at.astimezone(tz):%H:%M} {esc(r.title[7:])}")
+        if not rows:
+            lines.append("No free time or nothing to plan in this window.")
+        for sf_ in plan["shortfalls"]:
+            lines.append(f"⚠️ {esc(sf_['title'])}: {sf_['hours_short']} h short before it's due ({esc(sf_['due'])})")
+        buttons = _plan_card(p, pid, len(rows), tz, db) if rows else None
+    return ("\n".join(lines), buttons) if buttons else "\n".join(lines)
+
+
+@command("studyplan", perm=Perm.OWNER_WRITE, category=None, help_text=": plan study sessions for the week")
+@command("plan_week", perm=Perm.OWNER_WRITE, category=None)
+async def plan_week_cmd(app_state, p, args):
+    return await _plan(app_state, p, 7)
+
+
+@command("plan_today", perm=Perm.OWNER_WRITE, category=None, help_text=": study sessions for today")
+async def plan_today_cmd(app_state, p, args):
+    return await _plan(app_state, p, 1)
+
+
+@command("replan", perm=Perm.OWNER_WRITE, category=None, help_text=": re-plan after missed sessions or changes")
+async def replan_cmd(app_state, p, args):
+    return await _plan(app_state, p, 7, replan=True)
+
+
+@command("priorities", help_text=": what to work on first, and why")
+async def priorities_cmd(app_state, p, args) -> str:
+    from app.academic import priority as prio
+    with SessionLocal() as db:
+        tz = user_tz(db)
+        rows = [prio.explain(x, tz) for x in prio.score_all(db, horizon_days=21)[:10]]
+    if not rows:
+        return "Nothing open. 🎉"
+    return "<b>Priorities</b>\n" + "\n".join(
+        f"{i + 1}. <b>{esc(r['title'])}</b> ({esc(r['course'] or '')}) — {r['score']:g} · {esc(r['group'])}\n"
+        f"   <i>{esc(r['why'])}</i>" for i, r in enumerate(rows))
+
+
+@command("study_time", help_text=": study hours this week by course")
+async def study_time_cmd(app_state, p, args) -> str:
+    from datetime import timedelta
+    from sqlalchemy import select
+    from app.db.models import Course, StudySession, utcnow
+    now = utcnow()
+    with SessionLocal() as db:
+        rows = list(db.scalars(select(StudySession).where(StudySession.start_at >= now - timedelta(days=7),
+                                                          StudySession.status.in_(("done", "missed")))))
+        by: dict[str, float] = {}
+        for r in rows:
+            if r.status == "done":
+                c = db.get(Course, r.course_id) if r.course_id else None
+                by[c.name if c else "Other"] = by.get(c.name if c else "Other", 0) + (
+                    r.minutes_done or (r.end_at - r.start_at).seconds // 60) / 60
+        missed = sum(1 for r in rows if r.status == "missed")
+    lines = [f"<b>Study, last 7 days: {round(sum(by.values()), 1)} h</b>"] + [
+        f"• {esc(k)}: {v:.1f} h" for k, v in sorted(by.items(), key=lambda x: -x[1])]
+    if missed:
+        lines.append(f"Missed sessions: {missed} (/replan)")
+    if not by:
+        lines.append("Nothing logged yet. Tell me e.g. “I studied finance for 2 hours”.")
+    return "\n".join(lines)

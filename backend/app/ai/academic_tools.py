@@ -396,6 +396,195 @@ register(Tool("remaining_workload", "How much work is left across open assignmen
               NoArgs, "read", safe(remaining_workload)), A, Category.ACADEMICS)
 
 
+
+# ---------- Phase 4: smart study planner ----------
+
+from datetime import date, timedelta  # noqa: E402
+
+from app.academic import planner as pl  # noqa: E402
+from app.academic import priority as prio  # noqa: E402
+from app.db.models import Course, StudySession, utcnow  # noqa: E402
+
+
+class PrioritiesArgs(ToolArgs):
+    days: int = Field(default=14, ge=1, le=60, description="Look this many days ahead")
+
+
+def study_priorities(ctx: ToolContext, a: PrioritiesArgs) -> dict:
+    rows = [prio.explain(x, ctx.tz) for x in prio.score_all(ctx.db, horizon_days=a.days)]
+    groups: dict[str, list] = {}
+    for r in rows:
+        groups.setdefault(r["group"], []).append(r["title"])
+    return {"ranked": rows[:15], "groups": groups,
+            "how": "score 0-100 from deadline, grade weight, work left vs time left, difficulty, progress and course "
+                   "importance (weights in Settings → Academics). Explain using 'why'."}
+
+
+def _google(ctx: ToolContext):
+    return ctx.gcal if ctx.gcal is not None and getattr(ctx.gcal.auth, "connected", False) else None
+
+
+class PlanArgs(ToolArgs):
+    days: int = Field(default=7, ge=1, le=21, description="1 = today only, 7 = a week")
+    start_date: date | None = Field(default=None, description="Default today")
+    hours_today: float | None = Field(default=None, gt=0, le=14, description="If the user said how long they have today")
+
+
+async def plan_study(ctx: ToolContext, a: PlanArgs) -> dict:
+    plan = await pl.build(ctx.db, _google(ctx), ctx.tz, start=a.start_date, days=a.days, hours_today=a.hours_today)
+    pid = pl.save_proposal(ctx.db, plan)
+    rows = pl.proposal(ctx.db, pid) if plan["sessions"] else []
+    return {"plan_id": pid if rows else None, "window": plan["window"],
+            "sessions": [pl.session_out(r, ctx.tz) for r in rows][:30], "session_count": len(rows),
+            "study_hours": round(sum((r.end_at - r.start_at).total_seconds() for r in rows) / 3600, 1),
+            "not_enough_time": plan["shortfalls"], "top_priorities": plan["priorities"][:5],
+            "next": ("Present the sessions grouped by day with the main reason. Nothing is in the calendar yet: if the "
+                     "user agrees, call schedule_study_plan with this plan_id (or only some session_ids).")
+            if rows else "No free time or no open work in this window; say so."}
+
+
+class SchedulePlanArgs(ToolArgs):
+    plan_id: str
+    session_ids: list[int] | None = Field(default=None, description="Only these sessions; omit = all")
+
+
+async def schedule_study_plan(ctx: ToolContext, a: SchedulePlanArgs) -> dict:
+    return await pl.schedule(ctx.db, a.plan_id, ctx.gcal, ctx.gsync, a.session_ids)
+
+
+def describe_schedule_plan(ctx: ToolContext, a: SchedulePlanArgs) -> str:
+    rows = [r for r in pl.proposal(ctx.db, a.plan_id) if not a.session_ids or r.id in a.session_ids]
+    where = "Google Calendar" if _google(ctx) else "your sudoAI calendar"
+    first = "; ".join(f"{r.start_at.astimezone(ctx.tz):%a %H:%M} {r.title}" for r in rows[:4])
+    return f"Add {len(rows)} study sessions to {where} (existing events untouched): {first}" + (
+        " …" if len(rows) > 4 else "")
+
+
+async def replan_study(ctx: ToolContext, a: PlanArgs) -> dict:
+    missed = pl.mark_missed(ctx.db)
+    stale = pl.stale_future_sessions(ctx.db)
+    out = await plan_study(ctx, a)
+    return {"missed_sessions": missed,
+            "sessions_for_finished_work": [pl.session_out(r, ctx.tz) for r in stale],
+            **out, "replan_note": "Missed sessions were marked; their work is in the new proposal. Sessions for "
+                                  "finished work can be removed with remove_study_session (user confirms)."}
+
+
+class SessionIdArgs(ToolArgs):
+    session_id: int
+
+
+async def remove_study_session(ctx: ToolContext, a: SessionIdArgs) -> dict:
+    return {"removed": await pl.unschedule(ctx.db, a.session_id, ctx.gcal)}
+
+
+def describe_remove_session(ctx: ToolContext, a: SessionIdArgs) -> str:
+    r = ctx.db.get(StudySession, a.session_id)
+    if r is None:
+        raise ToolError(f"No study session {a.session_id}")
+    return f"Remove study session “{r.title}” ({r.start_at.astimezone(ctx.tz):%a %b %-d %H:%M}) and its calendar event"
+
+
+class LogStudyArgs(ToolArgs):
+    minutes: int = Field(ge=5, le=720)
+    assignment: str | None = Field(default=None, description="What was studied (assignment name)")
+    session_id: int | None = Field(default=None, description="A planned session that was done")
+
+
+def log_study_time(ctx: ToolContext, a: LogStudyArgs) -> dict:
+    aid = bd.find_assignment(ctx.db, a.assignment, include_done=True).id if a.assignment else None
+    r = pl.log_study(ctx.db, session_id=a.session_id, assignment_id=aid, minutes=a.minutes)
+    return {"logged": r.title, "minutes": a.minutes}
+
+
+def describe_log_study(ctx: ToolContext, a: LogStudyArgs) -> str:
+    what = a.assignment or (ctx.db.get(StudySession, a.session_id).title if a.session_id and
+                            ctx.db.get(StudySession, a.session_id) else "study")
+    return f"Log {a.minutes} min of study: {what}"
+
+
+class HoursArgs(ToolArgs):
+    hours: float = Field(gt=0, le=14)
+
+
+def what_to_study(ctx: ToolContext, a: HoursArgs) -> dict:
+    return pl.suggest_now(ctx.db, ctx.tz, a.hours)
+
+
+class DaysArgs(ToolArgs):
+    days: int = Field(default=7, ge=1, le=90)
+
+
+def study_time_report(ctx: ToolContext, a: DaysArgs) -> dict:
+    now = utcnow()
+    rows = list(ctx.db.scalars(select(StudySession).where(StudySession.start_at >= now - timedelta(days=a.days),
+                                                          StudySession.start_at <= now)))
+    by_course: dict[str, float] = {}
+    for r in rows:
+        if r.status == "done":
+            name = r.course_id and ctx.db.get(Course, r.course_id)
+            key = name.name if name else "Other"
+            by_course[key] = by_course.get(key, 0) + (r.minutes_done or (r.end_at - r.start_at).seconds // 60) / 60
+    done = sum(1 for r in rows if r.status == "done")
+    missed = sum(1 for r in rows if r.status == "missed")
+    return {"days": a.days, "hours_by_course": {k: round(v, 1) for k, v in by_course.items()},
+            "total_hours": round(sum(by_course.values()), 1), "sessions_done": done, "sessions_missed": missed,
+            "note": "Only study you logged or planned sessions you marked done are counted."}
+
+
+def exam_readiness(ctx: ToolContext, a: DaysArgs) -> dict:
+    from app.academic import manager as mgr
+    from app.db.models import Flashcard
+    now = utcnow()
+    out = []
+    for x in prio.score_all(ctx.db, now, horizon_days=a.days):
+        e = x.assignment
+        if e.kind != "exam" or not e.due_at or e.due_at < now:
+            continue
+        studied = mgr.study_minutes_course(ctx.db, e.course_id, now - timedelta(days=21), now)
+        cards = list(ctx.db.scalars(select(Flashcard).where(Flashcard.course_id == e.course_id)))
+        mastered = sum(1 for c in cards if c.repetitions >= 3 and c.interval_days >= 6)
+        steps = e.milestones
+        done = sum(1 for m in steps if m.done)
+        days_left = (e.due_at - now).total_seconds() / 86400
+        signals = [f"{studied // 60} h {studied % 60} min studied for this course in 3 weeks (logged)",
+                   f"{x.remaining_min // 60} h estimated prep left"]
+        if steps:
+            signals.append(f"prep steps {done}/{len(steps)} done")
+        if cards:
+            signals.append(f"{mastered}/{len(cards)} flashcards well known")
+        risk = ("not started" if studied == 0 and done == 0 else
+                "at risk" if x.remaining_min / 60 > days_left * 2 else "on track")
+        out.append({"exam": e.title, "course": e.course_name, "when": actx.when(e.due_at, ctx.tz),
+                    "days_left": round(days_left, 1), "assessment": risk, "signals": signals})
+    return {"exams": out, "caveat": "Based only on what sudoAI tracks (logged study, steps, flashcards); it can't "
+                                    "see studying you didn't log."}
+
+
+register(Tool("study_priorities", "Ranked open assignments with a 0-100 priority score, group (urgent, important, "
+              "exam preparation, long-term project, overdue, low priority) and the reasons.", PrioritiesArgs, "read",
+              safe(study_priorities)), A, Category.ACADEMICS)
+register(Tool("plan_study", "Plan study sessions in the user's real free time (today or a week): prioritised, split "
+              "into sessions with breaks, before each deadline. Proposes only; nothing goes to the calendar.",
+              PlanArgs, "read", safe(plan_study)), R, None)
+register(Tool("schedule_study_plan", "Propose adding a planned set of study sessions to the calendar (user confirms).",
+              SchedulePlanArgs, "write", safe(schedule_study_plan), describe_schedule_plan), W, None)
+register(Tool("replan_study", "Re-plan after changes (missed sessions, finished work, new or moved deadlines): marks "
+              "missed sessions and proposes a new plan.", PlanArgs, "read", safe(replan_study)), R, None)
+register(Tool("remove_study_session", "Propose removing a study session sudoAI planned, with its calendar event "
+              "(user confirms).", SessionIdArgs, "write", safe(remove_study_session), describe_remove_session,
+              destructive=True), W, None)
+register(Tool("log_study_time", "Propose logging study time (e.g. 'I studied finance for 2 hours') (user confirms).",
+              LogStudyArgs, "write", safe(log_study_time), describe_log_study), W, None)
+register(Tool("what_to_study", "Given the hours the user has now, which assignments to work on and for how long.",
+              HoursArgs, "read", safe(what_to_study)), A, Category.ACADEMICS)
+register(Tool("study_time_report", "Logged study hours by course, sessions done and missed.", DaysArgs, "read",
+              safe(study_time_report)), A, Category.ACADEMICS)
+register(Tool("exam_readiness", "For exams in the next N days: logged study, prep steps, flashcards, prep left, "
+              "and an on track / at risk / not started assessment.", DaysArgs, "read", safe(exam_readiness)),
+         A, Category.ACADEMICS)
+
+
 from app.ai.routing import register_group  # noqa: E402
 
 register_group("academic", {"academic_overview", "academic_course"},
@@ -413,3 +602,9 @@ register_group("assignments", {"assignment_details", "break_down_assignment", "s
                r"\b(break ?down|breakdown|steps?|milestone|subtask|progress|finished|done with|completed|left to|"
                r"remaining|behind|how much work|how much time|reserve|estimate|assignment|project|essay|paper|"
                r"report|problem set|homework|instructions|rubric)")
+register_group("planner", {"study_priorities", "plan_study", "schedule_study_plan", "replan_study",
+                            "remove_study_session", "log_study_time", "what_to_study", "study_time_report",
+                            "exam_readiness"},
+               r"\b(plan|schedule|study|studied|studying|priorit|focus|work on|should i|hours? (available|free)|"
+               r"i have \d|free time|session|replan|re-plan|move my study|prepared|ready for|exam|midterm|final|"
+               r"week|today|tomorrow|falling behind|time)")
