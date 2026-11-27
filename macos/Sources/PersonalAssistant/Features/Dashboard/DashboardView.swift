@@ -13,6 +13,8 @@ struct DashboardView: View {
     @State private var ollamaURL: String?
     @State private var ollamaAction: String?  // "start" | "kill" while working
     @State private var aiError: String?
+    @State private var telegram: TelegramStatus?
+    @State private var telegramBusy = false
     @State private var error: String?
     @State private var checkingAI = false
 
@@ -247,6 +249,7 @@ struct DashboardView: View {
                     .disabled(checkingAI || ollamaAction != nil)
                 powerButton
             }
+            telegramRow
             DisclosureGroup("How to start the AI manually") {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("sudoAI's AI runs in **Ollama**, a separate app on your Mac.")
@@ -264,6 +267,39 @@ struct DashboardView: View {
             }
             .font(.callout)
         }
+    }
+
+    /// The Telegram bot on its own switch: disconnecting it leaves the assistant here untouched.
+    @ViewBuilder private var telegramRow: some View {
+        if let t = telegram, t.configured {
+            Divider().padding(.vertical, 2)
+            HStack(spacing: 8) {
+                Image(systemName: "paperplane.fill").foregroundStyle(t.running ? Color.accentColor : .secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(t.running ? "Telegram bot connected" : "Telegram bot disconnected")
+                    Text(t.running ? "@\(t.botUsername ?? "bot") answers in Telegram" + (t.paused ? " (paused: only you)" : "")
+                                   : "Nobody gets answers in Telegram. The assistant here still works.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if t.running {
+                    Button(telegramBusy ? "Disconnecting…" : "Disconnect") { Task { await setTelegram(false) } }
+                        .disabled(telegramBusy)
+                        .help("Stop the Telegram bot. Your token stays saved; the assistant in this app keeps working.")
+                } else {
+                    Button(telegramBusy ? "Connecting…" : "Connect") { Task { await setTelegram(true) } }
+                        .disabled(telegramBusy)
+                }
+            }
+        }
+    }
+
+    private func setTelegram(_ on: Bool) async {
+        struct Body: Encodable { let enabled: Bool }
+        telegramBusy = true
+        defer { telegramBusy = false }
+        do { telegram = try await api?.put("/telegram/enabled", Body(enabled: on)) }
+        catch { aiError = error.localizedDescription }
     }
 
     @ViewBuilder private var powerButton: some View {
@@ -332,6 +368,7 @@ struct DashboardView: View {
     }
 
     private func checkAI() async {
+        telegram = try? await api?.get("/telegram/status")
         checkingAI = true
         defer { checkingAI = false }
         aiStatus = try? await api?.get("/ai/status")

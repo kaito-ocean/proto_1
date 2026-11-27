@@ -88,6 +88,7 @@ class TelegramBot:
         with SessionLocal() as db:
             owner = rbac.get_owner_id(db)
         return {"configured": self.client is not None, "running": self.running,
+                "enabled": not _get_state().get("disabled"),
                 "bot_username": (self.me or {}).get("username"), "error": self.error,
                 "paused": bool(_get_state().get("paused")), "owner_telegram_id": owner}
 
@@ -110,8 +111,19 @@ class TelegramBot:
         return self.status()
 
     def start(self) -> None:
-        if self.client and not self.running:
+        if self.client and not self.running and not _get_state().get("disabled"):
             self.task = asyncio.create_task(self._loop())
+
+    async def set_enabled(self, on: bool) -> dict:
+        """Disconnect the bot from the assistant (or reconnect it). The token stays saved, the app's own AI keeps
+        working, and the choice survives restarts."""
+        _set_state(disabled=not on)
+        if on:
+            self.error = None
+            self.start()
+        else:
+            await self.stop()
+        return self.status()
 
     async def stop(self) -> None:
         if self.task:

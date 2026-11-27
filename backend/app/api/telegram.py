@@ -23,6 +23,15 @@ class TokenIn(BaseModel):
     validate_token: bool = True
 
 
+class EnabledIn(BaseModel):
+    enabled: bool
+
+
+@router.put("/enabled")
+async def set_enabled(data: EnabledIn, request: Request):
+    return await _bot(request).set_enabled(data.enabled)
+
+
 class PauseIn(BaseModel):
     paused: bool
 

@@ -350,3 +350,20 @@ def test_one_question_per_30_seconds_for_others_not_owner(tg, monkeypatch):
     guest = tg.texts(GUEST)
     assert guest[-3] == "Hello, world" and "wait 20 seconds" in guest[-2] and guest[-1] == "Hello, world"
     assert tg.texts(OWNER)[-2:] == ["Hello, world", "Hello, world"]  # the owner is never limited
+
+
+def test_disconnect_bot_keeps_token_and_app_ai(client):
+    fake = FakeTelegram()
+    client.app.state.telegram.transport = httpx.MockTransport(fake.handler)
+    assert client.put("/api/telegram/token", json={"token": GOOD}).json()["running"] is True
+    off = client.put("/api/telegram/enabled", json={"enabled": False}).json()
+    assert off["running"] is False and off["enabled"] is False and off["configured"] is True
+    # the token arriving again at the next app start doesn't reconnect it
+    st = client.put("/api/telegram/token", json={"token": GOOD, "validate_token": False}).json()
+    assert st["running"] is False and st["enabled"] is False
+    conv = client.post("/api/conversations", json={}).json()["id"]  # the app's own assistant still works
+    r = client.post(f"/api/conversations/{conv}/messages", json={"content": "hi"})
+    assert '"done"' in r.text
+    on = client.put("/api/telegram/enabled", json={"enabled": True}).json()
+    assert on["running"] is True and on["enabled"] is True
+    client.delete("/api/telegram/token")

@@ -6,6 +6,7 @@ struct TelegramStatus: Codable, Sendable, Equatable {
     var botUsername: String?
     var error: String?
     var paused: Bool
+    var enabled: Bool?
     var ownerTelegramId: Int64?
 }
 

@@ -32,6 +32,12 @@ struct TelegramSettingsSection: View {
                 Button(working ? "Checking…" : "Save & Test") { Task { await saveToken() } }
                     .disabled(tokenField.trimmingCharacters(in: .whitespaces).isEmpty || working)
                 if status?.configured == true {
+                    if status?.enabled == false {
+                        Button("Connect") { Task { await setEnabled(true) } }
+                    } else {
+                        Button("Disconnect") { Task { await setEnabled(false) } }
+                            .help("Stop the bot but keep the token. The assistant in this app keeps working.")
+                    }
                     Button("Remove", role: .destructive) { Task { await removeToken() } }
                 }
             }
@@ -133,6 +139,7 @@ struct TelegramSettingsSection: View {
     private var statusText: String {
         guard let s = status else { return "Checking…" }
         if !s.configured { return "Not connected" }
+        if s.enabled == false { return "Disconnected (token kept). Click Connect to turn it back on." }
         if let e = s.error { return e }
         let name = s.botUsername.map { "@\($0)" } ?? "your bot"
         return s.running ? "Online as \(name)\(s.paused ? " (paused)" : "")" : "Stopped"
@@ -179,6 +186,12 @@ struct TelegramSettingsSection: View {
     private func setPaused(_ on: Bool) async {
         struct Body: Encodable { let paused: Bool }
         do { status = try await api?.put("/telegram/pause", Body(paused: on)) } catch { self.error = error.localizedDescription }
+    }
+
+    private func setEnabled(_ on: Bool) async {
+        struct Body: Encodable { let enabled: Bool }
+        do { status = try await api?.put("/telegram/enabled", Body(enabled: on)) }
+        catch { self.error = error.localizedDescription }
     }
 
     private func setSharing(_ on: Bool, inGroups: Bool? = nil, everyone: Bool? = nil) async {
