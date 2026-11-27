@@ -29,6 +29,10 @@ reinstalling keeps it. Your Notion token (if any) is in the macOS Keychain.
   "I went to the gym and studied two hours", "Summarize my accounting notes and make 10 flashcards",
   "Give me my weekly report". The assistant looks things up itself; anything that would change your data
   appears as a card with **Confirm / Cancel**, and nothing changes until you confirm.
+- **Telegram:** talk to your assistant from your phone, approve other people with read-only access you choose,
+  use it in groups by @mentioning it, get group summaries, and start approved programs (always confirmed).
+  See [docs/TELEGRAM_SETUP.md](docs/TELEGRAM_SETUP.md). **Users** in the sidebar shows everyone, their access,
+  conversations and an access log.
 - **Settings:** AI model and connection test, time zone, theme, Google Calendar, scheduling preferences,
   reminders, saved memories, Notion
   ([setup guide](docs/NOTION_SETUP.md)).
@@ -54,8 +58,11 @@ Each rebuild otherwise gets a new temporary signature, and macOS asks again befo
 keys (Google, Notion). A self-made certificate keeps the app's identity stable:
 1. Open **Keychain Access** → menu **Keychain Access → Certificate Assistant → Create a Certificate…**
 2. Name: `sudoAI Local Signing` · Identity Type: **Self-Signed Root** · Certificate Type: **Code Signing** → Create.
-3. Rebuild (`scripts/build_app.sh`). The first launch asks once more; choose **Always Allow**. After that, updates
-   don't ask again.
+3. Rebuild (`scripts/build_app.sh`, which finds the certificate by name even though macOS marks it "not trusted").
+   Choose **Always Allow** when asked.
+   Note: macOS also ties Keychain items to the exact build unless the app is signed with an Apple-issued
+   certificate (a Team ID), so with a self-signed certificate it can still ask after an update. Signing with an
+   Apple Development certificate (free with an Apple ID in Xcode) stops that.
 
 ## Building the release
 ```bash
@@ -93,4 +100,7 @@ cd macos && swift test
 - The backend listens on 127.0.0.1 only and requires a per-launch secret that only the app knows.
 - AI runs in Ollama on this Mac. Notion receives only what you sync or ask the assistant to create.
 - Logs contain request paths and timings, never message text, note content, search terms or tokens.
+- Telegram: messages to the bot travel through Telegram's servers (bot chats aren't end-to-end encrypted).
+  Who may see what is decided by the backend, never by the AI. Group messages are kept only for allowed groups
+  with Summaries on, for 30 days. Access decisions are logged without message content.
 - Don't store other people's confidential information (e.g. student records) in this personal app.

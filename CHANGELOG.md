@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.0.0 — 2026-11-27
+**Telegram bot with owner-controlled access.**
+- Talk to your assistant in Telegram (long polling: works while the Mac and sudoAI are on; token in Keychain).
+- You are the owner (Super User), recognised by your numeric Telegram id; everyone else waits for approval and
+  is read-only with deny-by-default categories. The backend checks permissions before every tool call; the AI
+  model is never the authority. Owner commands, Approve/Reject/Block buttons, Confirm/Cancel for changes.
+- Groups: answers when @mentioned or replied to, by name; group-safe answers only (general knowledge, free/busy),
+  separate history per group; groups need your approval unless you added the bot.
+- Group summaries: messages kept 30 days for allowed groups with Summaries on; summaries on request.
+- Approved programs: start apps or scripts from a list you manage, always confirmed, owner only, no shell.
+- Mac app: Users screen (access, conversations, activity, access log), Settings → Telegram and Programs.
+- Builds signed with a stable local certificate, so Keychain access survives updates.
+
 ## v1.1.0 — 2026-11-27
 **Google Calendar.**
 - Connect your Google account (secure browser sign-in; access key kept in the Keychain; disconnect anytime).

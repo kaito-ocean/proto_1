@@ -413,3 +413,30 @@ class UserAccessLog(Base):
     allowed: Mapped[bool] = mapped_column(Boolean)
     reason: Mapped[str | None] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+
+
+class TelegramGroupMessage(Base):
+    """Text messages from allowed groups where recording is on, kept 30 days for summaries."""
+
+    __tablename__ = "telegram_group_messages"
+    __table_args__ = (UniqueConstraint("chat_id", "message_id", name="uq_group_message"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    chat_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    message_id: Mapped[int] = mapped_column(BigInteger)
+    from_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    from_name: Mapped[str | None] = mapped_column(String(120))
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+
+
+class ApprovedProgram(Base):
+    """A program the owner allowed the assistant to start (fixed path and arguments; no shell)."""
+
+    __tablename__ = "approved_programs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(40), unique=True)
+    path: Mapped[str] = mapped_column(String(1000))
+    args: Mapped[list] = mapped_column(JSON, default=list)
+    description: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    last_run_at: Mapped[datetime | None] = mapped_column(UTCDateTime())

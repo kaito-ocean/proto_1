@@ -104,6 +104,16 @@ Legend: [x] done & tested · [ ] not started · [~] in progress
 - Known quirks: the 9B model sometimes shows internal event numbers in replies; Google's handling of a separately
   moved occurrence when a whole series' time changes isn't asserted (Google decides).
 
+## v2.0.0 — Telegram bot
+- [x] Step 1: RBAC (Super User by Telegram id, read-only users, pending, blocked), categories, tables, 12 required tests
+- [x] Step 2: Telegram long polling, approvals, owner commands and buttons, confirm cards, pause, rate limits
+- [x] Step 3: Users & Permissions screen with conversations and access log
+- [x] Groups: @mention / reply, answers by name, group-safe permissions, group approval
+- [x] Step 4: group summaries (30-day retention, opt-out deletes, guests only for groups they post in)
+- [x] Step 5: approved programs (Mac-app managed list, fixed args, confirm, owner only)
+- [x] Step 6: docs, stable signing, packaged and acceptance-tested
+- [ ] Live test of groups, summaries and programs with the real bot (needs you in Telegram)
+
 ## Future (architecture ready, not built)
 - Desktop notifications (add a notification channel), voice input/output, Gmail,
   file/PDF upload and analysis, local semantic search over notes (embeddings via Ollama), Pomodoro,

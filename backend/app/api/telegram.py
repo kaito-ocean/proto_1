@@ -6,6 +6,8 @@ from pydantic import BaseModel, Field
 
 from app.channels.telegram.bot import TelegramBot, _set_state
 from app.channels.telegram.client import TelegramError
+from app.db.session import SessionLocal
+from app.services import group_messages
 
 router = APIRouter(prefix="/telegram", tags=["telegram"])
 
@@ -50,15 +52,33 @@ def pause(data: PauseIn, request: Request):
 
 @router.get("/groups")
 def groups(request: Request):
-    return [{"chat_id": int(k), "title": v.get("title"), "status": v.get("status")}
-            for k, v in TelegramBot._groups().items()]
+    with SessionLocal() as db:
+        counts = group_messages.counts(db)
+    return [{"chat_id": int(k), "title": v.get("title"), "status": v.get("status"), "record": bool(v.get("record")),
+             "stored_messages": counts.get(int(k), 0)} for k, v in TelegramBot._groups().items()]
+
+
+class RecordIn(BaseModel):
+    record: bool
+
+
+@router.put("/groups/{chat_id}/record")
+def set_record(chat_id: int, data: RecordIn, request: Request):
+    g = TelegramBot._groups().get(str(chat_id))
+    if g is None:
+        raise HTTPException(404, "Unknown group")
+    _bot(request)._save_group(chat_id, g["status"], record=data.record)
+    if not data.record:
+        with SessionLocal() as db:
+            group_messages.forget_group(db, chat_id)  # turning it off also deletes what was kept
+    return groups(request)
 
 
 @router.post("/groups/{chat_id}/allow")
 def allow_group(chat_id: int, request: Request):
     if str(chat_id) not in TelegramBot._groups():
         raise HTTPException(404, "Unknown group")
-    _bot(request)._save_group(chat_id, "allowed")
+    _bot(request)._save_group(chat_id, "allowed", record=True)
     return groups(request)
 
 

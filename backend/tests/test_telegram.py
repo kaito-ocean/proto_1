@@ -317,7 +317,8 @@ def test_group_and_private_histories_are_separate(tg):
 
 def test_groups_api(client):
     client.app.state.telegram._save_group({"id": GROUP, "title": "Study group"}, "pending")
-    assert client.get("/api/telegram/groups").json() == [{"chat_id": GROUP, "title": "Study group", "status": "pending"}]
+    assert client.get("/api/telegram/groups").json() == [
+        {"chat_id": GROUP, "title": "Study group", "status": "pending", "record": False, "stored_messages": 0}]
     assert client.post(f"/api/telegram/groups/{GROUP}/allow").json()[0]["status"] == "allowed"
     assert client.delete(f"/api/telegram/groups/{GROUP}").json() == []
     assert client.post("/api/telegram/groups/5/allow").status_code == 404

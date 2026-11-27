@@ -20,6 +20,7 @@ from app.db.models import AssistantUser, Conversation, Setting, UserApprovalRequ
 from app.db.session import SessionLocal
 from app.security import rbac
 from app.security.rbac import CATEGORY_LABELS, Category, Perm, Principal, Role
+from app.services import group_messages
 from app.services import settings as settings_svc
 from app.services.llm.base import ModelOptions
 
@@ -254,8 +255,14 @@ class TelegramBot:
     async def _group_message(self, msg: dict) -> None:
         text = (msg.get("text") or msg.get("caption") or "").strip()
         addressed, clean = self._addressed(msg, text)
+        g = self._groups().get(str(msg["chat"]["id"])) or {}
+        if g.get("status") == "allowed" and g.get("record") and text and not addressed:
+            frm = msg.get("from") or {}
+            name = " ".join(x for x in (frm.get("first_name"), frm.get("last_name")) if x) or frm.get("username")
+            with SessionLocal() as db:  # kept 30 days, only for summaries the owner asks for
+                group_messages.record(db, msg["chat"]["id"], msg.get("message_id") or 0, frm.get("id"), name, text)
         if not addressed:
-            return  # not for us: not read, not stored
+            return  # not for us
         frm, chat_id, msg_id = msg["from"], msg["chat"]["id"], msg.get("message_id")
         principal, is_new = self._principal(frm, clean)
         if principal.role == Role.BLOCKED:
@@ -297,15 +304,19 @@ class TelegramBot:
         g = self._groups().get(str(chat["id"]))
         return g["status"] if g else "new"
 
-    def _save_group(self, chat: dict | int, status: str | None, title: str | None = None) -> None:
+    def _save_group(self, chat: dict | int, status: str | None, title: str | None = None,
+                    record: bool | None = None) -> None:
         groups = self._groups()
         key = str(chat["id"] if isinstance(chat, dict) else chat)
         if status is None:
             groups.pop(key, None)
+            with SessionLocal() as db:
+                group_messages.forget_group(db, int(key))  # leaving a group deletes what was kept from it
         else:
             old = groups.get(key, {})
             groups[key] = {"title": title or (chat.get("title") if isinstance(chat, dict) else None) or old.get("title")
-                           or "Group", "status": status}
+                           or "Group", "status": status,
+                           "record": bool(old.get("record")) if record is None else record}
         _set_state(groups=groups)
 
     async def _membership(self, upd: dict) -> None:
@@ -322,12 +333,16 @@ class TelegramBot:
         with SessionLocal() as db:
             owner = rbac.get_owner_id(db)
         if owner is not None and frm.get("id") == owner:
-            self._save_group(chat, "allowed")
-            await self.client.send(chat["id"], "Hi! Mention me (@" + esc((self.me or {}).get("username") or "me")
-                                   + ") or reply to my message and I'll answer. In groups I only use general "
-                                   "knowledge and free/busy times, never private information.")
+            self._save_group(chat, "allowed", record=True)
+            await self.client.send(chat["id"], self._hello())
         else:
             await self._ask_owner_about_group(chat, frm)
+
+    def _hello(self) -> str:
+        return ("Hi! Mention me (@" + esc((self.me or {}).get("username") or "me") + ") or reply to my message and "
+                "I'll answer. In groups I only use general knowledge and free/busy times, never private information.\n"
+                f"Note: I keep this group's messages for {group_messages.RETENTION_DAYS} days so my owner can ask for "
+                "summaries. My owner can turn this off.")
 
     async def _ask_owner_about_group(self, chat: dict, frm: dict) -> None:
         self._save_group(chat, "pending")
@@ -621,8 +636,8 @@ class TelegramBot:
                 _, gid, op = data.split(":")
                 title = self._groups().get(gid, {}).get("title", "the group")
                 if op == "allow":
-                    self._save_group(int(gid), "allowed")
-                    await self.client.send(int(gid), "The owner allowed me here. Mention me to ask something.")
+                    self._save_group(int(gid), "allowed", record=True)
+                    await self.client.send(int(gid), self._hello())
                 else:
                     self._save_group(int(gid), None)
                     try:

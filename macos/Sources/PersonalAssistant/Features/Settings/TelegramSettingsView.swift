@@ -86,10 +86,18 @@ struct TelegramSettingsSection: View {
                         Image(systemName: "person.3").foregroundStyle(g.status == "allowed" ? .green : .orange)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(g.title ?? "Group")
-                            Text(g.status == "allowed" ? "Answers @mentions" : "Waiting for you to allow it")
+                            Text(g.status == "allowed"
+                                 ? "Answers @mentions" + (g.record ? " · \(g.storedMessages) messages kept for summaries" : "")
+                                 : "Waiting for you to allow it")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
+                        if g.status == "allowed" {
+                            Toggle("Summaries", isOn: Binding(get: { g.record },
+                                                              set: { on in Task { await setRecord(g, on) } }))
+                                .toggleStyle(.checkbox)
+                                .help("Keep this group's messages for 30 days so you can ask for summaries. Turning it off deletes them.")
+                        }
                         if g.status != "allowed" {
                             Button("Allow") { Task { await groupAction(g, allow: true) } }
                         }
@@ -99,7 +107,7 @@ struct TelegramSettingsSection: View {
             } header: {
                 Text("Telegram groups")
             } footer: {
-                Text("Add your bot to a group, then mention it (@\(status?.botUsername ?? "yourbot") question) or reply to one of its messages. It answers by name. Groups you add it to are allowed automatically; groups added by others wait for you. In groups the bot never uses your private data: only general answers and free/busy times, and it can't change anything. If it ignores @mentions, open @BotFather → /setprivacy → choose your bot → Disable (it still ignores messages that don't mention it).")
+                Text("Add your bot to a group, then mention it (@\(status?.botUsername ?? "yourbot") question) or reply to one of its messages. It answers by name. Groups you add it to are allowed automatically; groups added by others wait for you. In groups the bot never uses your private data: only general answers and free/busy times, and it can't change anything. With Summaries on, the group's messages are kept 30 days (the group is told) and you can ask in a private chat: “summarise Study group today”. For the bot to see all group messages, open @BotFather → /setprivacy → choose your bot → Disable.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -153,6 +161,12 @@ struct TelegramSettingsSection: View {
     private func setPaused(_ on: Bool) async {
         struct Body: Encodable { let paused: Bool }
         do { status = try await api?.put("/telegram/pause", Body(paused: on)) } catch { self.error = error.localizedDescription }
+    }
+
+    private func setRecord(_ g: TelegramGroup, _ on: Bool) async {
+        struct Body: Encodable { let record: Bool }
+        do { groups = try await api?.put("/telegram/groups/\(g.chatId)/record", Body(record: on)) ?? groups }
+        catch { self.error = error.localizedDescription }
     }
 
     private func groupAction(_ g: TelegramGroup, allow: Bool) async {

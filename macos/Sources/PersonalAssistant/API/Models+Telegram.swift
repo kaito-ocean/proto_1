@@ -56,5 +56,16 @@ struct TelegramGroup: Codable, Sendable, Identifiable, Equatable {
     var chatId: Int64
     var title: String?
     var status: String
+    var record: Bool
+    var storedMessages: Int
     var id: Int64 { chatId }
+}
+
+struct ApprovedProgram: Codable, Sendable, Identifiable, Equatable {
+    var id: Int
+    var name: String
+    var path: String
+    var args: [String]
+    var description: String?
+    var lastRunAt: Date?
 }

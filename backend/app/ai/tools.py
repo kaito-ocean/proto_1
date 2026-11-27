@@ -730,6 +730,9 @@ def describe(tool: Tool, ctx: ToolContext, args: ToolArgs) -> str:
 from app.ai.calendar_tools import CALENDAR_TOOLS  # noqa: E402
 
 TOOLS.update({t.name: t for t in CALENDAR_TOOLS})
+from app.ai.extra_tools import EXTRA_TOOLS  # noqa: E402
+
+TOOLS.update({t.name: t for t in EXTRA_TOOLS})
 
 
 # ---------- permission classification of every tool ----------
@@ -756,6 +759,10 @@ TOOL_PERMISSIONS: dict[str, tuple[Perm, Category | None]] = {
     "log_habit": (W, None), "save_memory": (W, None),
     "create_notion_page": (W, None), "update_notion_page": (W, None),
     "create_calendar_event": (W, None), "update_calendar_event": (W, None), "delete_calendar_event": (W, None),
+    # Telegram groups the person may read (guests: only groups they post in; never inside a group chat)
+    "list_telegram_groups": (A, Category.GROUP_SUMMARIES), "get_group_messages": (A, Category.GROUP_SUMMARIES),
+    # approved programs: the owner only, always confirmed, never in group chats
+    "list_programs": (R, None), "run_program": (Perm.OWNER_EXECUTE, None),
 }
 _missing = set(TOOLS) - set(TOOL_PERMISSIONS)
 if _missing:
