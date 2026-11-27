@@ -138,3 +138,10 @@ def test_routing_offers_the_right_tools():
     assert {"update_note", "delete_note"} <= offered("delete my lecture notes")
     assert {"delete_assignment", "delete_course"} <= offered("remove the essay assignment from my course")
     assert {"update_event", "delete_event"} <= offered("cancel my meeting tomorrow")
+
+
+def test_habit_tools_offered_for_common_spellings():
+    from app.ai.routing import select_tools
+    for text in ("edit one of my habbits", "delete my habit", "change my morning routine", "rename my habbit"):
+        assert {"update_habit", "delete_habit", "get_habit_progress"} <= select_tools(
+            [{"role": "user", "content": text}]), text

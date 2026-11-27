@@ -42,7 +42,7 @@ GROUPS: dict[str, tuple[set[str], str]] = {
               r"\b(note|notes|flashcard|summar|study guide|practice question|explain my|write down|"
               r"заметк)"),
     "habits": ({"get_habit_progress", "log_habit", "create_habit", "update_habit", "delete_habit", "unlog_habit"},
-               r"\b(habit|streak|went to|i did|i ran|ran \d|workout|worked out|gym|read \d|meditat|sleep|"
+               r"\b(hab+it|habbits?|routine|streak|went to|i did|i ran|ran \d|workout|worked out|gym|read \d|meditat|sleep|"
                r"walked|exercise|привычк)"),
     "goals": ({"get_goals", "create_goal", "update_goal", "delete_goal"},
               r"\b(goal|target|objective|milestone|aim|resolution|progress on|цел)"),
