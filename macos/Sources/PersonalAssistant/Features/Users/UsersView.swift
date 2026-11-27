@@ -123,6 +123,7 @@ private struct UserDetail: View {
     @State private var messages: [GuestMessage] = []
     @State private var log: [AccessLogEntry] = []
     @State private var confirmBlock = false
+    @State private var scheduleShared = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -147,6 +148,7 @@ private struct UserDetail: View {
             }
         }
         .task(id: user) {
+            scheduleShared = ((try? await api?.get("/telegram/sharing")) as SharingSettings?)?.schedule == true
             messages = (try? await api?.get("/users/\(user.id)/conversation")) ?? []
             log = (try? await api?.get("/access-logs", query: ["telegram_user_id": String(user.telegramUserId)])) ?? []
         }
@@ -204,11 +206,13 @@ private struct UserDetail: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("What can \(user.name) ask about?").font(.headline)
                 ForEach(categories) { c in
-                    Toggle(c.label, isOn: Binding(
-                        get: { user.categories.contains(c.key) },
+                    let shared = scheduleShared && Self.scheduleKeys.contains(c.key) && user.categories.contains("general_ai")
+                    Toggle(c.label + (shared ? " (shared with everyone approved)" : ""), isOn: Binding(
+                        get: { shared || user.categories.contains(c.key) },
                         set: { on in Task { await setCategory(c.key, on) } }))
                         .toggleStyle(.checkbox)
-                        .disabled(user.role != "read_only")
+                        .disabled(user.role != "read_only" || shared)
+                        .help(shared ? "Turn off “Approved people can see my schedule” in Settings → Telegram to choose per person" : "")
                 }
                 Text(user.role == "read_only"
                      ? "Everything is read-only: nobody but you can create, change or delete anything, or run programs. \"General AI chat\" lets them talk to the assistant at all; turn it off to pause just this person."
@@ -237,6 +241,8 @@ private struct UserDetail: View {
             }
         }
     }
+
+    private static let scheduleKeys: Set<String> = ["calendar_details", "calendar_availability"]
 
     private func act(_ op: String) async {
         guard let api else { return }

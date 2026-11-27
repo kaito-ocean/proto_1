@@ -61,6 +61,9 @@ CATEGORY_LABELS = {
 }
 
 OWNER_SETTING = "telegram_owner_id"
+SHARE_SCHEDULE_SETTING = "share_schedule_with_approved"
+SHARE_SCHEDULE_GROUPS_SETTING = "share_schedule_in_groups"
+SCHEDULE = frozenset({Category.CALENDAR_DETAILS, Category.CALENDAR_AVAILABILITY})
 
 
 @dataclass(frozen=True)
@@ -72,6 +75,7 @@ class Principal:
     categories: frozenset[Category] = field(default_factory=frozenset)
     display: str = "owner"
     group_chat_id: int | None = None      # set when asking inside a Telegram group: replies are seen by everyone
+    group_extra: frozenset[Category] = field(default_factory=frozenset)  # owner allowed these in groups too
 
     @property
     def is_owner(self) -> bool:
@@ -105,6 +109,33 @@ def set_owner_id(db: Session, telegram_user_id: int | None) -> None:
     db.commit()
 
 
+def schedule_shared(db: Session) -> bool:
+    """Owner's choice (Mac app only): every approved person may see the calendar, event details included."""
+    row = db.get(Setting, SHARE_SCHEDULE_SETTING)
+    return bool(row and row.value)
+
+
+def schedule_in_groups(db: Session) -> bool:
+    """Owner's choice: event details may also be answered inside group chats (every member sees the reply)."""
+    row = db.get(Setting, SHARE_SCHEDULE_GROUPS_SETTING)
+    return bool(row and row.value)
+
+
+def _set_flag(db: Session, key: str, on: bool) -> None:
+    row = db.get(Setting, key)
+    if row:
+        row.value = bool(on)
+    else:
+        db.add(Setting(key=key, value=bool(on)))
+    db.commit()
+
+
+def set_schedule_shared(db: Session, on: bool, in_groups: bool | None = None) -> None:
+    _set_flag(db, SHARE_SCHEDULE_SETTING, on)
+    if in_groups is not None:
+        _set_flag(db, SHARE_SCHEDULE_GROUPS_SETTING, in_groups)
+
+
 # ---------- resolving who's asking ----------
 
 def register(db: Session, telegram_user_id: int, username: str | None = None, display_name: str | None = None,
@@ -126,16 +157,19 @@ def resolve(db: Session, telegram_user_id: int) -> Principal:
     """The principal for a verified Telegram id. Always reads the database: revocations apply immediately."""
     u = db.scalar(select(AssistantUser).where(AssistantUser.telegram_user_id == telegram_user_id))
     name = (u.display_name or u.username) if u else None
+    extra = frozenset({Category.CALENDAR_DETAILS}) if schedule_shared(db) and schedule_in_groups(db) else frozenset()
     if telegram_user_id == get_owner_id(db):
         return Principal(role=Role.SUPER_USER, telegram_user_id=telegram_user_id, user_id=u.id if u else None,
-                         display=name or "owner")
+                         display=name or "owner", group_extra=extra)
     if u is None:
         return Principal(role=Role.PENDING, telegram_user_id=telegram_user_id, display="unknown")
     role = Role(u.role) if u.role in (r.value for r in Role) and u.role != Role.SUPER_USER.value else Role.BLOCKED
     cats = frozenset(Category(p.category) for p in u.permissions if p.category in Category._value2member_map_) \
         if role == Role.READ_ONLY else frozenset()
+    if Category.GENERAL_AI in cats and schedule_shared(db):
+        cats |= SCHEDULE  # (in group chats, GROUP_SAFE still limits this to free/busy)
     return Principal(role=role, telegram_user_id=telegram_user_id, user_id=u.id, categories=cats,
-                     display=name or str(telegram_user_id))
+                     display=name or str(telegram_user_id), group_extra=extra)
 
 
 def in_group(principal: Principal, chat_id: int) -> Principal:
@@ -161,7 +195,7 @@ def authorize(principal: Principal, permission: Perm, category: Category | None)
     if principal.group_chat_id is not None and principal.role in (Role.SUPER_USER, Role.READ_ONLY):
         if permission == Perm.PUBLIC_READ:
             ok = principal.is_owner or Category.GENERAL_AI in principal.categories
-        elif permission == Perm.AUTHORIZED_READ and category in GROUP_SAFE:
+        elif permission == Perm.AUTHORIZED_READ and category in GROUP_SAFE | principal.group_extra:
             ok = principal.is_owner or (Category.GENERAL_AI in principal.categories and category in principal.categories)
         else:
             ok = False

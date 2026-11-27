@@ -69,3 +69,5 @@ struct ApprovedProgram: Codable, Sendable, Identifiable, Equatable {
     var description: String?
     var lastRunAt: Date?
 }
+
+struct SharingSettings: Codable, Sendable, Equatable { var schedule: Bool; var scheduleInGroups: Bool? }

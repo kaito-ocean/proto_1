@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 from app.channels.telegram.bot import TelegramBot, _set_state
 from app.channels.telegram.client import TelegramError
 from app.db.session import SessionLocal
+from app.security import rbac
+from app.security.rbac import Principal
 from app.services import group_messages
 
 router = APIRouter(prefix="/telegram", tags=["telegram"])
@@ -92,3 +94,25 @@ async def leave_group(chat_id: int, request: Request):
         except TelegramError:
             pass  # already gone
     return groups(request)
+
+
+class SharingIn(BaseModel):
+    schedule: bool
+    schedule_in_groups: bool | None = None
+
+
+@router.get("/sharing")
+def get_sharing():
+    with SessionLocal() as db:
+        return {"schedule": rbac.schedule_shared(db), "schedule_in_groups": rbac.schedule_in_groups(db)}
+
+
+@router.put("/sharing")
+def set_sharing(data: SharingIn):
+    with SessionLocal() as db:
+        rbac.set_schedule_shared(db, data.schedule, data.schedule_in_groups)
+        on = lambda b: "on" if b else "off"  # noqa: E731
+        rbac.log_access(db, Principal.local_owner(),
+                        f"admin:share_schedule:{on(data.schedule)}:groups_{on(rbac.schedule_in_groups(db))}", True,
+                        "owner (Mac app)", rbac.Perm.OWNER_ADMIN)
+    return get_sharing()

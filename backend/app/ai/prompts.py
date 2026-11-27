@@ -92,14 +92,18 @@ def guest_system_prompt(tz: str, principal, owner_name: str | None = None) -> st
     now = datetime.now(ZoneInfo(tz))
     owner = owner_name or "the owner"
     if principal.group_chat_id is not None:
-        from app.security.rbac import GROUP_SAFE
-        cats = GROUP_SAFE if principal.is_owner else principal.categories & GROUP_SAFE
+        from app.security.rbac import GROUP_SAFE, Category
+        safe = GROUP_SAFE | principal.group_extra
+        cats = safe if principal.is_owner else principal.categories & safe
         allowed = [CATEGORY_LABELS[c] for c in cats]
         who = (f"{owner} (the owner)" if principal.is_owner else f"{principal.display}, a guest of {owner}'s")
+        private = "tasks, notes, memories" + ("" if Category.CALENDAR_DETAILS in cats else ", event details")
         intro = (f"You are sudoAI, {owner}'s personal assistant, answering in a Telegram GROUP chat. Everything you "
                  f"write is visible to every member. The message is from {who}. Never share {owner}'s private "
-                 "information here (tasks, notes, event details, memories); you have no access to it in groups. "
-                 "Don't greet the person by name: the app adds their name in front of your reply.")
+                 f"information here ({private}); you have no access to it in groups. "
+                 + (f"{owner} has chosen to share their calendar, event details included, with this group. "
+                    if Category.CALENDAR_DETAILS in cats else "")
+                 + "Don't greet the person by name: the app adds their name in front of your reply.")
     else:
         allowed = [CATEGORY_LABELS[c] for c in principal.categories]
         intro = (f"You are sudoAI, {owner}'s personal assistant. You are talking with {principal.display}, a guest "

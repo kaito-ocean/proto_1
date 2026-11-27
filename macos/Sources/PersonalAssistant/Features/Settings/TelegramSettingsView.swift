@@ -7,6 +7,7 @@ struct TelegramSettingsSection: View {
     @State private var status: TelegramStatus?
     @State private var users: [AssistantUser] = []
     @State private var groups: [TelegramGroup] = []
+    @State private var sharing: SharingSettings?
     @State private var tokenField = ""
     @State private var ownerField = ""
     @State private var working = false
@@ -35,6 +36,17 @@ struct TelegramSettingsSection: View {
                 }
             }
             if status?.configured == true {
+                Toggle("Approved people can see my schedule", isOn: Binding(
+                    get: { sharing?.schedule == true },
+                    set: { on in Task { await setSharing(on) } }))
+                    .help("Event titles, times and places, in private chats with the bot.")
+                if sharing?.schedule == true {
+                    Toggle("Also answer schedule questions in group chats", isOn: Binding(
+                        get: { sharing?.scheduleInGroups == true },
+                        set: { on in Task { await setSharing(true, inGroups: on) } }))
+                        .padding(.leading, 20)
+                        .help("Everyone in the group sees the answer, including event details. Off: groups only get free/busy times.")
+                }
                 Toggle("Pause for everyone except me", isOn: Binding(
                     get: { status?.paused == true },
                     set: { on in Task { await setPaused(on) } }))
@@ -131,6 +143,7 @@ struct TelegramSettingsSection: View {
         status = try? await api?.get("/telegram/status")
         users = (try? await api?.get("/users")) ?? []
         groups = (try? await api?.get("/telegram/groups")) ?? []
+        sharing = try? await api?.get("/telegram/sharing")
     }
 
     private func saveToken() async {
@@ -161,6 +174,11 @@ struct TelegramSettingsSection: View {
     private func setPaused(_ on: Bool) async {
         struct Body: Encodable { let paused: Bool }
         do { status = try await api?.put("/telegram/pause", Body(paused: on)) } catch { self.error = error.localizedDescription }
+    }
+
+    private func setSharing(_ on: Bool, inGroups: Bool? = nil) async {
+        do { sharing = try await api?.put("/telegram/sharing", SharingSettings(schedule: on, scheduleInGroups: inGroups ?? (on ? sharing?.scheduleInGroups : false))) }
+        catch { self.error = error.localizedDescription }
     }
 
     private func setRecord(_ g: TelegramGroup, _ on: Bool) async {
