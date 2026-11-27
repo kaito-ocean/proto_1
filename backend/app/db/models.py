@@ -1,0 +1,291 @@
+"""Database models (SQLAlchemy 2.0).
+
+Portability rules so we can move from SQLite to PostgreSQL later:
+- Enums are stored as plain strings (native_enum=False), not DB-specific enum types.
+- Datetimes are timezone-aware and always stored in UTC.
+- No SQLite-only column types or raw SQL.
+"""
+
+from __future__ import annotations
+
+import enum
+from datetime import date, datetime, timezone
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Date,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def str_enum(e: type[enum.Enum]) -> Enum:
+    return Enum(e, native_enum=False, length=32, values_callable=lambda x: [m.value for m in x])
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class TimestampMixin:
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+# ---------- Enums ----------
+
+class Priority(str, enum.Enum):
+    low = "low"
+    medium = "medium"
+    high = "high"
+    urgent = "urgent"
+
+
+class TaskStatus(str, enum.Enum):
+    not_started = "not_started"
+    in_progress = "in_progress"
+    completed = "completed"
+    # "overdue" is computed (due_at < now and not completed), never stored,
+    # so it can't get out of sync with the clock.
+
+
+class HabitFrequency(str, enum.Enum):
+    daily = "daily"
+    weekly = "weekly"
+
+
+class ActionStatus(str, enum.Enum):
+    pending = "pending"
+    confirmed = "confirmed"
+    executed = "executed"
+    rejected = "rejected"
+    failed = "failed"
+
+
+# ---------- Chat ----------
+
+class Conversation(TimestampMixin, Base):
+    __tablename__ = "conversations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), default="New conversation")
+    model: Mapped[str | None] = mapped_column(String(100))
+    messages: Mapped[list[Message]] = relationship(
+        back_populates="conversation", cascade="all, delete-orphan", order_by="Message.id"
+    )
+
+
+class Message(Base):
+    __tablename__ = "messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(16))  # user | assistant | tool | system
+    content: Mapped[str] = mapped_column(Text, default="")
+    tool_calls: Mapped[list | None] = mapped_column(JSON)  # what the model asked to call
+    tool_name: Mapped[str | None] = mapped_column(String(64))  # for role == "tool"
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    conversation: Mapped[Conversation] = relationship(back_populates="messages")
+
+
+class PendingAction(TimestampMixin, Base):
+    """A write/destructive tool call the AI proposed, waiting for the user's OK.
+
+    The model never executes writes directly: it creates one of these, the UI shows a
+    confirm card, and only the confirm endpoint runs the tool and records the real result.
+    """
+
+    __tablename__ = "pending_actions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), index=True)
+    tool_name: Mapped[str] = mapped_column(String(64))
+    arguments: Mapped[dict] = mapped_column(JSON)
+    summary: Mapped[str] = mapped_column(String(500))  # human-readable "Add event ... at 10:00?"
+    status: Mapped[ActionStatus] = mapped_column(str_enum(ActionStatus), default=ActionStatus.pending)
+    result: Mapped[dict | None] = mapped_column(JSON)
+
+
+class Memory(TimestampMixin, Base):
+    """Facts the user explicitly allowed the assistant to remember. Reviewable/editable."""
+
+    __tablename__ = "memories"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    content: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(String(50), default="general")
+
+
+# ---------- School ----------
+
+class Course(TimestampMixin, Base):
+    __tablename__ = "courses"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    professor: Mapped[str | None] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(Text)
+    semester: Mapped[str | None] = mapped_column(String(50))
+    color: Mapped[str | None] = mapped_column(String(16))
+    # Weekly meeting pattern, e.g. [{"weekday": 0, "start": "09:00", "end": "10:15", "location": "B12"}]
+    schedule: Mapped[list | None] = mapped_column(JSON)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    assignments: Mapped[list[Assignment]] = relationship(back_populates="course", cascade="all, delete-orphan")
+    notes: Mapped[list[Note]] = relationship(back_populates="course")
+
+
+class Assignment(TimestampMixin, Base):
+    __tablename__ = "assignments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    description: Mapped[str | None] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(20), default="assignment")  # assignment | exam | quiz | project
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    priority: Mapped[Priority] = mapped_column(str_enum(Priority), default=Priority.medium)
+    completed: Mapped[bool] = mapped_column(Boolean, default=False)
+    materials: Mapped[list | None] = mapped_column(JSON)  # links / file paths (uploads come later)
+    course: Mapped[Course] = relationship(back_populates="assignments")
+
+
+class Note(TimestampMixin, Base):
+    __tablename__ = "notes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(300))
+    content: Mapped[str] = mapped_column(Text, default="")  # Markdown
+    course_id: Mapped[int | None] = mapped_column(ForeignKey("courses.id", ondelete="SET NULL"), index=True)
+    lecture: Mapped[str | None] = mapped_column(String(200))
+    tags: Mapped[list | None] = mapped_column(JSON)
+    course: Mapped[Course | None] = relationship(back_populates="notes")
+
+
+# ---------- Tasks & schedule ----------
+
+class Task(TimestampMixin, Base):
+    __tablename__ = "tasks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(300))
+    description: Mapped[str | None] = mapped_column(Text)
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    priority: Mapped[Priority] = mapped_column(str_enum(Priority), default=Priority.medium)
+    category: Mapped[str | None] = mapped_column(String(50))
+    status: Mapped[TaskStatus] = mapped_column(str_enum(TaskStatus), default=TaskStatus.not_started, index=True)
+    estimated_minutes: Mapped[int | None] = mapped_column(Integer)
+    course_id: Mapped[int | None] = mapped_column(ForeignKey("courses.id", ondelete="SET NULL"))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Event(TimestampMixin, Base):
+    __tablename__ = "events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(300))
+    description: Mapped[str | None] = mapped_column(Text)
+    start_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    category: Mapped[str | None] = mapped_column(String(50))  # class | study | workout | personal ...
+    location: Mapped[str | None] = mapped_column(String(200))
+    course_id: Mapped[int | None] = mapped_column(ForeignKey("courses.id", ondelete="SET NULL"))
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"))
+    completed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+# ---------- Habits & goals ----------
+
+class Habit(TimestampMixin, Base):
+    __tablename__ = "habits"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(Text)
+    category: Mapped[str | None] = mapped_column(String(50))
+    frequency: Mapped[HabitFrequency] = mapped_column(str_enum(HabitFrequency), default=HabitFrequency.daily)
+    target_per_period: Mapped[int] = mapped_column(Integer, default=1)  # e.g. 3x per week
+    target_value: Mapped[float | None] = mapped_column(Float)  # e.g. 120 (minutes) — optional
+    unit: Mapped[str | None] = mapped_column(String(20))  # minutes, glasses, pages ...
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    logs: Mapped[list[HabitLog]] = relationship(back_populates="habit", cascade="all, delete-orphan")
+
+
+class HabitLog(Base):
+    __tablename__ = "habit_logs"
+    # One row per habit per day: re-logging the same day updates instead of duplicating.
+    __table_args__ = (UniqueConstraint("habit_id", "day", name="uq_habit_day"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    habit_id: Mapped[int] = mapped_column(ForeignKey("habits.id", ondelete="CASCADE"), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)  # user's local date
+    value: Mapped[float | None] = mapped_column(Float)
+    note: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    habit: Mapped[Habit] = relationship(back_populates="logs")
+
+
+class Goal(TimestampMixin, Base):
+    __tablename__ = "goals"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(300))
+    description: Mapped[str | None] = mapped_column(Text)
+    target_date: Mapped[date | None] = mapped_column(Date)
+    progress: Mapped[float] = mapped_column(Float, default=0.0)  # 0..1
+    completed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+# ---------- Notifications ----------
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    # dedupe_key stops the reminder scanner creating the same reminder twice.
+    __table_args__ = (UniqueConstraint("dedupe_key", name="uq_notification_dedupe"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32))  # assignment_due | task_overdue | event_soon | habit | daily_plan
+    title: Mapped[str] = mapped_column(String(300))
+    body: Mapped[str | None] = mapped_column(Text)
+    link: Mapped[str | None] = mapped_column(String(300))  # in-app route
+    dedupe_key: Mapped[str] = mapped_column(String(200))
+    read: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------- Settings & Notion ----------
+
+class Setting(Base):
+    """Non-secret key/value settings (model, temperature, timezone...). Secrets live in Keychain/env."""
+
+    __tablename__ = "settings"
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[dict | list | str | int | float | bool | None] = mapped_column(JSON)
+
+
+class NotionMapping(TimestampMixin, Base):
+    """Which Notion database holds which kind of local data, and how fields map to its properties."""
+
+    __tablename__ = "notion_mappings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entity: Mapped[str] = mapped_column(String(32), unique=True)  # tasks | notes | courses | assignments | goals | habits
+    database_id: Mapped[str] = mapped_column(String(64))
+    # {"title": "Name", "due_at": "Due", "status": "Status", ...} — local field -> Notion property name
+    property_map: Mapped[dict] = mapped_column(JSON, default=dict)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class SyncRecord(Base):
+    """Links one local row to one Notion page. This is what prevents duplicate Notion entries."""
+
+    __tablename__ = "sync_records"
+    __table_args__ = (
+        UniqueConstraint("entity", "local_id", name="uq_sync_local"),
+        UniqueConstraint("notion_page_id", name="uq_sync_notion"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    entity: Mapped[str] = mapped_column(String(32))
+    local_id: Mapped[int] = mapped_column(Integer)
+    notion_page_id: Mapped[str] = mapped_column(String(64))
+    local_hash: Mapped[str | None] = mapped_column(String(64))  # content hash at last sync -> detect local edits
+    notion_edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # detect remote edits
+    last_synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

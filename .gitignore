@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+backend/data/
+backend/build/
+backend/dist/
+*.spec.bak
+# Secrets
+.env
+.env.*
+!.env.example
+# Node / Next
+web/node_modules/
+web/.next/
+web/out/
+# Xcode / macOS
+macos/build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.DS_Store
+# Release output
+dist/
+*.dmg
