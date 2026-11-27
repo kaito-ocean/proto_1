@@ -1,0 +1,124 @@
+import json
+from datetime import datetime, timedelta, timezone
+
+
+def iso(dt):
+    return dt.isoformat()
+
+
+# ---------- health & auth ----------
+
+def test_health_is_public(client):
+    r = client.get("/health", headers={"Authorization": ""})
+    assert r.status_code == 200 and r.json()["app"] == "sudoai"
+
+
+def test_api_requires_token(client):
+    assert client.get("/api/tasks", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    assert client.get("/api/tasks").status_code == 200
+
+
+def test_foreign_host_rejected(client):
+    assert client.get("/api/tasks", headers={"Host": "evil.example.com"}).status_code == 400
+
+
+# ---------- tasks ----------
+
+def test_task_crud_and_filters(client):
+    now = datetime.now(timezone.utc)
+    a = client.post("/api/tasks", json={"title": "Study finance", "priority": "high",
+                                        "due_at": iso(now + timedelta(days=1)), "estimated_minutes": 120}).json()
+    b = client.post("/api/tasks", json={"title": "Old essay", "due_at": iso(now - timedelta(days=1))}).json()
+    client.post("/api/tasks", json={"title": "Someday"})
+
+    assert a["status"] == "not_started" and not a["is_overdue"]
+    assert b["is_overdue"]
+
+    titles = [t["title"] for t in client.get("/api/tasks").json()]
+    assert titles == ["Old essay", "Study finance", "Someday"]  # by due date, undated last
+    assert [t["title"] for t in client.get("/api/tasks?status=overdue").json()] == ["Old essay"]
+    assert [t["title"] for t in client.get("/api/tasks?q=FINANCE").json()] == ["Study finance"]
+    assert client.get("/api/tasks?sort=-priority").json()[0]["title"] == "Study finance"
+
+    done = client.patch(f"/api/tasks/{b['id']}", json={"status": "completed"}).json()
+    assert done["completed_at"] and not done["is_overdue"]
+    assert client.get("/api/tasks?status=overdue").json() == []
+
+    assert client.delete(f"/api/tasks/{a['id']}").status_code == 204
+    assert client.get(f"/api/tasks/{a['id']}").status_code == 404
+
+
+def test_task_validation(client):
+    assert client.post("/api/tasks", json={"title": ""}).status_code == 422
+    assert client.post("/api/tasks", json={"title": "x", "priority": "extreme"}).status_code == 422
+    # naive datetime (no timezone) is rejected rather than silently guessed
+    assert client.post("/api/tasks", json={"title": "x", "due_at": "2026-12-01T10:00:00"}).status_code == 422
+
+
+def test_sql_injection_is_just_text(client):
+    client.post("/api/tasks", json={"title": "real"})
+    r = client.get("/api/tasks", params={"q": "' OR 1=1; DROP TABLE tasks; --"})
+    assert r.status_code == 200 and r.json() == []
+    assert len(client.get("/api/tasks").json()) == 1
+
+
+# ---------- settings ----------
+
+def test_settings_roundtrip_and_no_secrets(client):
+    s = client.get("/api/settings").json()
+    assert s["ai"]["model"] == "qwen3.5:9b" and s["notion"] == {"configured": False}
+    assert client.patch("/api/settings/ai", json={"temperature": 0.2}).json()["temperature"] == 0.2
+    assert client.patch("/api/settings/ai", json={"temperature": 9}).status_code == 422
+    assert client.patch("/api/settings/general", json={"timezone": "Mars/Base"}).status_code == 422
+    assert client.patch("/api/settings/general", json={"timezone": "America/New_York"}).json()["timezone"] == "America/New_York"
+
+
+def test_ai_status(client):
+    assert client.get("/api/ai/status").json()["model_available"] is True
+    client.patch("/api/settings/ai", json={"model": "missing:1b"})
+    st = client.get("/api/ai/status").json()
+    assert st["reachable"] and not st["model_available"] and "isn't installed" in st["error"]
+    client.app.state.llm.fail = "Ollama isn't reachable"
+    assert client.get("/api/ai/status").json()["reachable"] is False
+
+
+# ---------- chat ----------
+
+def _events(r):
+    return [json.loads(line[6:]) for line in r.text.splitlines() if line.startswith("data: ")]
+
+
+def test_chat_stream_and_history(client):
+    conv = client.post("/api/conversations", json={}).json()
+    r = client.post(f"/api/conversations/{conv['id']}/messages", json={"content": "Plan my study day please"})
+    ev = _events(r)
+    assert [e["type"] for e in ev] == ["start", "delta", "delta", "done"]
+    assert ev[0]["title"] == "Plan my study day please"
+
+    detail = client.get(f"/api/conversations/{conv['id']}").json()
+    assert [(m["role"], m["content"]) for m in detail["messages"]] == [
+        ("user", "Plan my study day please"), ("assistant", "Hello, world")]
+
+    # system prompt carries the date and the honesty rule; history is sent on the next turn
+    client.post(f"/api/conversations/{conv['id']}/messages", json={"content": "next"})
+    sent = client.app.state.llm.last_messages
+    assert sent[0]["role"] == "system" and "Current local date" in sent[0]["content"]
+    assert "Never claim you did something" in sent[0]["content"]
+    assert [m["content"] for m in sent[1:]] == ["Plan my study day please", "Hello, world", "next"]
+
+
+def test_chat_error_is_reported_not_saved(client):
+    conv = client.post("/api/conversations", json={}).json()
+    client.app.state.llm.fail = "Ollama isn't reachable at http://127.0.0.1:11434."
+    ev = _events(client.post(f"/api/conversations/{conv['id']}/messages", json={"content": "hi"}))
+    assert ev[-1] == {"type": "error", "message": "Ollama isn't reachable at http://127.0.0.1:11434."}
+    roles = [m["role"] for m in client.get(f"/api/conversations/{conv['id']}").json()["messages"]]
+    assert roles == ["user"]
+
+
+def test_conversation_rename_delete(client):
+    conv = client.post("/api/conversations", json={"title": "A"}).json()
+    assert client.patch(f"/api/conversations/{conv['id']}", json={"title": "Finance"}).json()["title"] == "Finance"
+    client.post(f"/api/conversations/{conv['id']}/messages", json={"content": "hi"})
+    assert client.delete(f"/api/conversations/{conv['id']}").status_code == 204
+    assert client.get("/api/conversations").json() == []

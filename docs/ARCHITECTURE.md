@@ -7,35 +7,38 @@ sudoAI is three programs that cooperate, all on your Mac:
 ```
 ┌──────────────────────── PersonalAssistant.app ────────────────────────┐
 │                                                                       │
-│  SwiftUI shell (native window, menu bar, Keychain, BackendManager)    │
-│     │  starts/stops ▼                    shows ▼                       │
-│  Python backend (FastAPI)  ◀──HTTP──  Web UI (Next.js, in a WKWebView) │
+│  SwiftUI app (all screens, Keychain, BackendManager)                  │
+│     │  starts/stops + JSON over HTTP ▼                                 │
+│  Python backend (FastAPI, bundled with PyInstaller)                   │
 │     │  SQLite file in ~/Library/Application Support/sudoAI/           │
 └─────┼─────────────────────────────────────────────────────────────────┘
       ├──HTTP (localhost:11434)──▶ Ollama  (separate app, runs the models)
       └──HTTPS─────────────────▶ Notion API (only for sync, only if you configure it)
 ```
 
-- **Swift shell** – the "real" Mac app. It owns the window, launches the backend
-  when you open the app, and shuts it down when you quit.
+- **SwiftUI app** – every screen (dashboard, chat, tasks, school, habits...), built
+  natively. It launches the backend when you open the app and stops it when you quit.
 - **Backend** – the brain and the record keeper. All data, all business rules, the
-  AI loop, and all talking to Ollama/Notion live here. Nothing else touches the DB.
-- **Web UI** – the screens (dashboard, chat, tasks...). Built with Next.js and
-  exported as plain static files that the backend serves; the Swift shell displays
-  them in a built-in browser view (WKWebView).
+  AI loop, and all talking to Ollama/Notion live here. The Swift app never touches
+  the database directly; it only calls the backend's JSON API.
 - **Ollama** – runs the language model. Installed separately; we never bundle models.
 
-### Why a web UI inside a native app?
-You asked for both Next.js/shadcn **and** a native SwiftUI app. Building the UI
-twice would double the work. Instead SwiftUI gives us the native parts (launching,
-process management, Keychain, Dock icon, notifications later) and the UI is written
-once in React. This is the same approach Tauri uses, so a later Tauri or mobile
-version can reuse the web UI unchanged.
+### Decision: fully native SwiftUI UI (Next.js dropped)
+Chosen on 2026-11-26. Consequences:
+- No Node.js needed, ever. The stack is Swift + Python.
+- Native look, feel and performance; built-in **Swift Charts** for habit/productivity
+  charts; **SF Symbols** replace Lucide icons; light/dark mode comes from macOS.
+- Rich Markdown (headings, lists, code blocks) isn't fully supported by SwiftUI's
+  built-in `AttributedString(markdown:)` (inline only). We'll render block-level
+  Markdown with a small custom renderer, or the `swift-markdown-ui` package if that
+  proves too limited.
+- A future mobile app (iOS) can share most SwiftUI code; Tauri is no longer relevant.
 
-### Why static export instead of a Next.js server?
-A Next.js server would be a *second* background process needing Node.js at runtime.
-Static export means the packaged app needs no Node at all — the Python backend
-serves the HTML/JS files. Node is only needed on your machine while developing.
+### Why keep a Python backend at all?
+Keeping logic in the backend means the AI loop, Notion sync and data rules are
+written once, are testable without the UI, and could later serve another client
+(iOS app, CLI). The cost is managing a second process — which is exactly what
+BackendManager does.
 
 ## 2. Project structure
 
@@ -54,9 +57,12 @@ sudoAI/
 │   │   └── ai/               tool registry, agent loop, context builder, prompts
 │   ├── tests/
 │   └── run_backend.py        entrypoint used by PyInstaller
-├── web/                      Next.js + TypeScript + Tailwind + shadcn/ui (static export)
 ├── macos/                    Xcode project: PersonalAssistant (SwiftUI)
-│   └── PersonalAssistant/    App, BackendManager, WebView, KeychainStore
+│   └── PersonalAssistant/
+│       ├── App/              app entry, BackendManager, KeychainStore
+│       ├── API/              APIClient (async/await), Codable models, SSE stream reader
+│       ├── Features/         Dashboard, Chat, Tasks, Schedule, School, Notes, Habits, Goals, Settings
+│       └── Shared/           design tokens, reusable views (cards, badges, Markdown)
 ├── scripts/                  build_backend.sh, build_app.sh, make_dmg.sh, dev.sh
 ├── docs/                     this file, Notion setup guide
 ├── CHECKLIST.md
@@ -197,8 +203,8 @@ saved as a new note (via a confirmed `create_note`).
 - **Data location**: production → `~/Library/Application Support/sudoAI/` (DB, logs);
   survives updates/reinstalls. Development → `backend/data/`.
 - **Dev vs prod**: In Xcode Debug builds, BackendManager runs `uv run uvicorn --reload`
-  from the repo and the WebView points at the Next.js dev server (hot reload). Release builds
-  use the bundled backend + static UI.
+  from the repo (backend hot reload, verbose logs, data in `backend/data/`). Release builds
+  run the bundled PyInstaller backend with data in Application Support.
 - **Distribution**: `scripts/build_app.sh` → `.app`; `scripts/make_dmg.sh` → DMG via
   `hdiutil` (built into macOS). The app is signed ad-hoc for personal use (no paid Apple
   developer account needed); first launch needs right-click → Open.
@@ -206,9 +212,9 @@ saved as a new note (via a confirmed `create_note`).
 ## 8. Security & privacy
 
 - Backend listens on **127.0.0.1 only**.
-- Every API request must carry the per-launch auth token (header), and the backend
-  checks the `Host` header. Without this, any website open in your browser could
-  try to call `localhost` APIs (DNS-rebinding / CSRF); with it, only our app can.
+- Every API request must carry the per-launch auth token (`Authorization: Bearer`), and
+  the backend rejects unexpected `Host` headers. Without this, any website open in your
+  browser could try to call `localhost` APIs (DNS-rebinding / CSRF); with it, only our app can.
 - Secrets: Keychain/env only, never in the DB, never returned to the frontend, never logged.
 - Logs record request paths/status/timings, never message content, note text, or tokens.
 - All inputs validated by Pydantic; ORM-only DB access.

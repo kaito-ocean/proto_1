@@ -15,7 +15,6 @@ from sqlalchemy import (
     JSON,
     Boolean,
     Date,
-    DateTime,
     Enum,
     Float,
     ForeignKey,
@@ -25,6 +24,8 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+from app.db.types import UTCDateTime
 
 
 def utcnow() -> datetime:
@@ -40,8 +41,8 @@ class Base(DeclarativeBase):
 
 
 class TimestampMixin:
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
 
 
 # ---------- Enums ----------
@@ -94,7 +95,7 @@ class Message(Base):
     content: Mapped[str] = mapped_column(Text, default="")
     tool_calls: Mapped[list | None] = mapped_column(JSON)  # what the model asked to call
     tool_name: Mapped[str | None] = mapped_column(String(64))  # for role == "tool"
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     conversation: Mapped[Conversation] = relationship(back_populates="messages")
 
 
@@ -149,7 +150,7 @@ class Assignment(TimestampMixin, Base):
     title: Mapped[str] = mapped_column(String(300))
     description: Mapped[str | None] = mapped_column(Text)
     kind: Mapped[str] = mapped_column(String(20), default="assignment")  # assignment | exam | quiz | project
-    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    due_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), index=True)
     priority: Mapped[Priority] = mapped_column(str_enum(Priority), default=Priority.medium)
     completed: Mapped[bool] = mapped_column(Boolean, default=False)
     materials: Mapped[list | None] = mapped_column(JSON)  # links / file paths (uploads come later)
@@ -174,13 +175,13 @@ class Task(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(300))
     description: Mapped[str | None] = mapped_column(Text)
-    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    due_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), index=True)
     priority: Mapped[Priority] = mapped_column(str_enum(Priority), default=Priority.medium)
     category: Mapped[str | None] = mapped_column(String(50))
     status: Mapped[TaskStatus] = mapped_column(str_enum(TaskStatus), default=TaskStatus.not_started, index=True)
     estimated_minutes: Mapped[int | None] = mapped_column(Integer)
     course_id: Mapped[int | None] = mapped_column(ForeignKey("courses.id", ondelete="SET NULL"))
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
 
 class Event(TimestampMixin, Base):
@@ -188,8 +189,8 @@ class Event(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(300))
     description: Mapped[str | None] = mapped_column(Text)
-    start_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
-    end_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    start_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    end_at: Mapped[datetime] = mapped_column(UTCDateTime())
     category: Mapped[str | None] = mapped_column(String(50))  # class | study | workout | personal ...
     location: Mapped[str | None] = mapped_column(String(200))
     course_id: Mapped[int | None] = mapped_column(ForeignKey("courses.id", ondelete="SET NULL"))
@@ -222,7 +223,7 @@ class HabitLog(Base):
     day: Mapped[date] = mapped_column(Date, index=True)  # user's local date
     value: Mapped[float | None] = mapped_column(Float)
     note: Mapped[str | None] = mapped_column(String(500))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     habit: Mapped[Habit] = relationship(back_populates="logs")
 
 
@@ -249,7 +250,7 @@ class Notification(Base):
     link: Mapped[str | None] = mapped_column(String(300))  # in-app route
     dedupe_key: Mapped[str] = mapped_column(String(200))
     read: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 # ---------- Settings & Notion ----------
@@ -287,5 +288,5 @@ class SyncRecord(Base):
     local_id: Mapped[int] = mapped_column(Integer)
     notion_page_id: Mapped[str] = mapped_column(String(64))
     local_hash: Mapped[str | None] = mapped_column(String(64))  # content hash at last sync -> detect local edits
-    notion_edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # detect remote edits
-    last_synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    notion_edited_at: Mapped[datetime | None] = mapped_column(UTCDateTime())  # detect remote edits
+    last_synced_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)

@@ -6,21 +6,24 @@ Legend: [x] done & tested · [ ] not started · [~] in progress
 - [x] Inspect tools (Python 3.13, uv, git, Xcode 27.2, Swift 6.4, Homebrew)
 - [x] Ollama 0.40.18 running; model `qwen3.5:9b` installed
 - [x] Verified native tool calling via Ollama (~25 tok/s on M5 / 16 GB)
-- [ ] Install Node.js (needed for the web UI) — `brew install node`
+- [x] Node.js not needed (native SwiftUI UI chosen)
 
 ## Phase 2 – Architecture
 - [x] Project structure, git repo
 - [x] Architecture doc (`docs/ARCHITECTURE.md`)
 - [x] Database models + tests (`backend/app/db/models.py`)
 - [x] API endpoint design, AI tool design, Notion plan, risk list
-- [ ] Confirm UI approach (SwiftUI shell + web UI)
+- [x] UI approach: fully native SwiftUI (decided 2026-11-26)
 
 ## Phase 3 – MVP
-- [ ] Backend: config, DB session, /health, auth token, tasks API
-- [ ] Ollama provider + model list/status
-- [ ] Chat API with streaming + conversation CRUD
-- [ ] Web UI: layout, sidebar, theme, dashboard, chat, tasks
-- [ ] SwiftUI shell + BackendManager (dev mode)
+- [x] Backend: config, DB session, /health, auth token, Host check, safe logging
+- [x] Tasks API (CRUD, filter, search, sort, computed overdue) — tested
+- [x] Ollama provider + model list/status, clear errors (not running / model missing)
+- [x] Chat API: SSE streaming, conversation CRUD, auto-title, history — tested live with qwen3.5:9b
+- [x] AI & general settings API (no secrets returned)
+- [x] Graceful SIGTERM shutdown; self-exit when parent app dies (tested)
+- [ ] SwiftUI app: layout, sidebar, dashboard, chat, tasks
+- [ ] BackendManager (dev mode)
 
 ## Phase 4 – Productivity
 - [ ] Schedule (day/week, conflicts) · [ ] School (courses, assignments, exams)

@@ -1,0 +1,81 @@
+"""FastAPI application factory."""
+
+import hmac
+import logging
+import time
+import uuid
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from app import __version__
+from app.api import ai, chat, settings, tasks
+from app.config import Config, get_config
+from app.db.session import dispose_db, init_db
+from app.logging_setup import setup_logging
+from app.services.llm.ollama import OllamaProvider
+from app.watchdog import start_parent_watchdog
+
+log = logging.getLogger("sudoai")
+
+APP_ID = "sudoai"  # BackendManager checks this to recognise "our" backend on the port
+
+
+def create_app(config: Config | None = None, db_url: str | None = None) -> FastAPI:
+    config = config or get_config()
+    instance_id = uuid.uuid4().hex
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        config.data_dir.mkdir(parents=True, exist_ok=True)
+        setup_logging(config.log_dir, config.dev)
+        init_db(db_url or f"sqlite:///{config.db_path}")
+        app.state.llm = OllamaProvider()
+        if config.auth_token is None:
+            log.warning("SUDOAI_AUTH_TOKEN not set: API auth disabled (development only)")
+        if config.parent_pid:
+            start_parent_watchdog(config.parent_pid)
+        log.info("Backend started (instance %s, dev=%s)", instance_id[:8], config.dev)
+        yield
+        await app.state.llm.aclose()
+        dispose_db()
+        log.info("Backend stopped cleanly")
+
+    app = FastAPI(title="sudoAI backend", version=__version__, lifespan=lifespan,
+                  docs_url="/docs" if config.dev else None, redoc_url=None, openapi_url="/openapi.json" if config.dev else None)
+    app.state.config = config
+
+    # Reject requests whose Host header isn't localhost (blocks DNS-rebinding attacks from web pages).
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+
+    expected = config.auth_token.get_secret_value().encode() if config.auth_token else None
+
+    @app.middleware("http")
+    async def auth_and_timing(request: Request, call_next):
+        start = time.perf_counter()
+        if expected is not None and request.url.path.startswith("/api"):
+            header = request.headers.get("authorization", "")
+            token = header.removeprefix("Bearer ").encode()
+            if not hmac.compare_digest(token, expected):
+                return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+        response = await call_next(request)
+        # Path + status + time only. No bodies, no query strings (they may contain search text).
+        log.info("%s %s -> %s (%.0f ms)", request.method, request.url.path, response.status_code,
+                 (time.perf_counter() - start) * 1000)
+        return response
+
+    @app.exception_handler(Exception)
+    async def unhandled(request: Request, exc: Exception):
+        log.exception("Unhandled error on %s", request.url.path)
+        return JSONResponse({"detail": "Internal error. See backend log for details."}, status_code=500)
+
+    @app.get("/health")
+    def health():
+        # Public on purpose (no secrets): lets the Swift app tell whether the port holds our backend.
+        return {"app": APP_ID, "version": __version__, "instance_id": instance_id, "status": "ok"}
+
+    for router in (tasks.router, chat.router, ai.router, settings.router):
+        app.include_router(router, prefix="/api")
+    return app
