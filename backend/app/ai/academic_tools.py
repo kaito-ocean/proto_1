@@ -798,6 +798,235 @@ register(Tool("update_material", "Propose changing a document's course, type or 
               UpdateMaterialArgs, "write", safe(update_material), describe_update_material), W, None)
 
 
+
+# ---------- Phase 6: grades and GPA ----------
+
+from app.academic import grades as gr  # noqa: E402
+from app.db.models import GradeCategory, GradeEntry, PastTerm  # noqa: E402
+
+
+def _gsafe(fn):
+    async def run(ctx, a):
+        try:
+            return await safe(fn)(ctx, a)
+        except gr.NeedInfo as e:
+            return {"need_information": str(e), "rule": "Ask the user for this; don't assume it."}
+    run.__name__ = fn.__name__
+    return run
+
+
+class GradeCourseArgs(ToolArgs):
+    course: str | None = Field(default=None, description="Omit for all courses")
+
+
+def grades_overview(ctx: ToolContext, a: GradeCourseArgs) -> dict:
+    if a.course:
+        return gr.course_grade(ctx.db, actx.find_course(ctx.db, a.course))
+    return {"courses": [{k: v for k, v in gr.course_grade(ctx.db, c).items() if k != "entries"}
+                        for c in actx.courses(ctx.db)], "trends": gr.trends(ctx.db)}
+
+
+class RequiredArgs(ToolArgs):
+    course: str
+    target: str = Field(description="Letter (A, B+) or percent (90)")
+    item: str = Field(default="Final", description="The grade category the score is for, e.g. Final, Midterm")
+    assume_others: float | None = Field(default=None, ge=0, le=100,
+                                        description="Expected % in other categories without grades yet")
+
+
+def required_score(ctx: ToolContext, a: RequiredArgs) -> dict:
+    return gr.required_score(ctx.db, actx.find_course(ctx.db, a.course), a.target, a.item, a.assume_others)
+
+
+class Scenario(ToolArgs):
+    category: str
+    percent: float = Field(ge=0, le=120)
+
+
+class WhatIfArgs(ToolArgs):
+    course: str
+    scenarios: list[Scenario]
+
+
+def what_if_grade(ctx: ToolContext, a: WhatIfArgs) -> dict:
+    return gr.what_if(ctx.db, actx.find_course(ctx.db, a.course), [x.model_dump() for x in a.scenarios])
+
+
+class GpaArgs(ToolArgs):
+    hypothetical: dict[str, str] | None = Field(default=None, description="Course → letter, for what-if GPA")
+
+
+def gpa_report(ctx: ToolContext, a: GpaArgs) -> dict:
+    return gr.gpa(ctx.db, a.hypothetical)
+
+
+class AddGradeArgs(ToolArgs):
+    course: str
+    title: str
+    earned: float = Field(ge=0)
+    possible: float = Field(gt=0)
+    category: str | None = None
+
+
+def _cat(ctx, course_id: int, name: str | None) -> GradeCategory | None:
+    if not name:
+        return None
+    for c in ctx.db.scalars(select(GradeCategory).where(GradeCategory.course_id == course_id)):
+        if name.lower().rstrip("s") in c.name.lower() or c.name.lower().rstrip("s") in name.lower():
+            return c
+    raise ToolError(f"No grade category '{name}'. Add it with set_grade_category first.")
+
+
+def add_grade(ctx: ToolContext, a: AddGradeArgs) -> dict:
+    c = actx.find_course(ctx.db, a.course)
+    cat = _cat(ctx, c.id, a.category)
+    e = GradeEntry(course_id=c.id, title=a.title[:300], points_earned=a.earned, points_possible=a.possible,
+                   category_id=cat.id if cat else None, source="manual", graded_at=utcnow())
+    ctx.db.add(e)
+    ctx.db.commit()
+    if not cat:
+        gr.recategorise(ctx.db, c.id)
+    return {"added_grade": a.title, "percent": round(100 * a.earned / a.possible, 1)}
+
+
+def describe_add_grade(ctx: ToolContext, a: AddGradeArgs) -> str:
+    c = actx.find_course(ctx.db, a.course)
+    return f"Add grade to {c.name}: {a.title} {a.earned:g}/{a.possible:g}" + (f" ({a.category})" if a.category else "")
+
+
+class GradeIdArgs(ToolArgs):
+    grade_id: int
+
+
+def delete_grade(ctx: ToolContext, a: GradeIdArgs) -> dict:
+    e = ctx.db.get(GradeEntry, a.grade_id)
+    if e is None or e.source != "manual":
+        raise ToolError("Only grades you entered yourself can be deleted (Canvas grades come from Canvas).")
+    t = e.title
+    ctx.db.delete(e)
+    ctx.db.commit()
+    return {"deleted_grade": t}
+
+
+def describe_delete_grade(ctx: ToolContext, a: GradeIdArgs) -> str:
+    e = ctx.db.get(GradeEntry, a.grade_id)
+    if e is None:
+        raise ToolError(f"No grade {a.grade_id}")
+    return f"Delete your grade entry “{e.title}” ({e.points_earned:g}/{e.points_possible:g})"
+
+
+class CategoryArgs(ToolArgs):
+    course: str
+    name: str
+    weight: float = Field(ge=0, le=100, description="Percent of the course grade")
+    drop_lowest: int = Field(default=0, ge=0, le=10)
+    match: list[str] | None = Field(default=None, description="Words in assignment names that belong here")
+
+
+def set_grade_category(ctx: ToolContext, a: CategoryArgs) -> dict:
+    c = actx.find_course(ctx.db, a.course)
+    for old in ctx.db.scalars(select(GradeCategory).where(GradeCategory.course_id == c.id,
+                                                          GradeCategory.source == "syllabus",
+                                                          GradeCategory.confirmed.is_(False))):
+        ctx.db.delete(old)  # once you set weights yourself, unconfirmed syllabus guesses are dropped
+    ctx.db.flush()
+    cat = ctx.db.scalar(select(GradeCategory).where(GradeCategory.course_id == c.id, GradeCategory.name == a.name))
+    if cat is None:
+        cat = GradeCategory(course_id=c.id, name=a.name[:120], weight=a.weight)
+        ctx.db.add(cat)
+    cat.weight, cat.drop_lowest, cat.source, cat.confirmed = a.weight, a.drop_lowest, "manual", True
+    cat.match = [w.lower() for w in a.match] if a.match else cat.match
+    ctx.db.commit()
+    gr.recategorise(ctx.db, c.id)
+    return {"category": a.name, "weight": a.weight, "course": c.name}
+
+
+def describe_set_category(ctx: ToolContext, a: CategoryArgs) -> str:
+    c = actx.find_course(ctx.db, a.course)
+    return f"Set {c.name} grading: {a.name} = {a.weight:g}%" + (f", drop lowest {a.drop_lowest}" if a.drop_lowest
+                                                               else "")
+
+
+class CreditsArgs(ToolArgs):
+    course: str
+    credits: float = Field(gt=0, le=20)
+
+
+def set_course_credits(ctx: ToolContext, a: CreditsArgs) -> dict:
+    c = actx.find_course(ctx.db, a.course)
+    c.credits = a.credits
+    ctx.db.commit()
+    return {"course": c.name, "credits": a.credits}
+
+
+def describe_credits(ctx: ToolContext, a: CreditsArgs) -> str:
+    return f"Set {actx.find_course(ctx.db, a.course).name} to {a.credits:g} credits"
+
+
+class PastTermArgs(ToolArgs):
+    term: str
+    credits: float = Field(gt=0, le=60)
+    gpa: float = Field(ge=0, le=4.5)
+    official: bool = True
+
+
+def add_past_term(ctx: ToolContext, a: PastTermArgs) -> dict:
+    row = ctx.db.scalar(select(PastTerm).where(PastTerm.name == a.term)) or PastTerm(name=a.term[:100], credits=0,
+                                                                                      gpa=0)
+    row.credits, row.gpa, row.official = a.credits, a.gpa, a.official
+    ctx.db.add(row)
+    ctx.db.commit()
+    return {"term": a.term, "credits": a.credits, "gpa": a.gpa}
+
+
+def describe_past_term(ctx: ToolContext, a: PastTermArgs) -> str:
+    return f"Save past term {a.term}: {a.credits:g} credits, GPA {a.gpa:.2f}" + ("" if a.official else " (unofficial)")
+
+
+class ScaleRow(ToolArgs):
+    letter: str
+    min: float = Field(ge=0, le=100)
+    points: float = Field(ge=0, le=5)
+
+
+class ScaleArgs(ToolArgs):
+    scale: list[ScaleRow]
+
+
+def set_grading_scale(ctx: ToolContext, a: ScaleArgs) -> dict:
+    s = acad.save(ctx.db, {"grading_scale": [r.model_dump() for r in a.scale]})
+    return {"grading_scale": s.grading_scale}
+
+
+def describe_scale(ctx: ToolContext, a: ScaleArgs) -> str:
+    return "Set the grading scale: " + ", ".join(f"{r.letter} ≥{r.min:g}% = {r.points:g}" for r in a.scale)
+
+
+from app.academic import settings as acad  # noqa: E402
+
+register(Tool("grades_overview", "Current grades: per course (weighted by category when known, Canvas's official "
+              "score when available) with formula, or all courses with trends, strongest/weakest.", GradeCourseArgs,
+              "read", _gsafe(grades_overview)), R, None)
+register(Tool("required_score", "What score is needed on an exam/category (e.g. the final) to reach a target grade; "
+              "with the formula and assumptions.", RequiredArgs, "read", _gsafe(required_score)), R, None)
+register(Tool("what_if_grade", "Projected course grade if some categories end at given percentages.", WhatIfArgs,
+              "read", _gsafe(what_if_grade)), R, None)
+register(Tool("gpa_report", "Projected semester and cumulative GPA (credits × grade points), with what-if letters.",
+              GpaArgs, "read", _gsafe(gpa_report)), R, None)
+register(Tool("add_grade", "Propose adding a grade the user received (user confirms).", AddGradeArgs, "write",
+              safe(add_grade), describe_add_grade), W, None)
+register(Tool("delete_grade", "Propose deleting a grade the user entered (user confirms).", GradeIdArgs, "write",
+              safe(delete_grade), describe_delete_grade, destructive=True), W, None)
+register(Tool("set_grade_category", "Propose setting a grading category and weight for a course (user confirms).",
+              CategoryArgs, "write", safe(set_grade_category), describe_set_category), W, None)
+register(Tool("set_course_credits", "Propose setting a course's credits (for GPA) (user confirms).", CreditsArgs,
+              "write", safe(set_course_credits), describe_credits), W, None)
+register(Tool("add_past_term", "Propose saving a past semester's GPA and credits (user confirms).", PastTermArgs,
+              "write", safe(add_past_term), describe_past_term), W, None)
+register(Tool("set_grading_scale", "Propose the university's letter grade scale (user confirms).", ScaleArgs,
+              "write", safe(set_grading_scale), describe_scale), W, None)
+
+
 from app.ai.routing import register_group  # noqa: E402
 
 register_group("academic", {"academic_overview", "academic_course"},
@@ -827,3 +1056,8 @@ register_group("study", {"search_materials", "list_materials", "summarize_materi
                r"\b(explain|what is|what are|define|definition|summar|chapter|lecture|slides?|notes|material|document|"
                r"pdf|textbook|reading|flashcard|cards?|quiz|practice|review|memori|formula|concept|example|compare|"
                r"beginner|socratic|study|teach me|help me understand|find everything|search)")
+register_group("grades", {"grades_overview", "required_score", "what_if_grade", "gpa_report", "add_grade",
+                           "delete_grade", "set_grade_category", "set_course_credits", "add_past_term",
+                           "set_grading_scale"},
+               r"\b(grade|grades|gpa|score|scored|got (an?|\d)|percent|%|what do i need|need on|final exam|"
+               r"midterm|pass|credits|weight|weighted|letter|a\+|a-|b\+|what if|what happens if|transcript)")

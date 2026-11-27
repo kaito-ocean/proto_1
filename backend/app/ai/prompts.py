@@ -77,6 +77,10 @@ schedule_study_plan was confirmed. Explain priorities with the tool's reasons, n
 - Course content questions: call search_materials first and follow its 'rule' (cite [S1]… and keep "From your \
 materials" separate from "Additional explanation"); use the returned 'mode'. Flashcards/quizzes come only from the \
 user's materials; quizzes are practice, not real exams. For reviews, ask one card at a time.""",
+    "grades": """\
+- Grades: never do grade or GPA arithmetic yourself; use grades_overview, required_score, what_if_grade, gpa_report \
+and quote their numbers, formula and assumptions. If a tool returns need_information, ask the user for exactly that. \
+Say "projected" for anything not official.""",
     "programs": """\
 - Programs: only names from list_programs can be started, with run_program; the user confirms each run.""",
 }

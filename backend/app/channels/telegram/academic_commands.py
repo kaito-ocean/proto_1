@@ -3,6 +3,8 @@ authorizes the command first, then calls handler(app_state, principal, args) -> 
 
 from __future__ import annotations
 
+import re
+
 from app.academic import context as actx
 from app.academic import manager
 from app.channels.telegram.format import esc, md_to_html
@@ -513,3 +515,63 @@ async def quiz_cmd(app_state, p, args) -> str:
             lines.append(f"   {'ABCD'[i]}. {esc(c)}")
     lines.append("\nReply with your answers, e.g. “quiz answers: 1 B, 2 true, 3 …”, and I'll grade them.")
     return "\n".join(lines)
+
+
+# ---------- Phase 6: grades ----------
+
+@command("grades", perm=Perm.OWNER_READ, category=None, help_text=" [course]: current grades")
+async def grades_cmd(app_state, p, args) -> str:
+    from app.academic import grades as gr
+    with SessionLocal() as db:
+        courses = [actx.find_course(db, " ".join(args))] if args else actx.courses(db)
+        rows = [gr.course_grade(db, c) for c in courses]
+    lines = ["<b>Grades</b>"]
+    for g in rows:
+        official = g.get("canvas_current_score")
+        if official:
+            lines.append(f"• <b>{esc(g['course'])}</b>: {official['percent']:g}% {esc(official.get('grade') or '')} "
+                         f"<i>(Canvas)</i>")
+        elif g.get("current_percent") is not None:
+            lines.append(f"• <b>{esc(g['course'])}</b>: {g['current_percent']:g}% ({esc(g['current_letter'])}) "
+                         f"<i>(sudoAI, weighted)</i>")
+        elif g.get("points_percent") is not None:
+            lines.append(f"• <b>{esc(g['course'])}</b>: {g['points_percent']:g}% <i>(points only; weights unknown)</i>")
+        else:
+            lines.append(f"• <b>{esc(g['course'])}</b>: no grades yet")
+    return "\n".join(lines)
+
+
+@command("gpa", perm=Perm.OWNER_READ, category=None, help_text=": projected GPA")
+async def gpa_cmd(app_state, p, args) -> str:
+    from app.academic import grades as gr
+    with SessionLocal() as db:
+        g = gr.gpa(db)
+    sem = g["this_semester"]
+    lines = [f"<b>Projected GPA this semester: {sem['projected_gpa'] if sem['projected_gpa'] is not None else '—'}</b>"]
+    lines += [f"• {esc(r['course'])}: {esc(r['letter'])} ({r['credits']:g} cr)" for r in sem["courses"]]
+    if g["projected_cumulative_gpa"] is not None:
+        lines.append(f"Projected cumulative: {g['projected_cumulative_gpa']}")
+    if g["left_out"]:
+        lines.append("<i>Left out: " + esc("; ".join(g["left_out"])) + "</i>")
+    lines.append("<i>Projection, not an official GPA.</i>")
+    return "\n".join(lines)
+
+
+@command("grade_predictor", perm=Perm.OWNER_READ, category=None,
+         help_text=" &lt;course&gt; &lt;target&gt; [item]: score needed, e.g. finance A final")
+async def grade_predictor_cmd(app_state, p, args) -> str:
+    from app.academic import grades as gr
+    if len(args) < 2:
+        return "Usage: /grade_predictor finance A final"
+    item = "Final"
+    if len(args) >= 3 and not re.match(r"^[A-Fa-f][+-]?$|^\d", args[-1]):
+        item = args[-1]
+        args = args[:-1]
+    target, course = args[-1], " ".join(args[:-1])
+    with SessionLocal() as db:
+        try:
+            r = gr.required_score(db, actx.find_course(db, course), target, item)
+        except (gr.NeedInfo, actx.CourseNotFound) as e:
+            return esc(str(e))
+    return (f"<b>{esc(r['course'])} → {esc(r['target'])}</b>\n{esc(r['verdict'])}\n<i>{esc(r['formula'])}</i>"
+            + ("\n" + "\n".join("• " + esc(x) for x in r["assumptions"]) if r["assumptions"] else ""))
