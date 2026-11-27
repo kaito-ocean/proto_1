@@ -103,7 +103,7 @@ def test_chat_stream_and_history(client):
     client.post(f"/api/conversations/{conv['id']}/messages", json={"content": "next"})
     sent = client.app.state.llm.last_messages
     assert sent[0]["role"] == "system" and "Now:" in sent[0]["content"] and "tomorrow = " in sent[0]["content"]
-    assert "Never say something was added" in sent[0]["content"]
+    assert "Never say something was done" in sent[0]["content"]
     assert [m["content"] for m in sent[1:]] == ["Plan my study day please", "Hello, world", "next"]
 
 

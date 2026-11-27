@@ -34,7 +34,7 @@ class TelegramClient:
         for attempt in range(3):
             try:
                 r = await self._http.post(f"/{method}", json=body)
-            except (httpx.ConnectError, httpx.TimeoutException, httpx.RemoteProtocolError, httpx.ReadError):
+            except httpx.TransportError:  # connection dropped, timed out, reset… (retried)
                 if attempt == 2:
                     raise TelegramError("Couldn't reach Telegram. Check the internet connection.")
                 await asyncio.sleep(2 * (attempt + 1))

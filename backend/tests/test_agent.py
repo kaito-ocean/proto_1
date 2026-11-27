@@ -178,7 +178,7 @@ def test_memories_are_reviewable_and_used(c):
 
 
 def test_notion_tools_hidden_when_not_connected(c):
-    chat(c, "hi", ["hello"])
+    chat(c, "add a task and put it in notion", ["hello"])
     names = {t["function"]["name"] for t in c.app.state.llm.last_tools}
     assert "create_task" in names and "search_notion" not in names
 
@@ -259,3 +259,17 @@ def test_false_claim_is_corrected_once(c):
 def test_no_nudge_for_normal_answers(c):
     _, ev = chat(c, "hi", ["Hello! How can I help?", "should not be used"])
     assert c.app.state.llm.calls == 1
+
+
+def test_tools_follow_the_topic_and_unshown_tools_still_work(c):
+    chat(c, "hi", ["hello"])
+    assert {t["function"]["name"] for t in c.app.state.llm.last_tools} == {"get_daily_summary"}
+    conv, _ = chat(c, "add a task: buy milk", ["ok"])
+    names = {t["function"]["name"] for t in c.app.state.llm.last_tools}
+    assert {"create_task", "get_tasks"} <= names and "create_calendar_event" not in names
+    chat(c, "yes", ["fine"], conv)  # a follow-up keeps the previous topic
+    assert "create_task" in {t["function"]["name"] for t in c.app.state.llm.last_tools}
+    chat(c, "thanks!", [[("get_habit_progress", {})], "done"], conv)  # not shown, still allowed and run
+    tool_msgs = [m for m in c.app.state.llm.last_messages if m["role"] == "tool"]
+    assert "habits" in tool_msgs[-1]["content"]
+    assert "log_habit" in {t["function"]["name"] for t in c.app.state.llm.last_tools}  # its group is shown next

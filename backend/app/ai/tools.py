@@ -98,6 +98,10 @@ class Tool:
             "name": self.name, "description": self.description, "parameters": _compact_schema(self.args)}}
 
 
+_SCHEMA_NOISE = {"title", "minLength", "maxLength", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
+                 "format", "minItems", "maxItems", "pattern"}
+
+
 def _compact_schema(model: type[BaseModel]) -> dict:
     """Pydantic JSON schema, simplified for small models: refs inlined, titles and nulls removed."""
     raw = model.model_json_schema()
@@ -113,8 +117,9 @@ def _compact_schema(model: type[BaseModel]) -> dict:
                 options = [o for o in node["anyOf"] if o.get("type") != "null"]
                 extra = {k: v for k, v in node.items() if k not in ("anyOf", "title", "default")}
                 return {**walk(options[0]), **extra}
+            # Limits and formats stay enforced by pydantic; the model doesn't need them (fewer tokens = faster).
             return {k: walk(v, is_properties=(k == "properties")) for k, v in node.items()
-                    if k != "title" and not (k == "default" and v is None)}
+                    if k not in _SCHEMA_NOISE and not (k == "default" and v in (None, [], {}, ""))}
         if isinstance(node, list):
             return [walk(x) for x in node]
         return node
@@ -661,12 +666,13 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
 
 
 def tool_schemas(notion_connected: bool, google_connected: bool = False,
-                 principal: Principal | None = None) -> list[dict]:
+                 principal: Principal | None = None, only: set[str] | None = None) -> list[dict]:
     """Tools offered to the model. Filtered by permission too, but that's convenience: the real check is in
-    execute(), immediately before every run."""
+    execute(), immediately before every run. `only` narrows the list to what the message is about."""
     principal = principal or Principal.local_owner()
-    return [t.schema() for t in TOOLS.values()
-            if (notion_connected or not t.needs_notion) and (google_connected or not t.needs_google)
+    return [_SCHEMAS.setdefault(t.name, t.schema()) for t in TOOLS.values()
+            if (only is None or t.name in only)
+            and (notion_connected or not t.needs_notion) and (google_connected or not t.needs_google)
             and not (google_connected and t.hide_when_google)
             and authorize(principal, *TOOL_PERMISSIONS[t.name])[0]]
 
@@ -685,6 +691,9 @@ def _as_tool_error(ctx: ToolContext, e: Exception) -> ToolError:
 
 
 EXPECTED_ERRORS = (ToolError, NotFound, Invalid, NotionError, GoogleApiError, GoogleAuthError, NeedsScope, ValueError)
+
+
+_SCHEMAS: dict[str, dict] = {}  # schemas never change while running
 
 
 class NotAllowed(ToolError):

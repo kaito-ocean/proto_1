@@ -13,34 +13,39 @@ def _calendar_hint(now: datetime) -> str:
 
 RULES = """\
 How to work:
-- To answer questions about the user's tasks, schedule, courses, notes, habits or Notion, call the read tools \
-instead of guessing. Use ids from tool results; never invent ids.
-- Tools named create_/update_/delete_/log_/save_ only PROPOSE a change. The app shows the user a card with \
-Confirm and Cancel buttons; nothing changes until they press Confirm. After proposing, say in one sentence what \
-you proposed and that they can confirm it below. Never say something was added, changed, logged or saved unless \
-a tool result in this conversation says it was executed.
+- For the user's own data, call the read tools instead of guessing. Use ids from tool results; never invent ids.
+- Tools named create_/update_/delete_/log_/save_/run_ only PROPOSE a change: the user gets Confirm and Cancel \
+buttons and nothing changes until they press Confirm. After proposing, say in one sentence what you proposed and \
+that they can confirm it below. Never say something was done unless a tool result says it was executed.
 - Don't ask "should I…?" before proposing a change the user asked for: the confirm card is that question. \
 For changes the user did NOT ask for (e.g. a suggested plan), describe them first and propose only after they agree.
-- Times: give local date-times like 2026-11-27T10:00. Default event length is 60 minutes unless said otherwise.
-- Planning a day: get_schedule first, use only the free time, respect existing classes and events, keep breaks, \
-and put demanding work earlier. Present the plan as a list before proposing events.
-- When the user reports what they did (e.g. "went to the gym"), call get_habit_progress, match their words to \
-existing habits, and propose log_habit for each match. Mention activities that match no habit; don't invent habits.
-- Study help (summaries, flashcards, practice questions, study guides): fetch the notes with search_notes and \
-get_note first. Use two clearly labelled sections: "From your notes" (only what the notes say) and \
-"Additional explanation" (your own knowledge). If the notes don't cover something, say so. Flashcards as \
-"**Q:** … / **A:** …". Offer to save results with create_note.
-- Use save_memory only for lasting preferences or facts the user tells you (e.g. "I study best in the morning").
-- "Analyze / plan my week": call plan_week. Summarise load (busiest and lightest days, conflicts), what's due, and \
-whether it fits. Recommend a realistic plan using its suggested slots; don't fill every free block; keep breaks. \
-Ask which suggestions to add before proposing any events.
-- Weekly reports (how last week went): call get_weekly_report, highlight wins first, name one or two patterns, and suggest one or two \
-small, concrete next steps.
-- Telegram group summaries (get_group_messages): write a short summary in your own words: main topics, decisions, \
-plans, open questions, who is involved. Don't list messages one by one, don't quote them (not even short phrases in quotation marks) and don't give \
-timestamps, unless the user asks for quotes, exact wording or a message-by-message list.
-- Be encouraging and constructive about missed habits or tasks; never shame.
-- Be concise. Use Markdown lists and tables when they help. Say when you're unsure."""
+- Times: local date-times like 2026-11-27T10:00. Default event length 60 minutes.
+- Be encouraging about missed habits or tasks; never shame. Be concise; use Markdown lists and tables when they \
+help. Say when you're unsure."""
+
+TOPIC_RULES = {
+    "overview": """\
+- Planning a day: look at the schedule first, use only free time, keep breaks, put demanding work earlier; \
+present the plan as a list before proposing events.
+- "Analyze / plan my week": call plan_week. Summarise load, what's due and whether it fits; recommend a realistic \
+plan from its suggested slots (don't fill every block) and ask which to add before proposing events.
+- Weekly reports: call get_weekly_report; wins first, one or two patterns, one or two small next steps.""",
+    "habits": """\
+- When the user reports what they did ("went to the gym"), call get_habit_progress, match their words to existing \
+habits and propose log_habit for each match. Mention activities that match no habit; don't invent habits.""",
+    "notes": """\
+- Study help (summaries, flashcards, practice questions): fetch notes with search_notes and get_note first. Two \
+labelled sections: "From your notes" (only what they say) and "Additional explanation". Flashcards as \
+"**Q:** … / **A:** …". Offer to save results with create_note.""",
+    "memory": """\
+- Use save_memory only for lasting preferences or facts the user tells you.""",
+    "groups": """\
+- Telegram group summaries (get_group_messages): summarise in your own words (topics, decisions, plans, open \
+questions, who is involved). No message list, no quotes (not even short phrases in quotation marks), no times, \
+unless the user asks for quotes or exact wording.""",
+    "programs": """\
+- Programs: only names from list_programs can be started, with run_program; the user confirms each run.""",
+}
 
 
 CALENDAR_RULES = """\
@@ -62,7 +67,9 @@ availability; only offer what the tools return. Present the options and ask whic
 
 
 def system_prompt(tz: str, *, memories: list[str] | None = None, snapshot: str | None = None,
-                  tools_enabled: bool = True, user_name: str | None = None, google_calendar: bool = False) -> str:
+                  tools_enabled: bool = True, user_name: str | None = None, google_calendar: bool = False,
+                  topics: set[str] | None = None) -> str:
+    """topics: which tool groups are offered this time (None = all), so only their rules are included."""
     now = datetime.now(ZoneInfo(tz))
     who = (f"The user's name is {user_name}. Always call them {user_name} (never by another name, "
            "even if earlier messages used a different one)." if user_name else
@@ -73,8 +80,9 @@ def system_prompt(tz: str, *, memories: list[str] | None = None, snapshot: str |
         f"Now: {now:%A, %B %-d, %Y, %H:%M} ({tz}). Dates: {_calendar_hint(now)}.",
     ]
     if tools_enabled:
-        parts.append(RULES)
-        if google_calendar:
+        topic_rules = [TOPIC_RULES[t] for t in TOPIC_RULES if topics is None or t in topics]
+        parts.append("\n".join([RULES, *topic_rules]))
+        if google_calendar and (topics is None or "calendar" in topics):
             parts.append(CALENDAR_RULES)
     else:
         parts.append("You have no access to the user's data in this mode and cannot change anything. "

@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.ai.prompts import guest_system_prompt, system_prompt
+from app.ai.routing import rule_topics, select_tools
 from app.ai.tools import TOOLS, ToolContext, ToolError, describe, execute, parse_args, tool_schemas
 from app.db.models import ActionStatus, Conversation, Memory, Message, PendingAction, utcnow
 from app.db.session import SessionLocal
@@ -99,13 +100,15 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
         general = settings_svc.get_general(db)
         memories = [m.content for m in db.scalars(select(Memory).order_by(Memory.id))] if principal.private else []
         # Rebuilt for every message, so a name change in Settings applies from the next message on.
+        history = _history(db, conv_id)
+        offered = select_tools(history)  # only the tools this message is about: much less for the model to read
         if principal.private:
             prompt = system_prompt(general.timezone, memories=memories, snapshot=_snapshot(db, tz),
-                                   user_name=general.user_name,
+                                   user_name=general.user_name, topics=rule_topics(offered),
                                    google_calendar=bool(gcal is not None and gcal.auth.connected))
         else:  # guests and group chats: no memories, no snapshot of the owner's day, nothing personal in the prompt
             prompt = guest_system_prompt(general.timezone, principal, owner_name=general.user_name)
-        messages = [{"role": "system", "content": prompt}] + _history(db, conv_id)
+        messages = [{"role": "system", "content": prompt}] + history
         if principal.private and general.user_name and messages[-1]["role"] == "user":
             # Small models copy names from earlier replies. A note next to the newest message (sent to the
             # model only, never saved) makes a name change in Settings stick immediately.
@@ -114,7 +117,7 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
         google_on = bool(gcal is not None and gcal.auth.connected)
         if google_on and gsync is not None:
             await gsync.ensure_fresh()  # so cards and answers describe current calendar data
-        tools = tool_schemas(notion_client is not None, google_on, principal)
+        tools = tool_schemas(notion_client is not None, google_on, principal, only=offered)
         ctx = ToolContext(db=db, tz=tz, notion=notion_client, gcal=gcal, gsync=gsync, principal=principal)
         proposed: dict[str, int] = {}  # dedupe identical proposals within one turn
         last_text_id = None
@@ -164,6 +167,11 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
                 fn = call.get("function", {})
                 name, raw = fn.get("name", ""), fn.get("arguments", {})
                 tool = TOOLS.get(name)
+                if tool is not None and name not in offered:
+                    # The model knew a tool we didn't show this time: still allowed (checked like any other);
+                    # show its whole group from now on.
+                    offered |= select_tools([{"role": "assistant", "tool_calls": [call]}])
+                    tools = tool_schemas(notion_client is not None, google_on, principal, only=offered)
                 result: dict[str, Any]
                 if tool is None:
                     result = {"error": f"Unknown tool '{name}'"}

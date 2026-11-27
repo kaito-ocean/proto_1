@@ -297,7 +297,7 @@ def test_group_guests_follow_their_own_permissions(tg):
         uid = db.scalar(select(AssistantUser.id).where(AssistantUser.telegram_user_id == GUEST))
         rbac.approve(db, uid, [Category.GENERAL_AI, Category.TASKS, Category.CALENDAR_AVAILABILITY])
     tg.client.app.state.llm.script = ["ok"]
-    tg.run(gmsg(GUEST, "hi"))
+    tg.run(gmsg(GUEST, "when is sudo free tomorrow? any tasks?"))
     names = {t["function"]["name"] for t in tg.client.app.state.llm.last_tools or []}
     assert "get_tasks" not in names  # TASKS granted, but not shown in a group
     assert "find_available_slots" in names or "get_free_time" in names

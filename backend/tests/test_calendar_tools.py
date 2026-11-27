@@ -28,13 +28,13 @@ def tool_results(gc):
 
 
 def test_calendar_tools_only_when_connected(gc, fake):
-    chat(gc, "hi", ["hello"])
+    chat(gc, "add lunch to my calendar tomorrow", ["hello"])
     names = {t["function"]["name"] for t in gc.app.state.llm.last_tools}
     assert {"get_calendar_events", "create_calendar_event", "find_available_slots"} <= names
     assert "get_schedule" not in names and "create_event" not in names  # replaced while Google is connected
     assert "Google Calendar is connected" in gc.app.state.llm.last_messages[0]["content"]
     gc.post("/api/google/disconnect")
-    chat(gc, "hi", ["hello"])
+    chat(gc, "when am I free tomorrow?", ["hello"])
     names = {t["function"]["name"] for t in gc.app.state.llm.last_tools}
     assert "get_calendar_events" not in names and "get_schedule" in names and "find_available_slots" in names
 
