@@ -910,7 +910,7 @@ wheels = [
 
 [[package]]
 name = "sudoai-backend"
-version = "3.0.0"
+version = "3.0.1"
 source = { virtual = "." }
 dependencies = [
     { name = "av" },

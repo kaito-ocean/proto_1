@@ -1250,42 +1250,56 @@ register(Tool("update_academic_settings", "Propose changing study session length
 
 from app.ai.routing import register_group  # noqa: E402
 
+# Keywords are kept specific: every extra group means more tool descriptions for the model to read.
+# "writes" are offered only when the message asks for a change (or the group's own intent words appear).
 register_group("academic", {"academic_overview", "academic_course"},
-               r"\b(academic|semester|falling behind|behind on|status|workload|course|courses|class|classes|"
-               r"professor|what('s| is) due|due (today|tomorrow|this week)|exam|midterm|final|school|university)")
+               r"\b(academic|semester|falling behind|behind on|course (info|details|overview)|tell me about my|"
+               r"how am i doing|my courses|my classes|university)")
 register_group("syllabus", {"syllabus_facts", "syllabus_compare", "syllabus_conflicts", "syllabus_deep_read",
-                             "correct_syllabus_fact"},
-               r"\b(syllab|policy|policies|grading|weight|percent|exam date|midterm|final|attendance|late|"
-               r"integrity|plagiar|textbook|office hours|professor|instructor|strict|presentation|how many exams|"
-               r"compare|requirement)")
+                            "correct_syllabus_fact"},
+               r"\b(syllab|polic(y|ies)|grading (scale|breakdown|structure)|exam dates?|attendance|late (work|policy|"
+               r"submission)|integrity|plagiar|textbook|office hours|strict|how many exams|presentations?)",
+               writes={"correct_syllabus_fact"}, intent=r"\b(correct|actually|wrong|verify|confirm)")
 register_group("assignments", {"assignment_details", "break_down_assignment", "save_assignment_steps",
-                                "update_assignment_progress", "edit_assignment_step", "add_assignment_step",
-                                "remove_assignment_step", "reorder_assignment_steps", "set_assignment_estimate",
-                                "remaining_workload"},
-               r"\b(break ?down|breakdown|steps?|milestone|subtask|progress|finished|done with|completed|left to|"
-               r"remaining|behind|how much work|how much time|reserve|estimate|assignment|project|essay|paper|"
-               r"report|problem set|homework|instructions|rubric)")
+                               "update_assignment_progress", "edit_assignment_step", "add_assignment_step",
+                               "remove_assignment_step", "reorder_assignment_steps", "set_assignment_estimate",
+                               "remaining_workload"},
+               r"\b(break ?down|breakdown|steps?\b|milestone|subtask|progress|finished|done with|left to (do|finish)|"
+               r"remaining|behind schedule|how much work|rubric|instructions|estimate)",
+               writes={"save_assignment_steps", "update_assignment_progress", "edit_assignment_step",
+                       "add_assignment_step", "remove_assignment_step", "reorder_assignment_steps",
+                       "set_assignment_estimate"},
+               intent=r"\b(finished|done with|completed|save|add|remove|reorder|estimate|hours|difficult)")
 register_group("planner", {"study_priorities", "plan_study", "schedule_study_plan", "replan_study",
-                            "remove_study_session", "log_study_time", "what_to_study", "study_time_report",
-                            "exam_readiness"},
-               r"\b(plan|schedule|study|studied|studying|priorit|focus|work on|should i|hours? (available|free)|"
-               r"i have \d|free time|session|replan|re-plan|move my study|prepared|ready for|exam|midterm|final|"
-               r"week|today|tomorrow|falling behind|time)")
+                           "remove_study_session", "log_study_time", "what_to_study", "study_time_report",
+                           "exam_readiness"},
+               r"\b(study plan|plan (my )?(study|studying|week|day)|studied|study (time|session)|priorit|focus on|"
+               r"work on|what should i (do|study|work)|i have \d+(\.\d+)? ?(h|hours?)|hours? (available|free)|"
+               r"replan|re-plan|move my study|prepared|ready for)",
+               writes={"schedule_study_plan", "remove_study_session", "log_study_time"},
+               intent=r"\b(studied|add|calendar|schedule them|remove|cancel|log)")
 register_group("study", {"search_materials", "list_materials", "summarize_material", "make_flashcards",
-                          "review_flashcards", "record_flashcard_review", "flashcard_stats", "make_quiz", "grade_quiz",
-                          "delete_material", "update_material"},
-               r"\b(explain|what is|what are|define|definition|summar|chapter|lecture|slides?|notes|material|document|"
-               r"pdf|textbook|reading|flashcard|cards?|quiz|practice|review|memori|formula|concept|example|compare|"
-               r"beginner|socratic|study|teach me|help me understand|find everything|search)")
+                         "review_flashcards", "record_flashcard_review", "flashcard_stats", "make_quiz", "grade_quiz",
+                         "delete_material", "update_material"},
+               r"\b(explain|define|definition|summari[sz]e (my|the|this|chapter|lecture|slides)|chapter|slides?|"
+               r"materials?|documents?|pdf|textbook|flashcards?|quiz|practice (question|test)|memori[sz]e|formula|"
+               r"concept|socratic|teach me|help me understand|find everything|my files)",
+               writes={"delete_material", "update_material"}, intent=r"\b(delete|remove|rename|move|update)")
 register_group("grades", {"grades_overview", "required_score", "what_if_grade", "gpa_report", "add_grade",
-                           "delete_grade", "set_grade_category", "set_course_credits", "add_past_term",
-                           "set_grading_scale"},
-               r"\b(grade|grades|gpa|score|scored|got (an?|\d)|percent|%|what do i need|need on|final exam|"
-               r"midterm|pass|credits|weight|weighted|letter|a\+|a-|b\+|what if|what happens if|transcript)")
+                          "delete_grade", "set_grade_category", "set_course_credits", "add_past_term",
+                          "set_grading_scale"},
+               r"\b(grades?\b|gpa|scored|got (an?|\d)|what do i need|need on|credits?|weighted|weights?|what if|"
+               r"what happens if|transcript|letter grade)",
+               writes={"add_grade", "delete_grade", "set_grade_category", "set_course_credits", "add_past_term",
+                       "set_grading_scale"},
+               intent=r"\b(i got|scored|received|is \d+ credits|credits|weights? (are|is)|is (homework|exams?|the "
+                      r"final)|my scale|delete)")
 register_group("lectures", {"list_lectures", "lecture_summary", "search_lectures", "lecture_transcript",
-                             "correct_transcript", "delete_lecture"},
-               r"\b(lecture|recording|recorded|transcri|professor said|prof said|what did (the )?(professor|prof|"
-               r"teacher|instructor) say|in class|audio|class today|yesterday's class)")
+                            "correct_transcript", "delete_lecture"},
+               r"\b(lectures?|recording|recorded|transcri|professor said|prof said|what did (the )?(professor|prof|"
+               r"teacher|instructor) say|in class today|yesterday's class)",
+               writes={"correct_transcript", "delete_lecture"}, intent=r"\b(correct|fix|delete|remove)")
 register_group("analytics", {"academic_report", "academic_risks", "course_attention", "update_academic_settings"},
-               r"\b(report|behind|falling|risk|attention|struggl|performance|how am i doing|progress|consistent|"
-               r"enough time|spending|weekly|monthly|improve|session length|reminders?|remind me)")
+               r"\b(report|falling behind|risks?|attention|struggl|performance|how am i doing|consisten|"
+               r"session length|study sessions? (of|to)|remind me \d)",
+               writes={"update_academic_settings"}, intent=r"\b(make|set|change|remind me)")

@@ -1,5 +1,13 @@
 # Changelog
 
+## v3.0.1 — 2026-11-27
+**Faster, lighter chats (app and Telegram).** Measured with qwen3.5:9b: reading the prompt was most of the work.
+- The prompt now starts the same way every time (the current time and today's snapshot moved to a note saved with
+  each message, hidden in the app), so Ollama reuses its earlier work: follow-ups read in ~0.2 s instead of 4–10 s.
+- Far fewer tools per message (e.g. 43 → 17 for "plan my study time"): tighter topic keywords, tools that change
+  data offered only when a message asks for a change, at most 22 tools per message.
+- Older tool results in the history are shortened; the model stays loaded for 30 minutes between messages.
+
 ## v3.0.0 — 2026-11-27
 **Academic Intelligence System.** See docs/ACADEMIC_SYSTEM.md.
 - Central academic manager with course context; Academics screen (overview, study plan, materials, lectures,

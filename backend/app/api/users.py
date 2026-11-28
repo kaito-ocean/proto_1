@@ -92,7 +92,8 @@ def conversation(user_id: int, limit: int = Query(default=200, ge=1, le=1000), d
     msgs = db.scalars(select(Message).where(Message.conversation_id.in_(conv_ids),
                                             Message.role.in_(("user", "assistant")), Message.content != "")
                       .order_by(Message.id.desc()).limit(limit))
-    return [{"role": m.role, "content": m.content, "created_at": m.created_at} for m in reversed(list(msgs))]
+    from app.ai.agent import strip_note
+    return [{"role": m.role, "content": strip_note(m.content), "created_at": m.created_at} for m in reversed(list(msgs))]
 
 
 @router.get("/access-logs")

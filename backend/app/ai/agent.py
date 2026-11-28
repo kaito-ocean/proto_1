@@ -3,6 +3,7 @@
 import json
 import logging
 import re
+from datetime import datetime
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -70,15 +71,43 @@ def _snapshot(db, tz) -> str:
     return "\n".join(lines)
 
 
+NOTE_PREFIX = "[Note from the app, not the user: "
+_NOTE = re.compile(r"\n\n\[Note from the app, not the user: .*\]\s*$", re.S)
+
+
+def strip_note(text: str) -> str:
+    """The app's note (time, snapshot) is saved with each message for the model; people never see it."""
+    return _NOTE.sub("", text or "")
+
+
+OLD_TURNS_FULL = 2          # tool results of the last N user turns are kept in full
+OLD_TOOL_RESULT_LIMIT = 700  # older ones are shortened (deterministically, so the prompt stays reusable)
+
+
+def _recent_turn_start(rows, turns: int) -> int:
+    seen = 0
+    for i in range(len(rows) - 1, -1, -1):
+        if rows[i].role == "user":
+            seen += 1
+            if seen == turns:
+                return i
+    return 0
+
+
 def _history(db, conv_id: int) -> list[dict]:
     rows = list(db.scalars(select(Message).where(Message.conversation_id == conv_id)
                            .order_by(Message.id.desc()).limit(HISTORY_LIMIT)))[::-1]
     while rows and rows[0].role != "user":  # never start mid tool-exchange
         rows.pop(0)
     out = []
-    for m in rows:
+    recent_from = _recent_turn_start(rows, OLD_TURNS_FULL)
+    for i, m in enumerate(rows):
         if m.role == "tool":
-            out.append({"role": "tool", "tool_name": m.tool_name or "", "content": m.content[:TOOL_RESULT_LIMIT]})
+            content = m.content[:TOOL_RESULT_LIMIT]
+            if i < recent_from and len(content) > OLD_TOOL_RESULT_LIMIT:
+                # older result: shortened, but still valid JSON (and the same every time, so it stays reusable)
+                content = json.dumps({"earlier_result_shortened": m.content[:OLD_TOOL_RESULT_LIMIT] + " …"})
+            out.append({"role": "tool", "tool_name": m.tool_name or "", "content": content})
         elif m.role == "assistant" and m.tool_calls:
             out.append({"role": "assistant", "content": m.content, "tool_calls": m.tool_calls})
         else:
@@ -105,17 +134,32 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
         history = _history(db, conv_id)
         offered = select_tools(history)  # only the tools this message is about: much less for the model to read
         if principal.private:
-            prompt = system_prompt(general.timezone, memories=memories, snapshot=_snapshot(db, tz),
-                                   user_name=general.user_name, topics=rule_topics(offered),
+            prompt = system_prompt(general.timezone, memories=memories, user_name=general.user_name,
+                                   topics=rule_topics(offered),
                                    google_calendar=bool(gcal is not None and gcal.auth.connected))
         else:  # guests and group chats: no memories, no snapshot of the owner's day, nothing personal in the prompt
             prompt = guest_system_prompt(general.timezone, principal, owner_name=general.user_name)
         messages = [{"role": "system", "content": prompt}] + history
-        if principal.private and general.user_name and messages[-1]["role"] == "user":
-            # Small models copy names from earlier replies. A note next to the newest message (sent to the
-            # model only, never saved) makes a name change in Settings stick immediately.
-            messages[-1] = {**messages[-1], "content": messages[-1]["content"]
-                            + f"\n\n[Note from the app, not the user: address the user as {general.user_name}.]"}
+        if messages[-1]["role"] == "user":
+            # Things that change from message to message (time, today's snapshot) go in a note on the newest message
+            # (sent to the model only, never saved). Everything before it stays the same between messages, so
+            # Ollama reuses its earlier work instead of re-reading the whole prompt. Small models also copy names
+            # from earlier replies; the name instruction here makes a change in Settings stick immediately.
+            note = [f"it is now {datetime.now(tz):%A %H:%M}"]
+            if principal.private:
+                snap = _snapshot(db, tz)
+                if snap:
+                    note.append("snapshot of today (use tools for details): " + snap.replace("\n", " "))
+                if general.user_name:
+                    note.append(f"address the user as {general.user_name}")
+            text = "\n\n" + NOTE_PREFIX + "; ".join(note) + ".]"
+            messages[-1] = {**messages[-1], "content": messages[-1]["content"] + text}
+            # Saved with the message (hidden wherever messages are shown), so the next turn replays exactly the same
+            # history and Ollama can reuse it instead of re-reading everything after this message.
+            saved = db.get(Message, user_msg_id)
+            if saved is not None and NOTE_PREFIX not in saved.content:
+                saved.content += text
+                db.commit()
         google_on = bool(gcal is not None and gcal.auth.connected)
         if google_on and gsync is not None:
             await gsync.ensure_fresh()  # so cards and answers describe current calendar data

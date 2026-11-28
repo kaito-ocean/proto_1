@@ -266,7 +266,8 @@ def test_group_answers_only_when_addressed_and_by_name(tg):
     reply = tg.sent(GROUP)[-1]
     assert reply["text"] == f'<a href="tg://user?id={OWNER}">Sudo</a>, Paris.'
     assert reply["reply_parameters"]["message_id"] == 42
-    assert llm.last_messages[-1]["content"] == "capital of France?"  # the @mention is removed
+    assert llm.last_messages[-1]["content"].startswith("capital of France?\n\n[Note from the app")  # @mention removed
+    assert "snapshot" not in llm.last_messages[-1]["content"]                     # nothing private in a group
     tg.run(gmsg(OWNER, "sure?", mention=False, reply_to_bot=True))  # replying to the bot counts too
     assert tg.sent(GROUP)[-1]["text"].endswith("Yes.")
 

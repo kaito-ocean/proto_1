@@ -35,6 +35,7 @@ class OllamaProvider:
             "messages": messages,
             "stream": True,
             "think": opts.think,
+            "keep_alive": opts.keep_alive,
             "options": {"temperature": opts.temperature, "num_predict": opts.max_tokens,
                         "num_ctx": opts.context_length},
         }

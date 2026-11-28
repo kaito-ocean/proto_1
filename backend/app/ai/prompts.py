@@ -123,7 +123,10 @@ def system_prompt(tz: str, *, memories: list[str] | None = None, snapshot: str |
     parts = [
         "You are sudoAI, a personal productivity and study assistant running locally on the user's Mac.",
         who,
-        f"Now: {now:%A, %B %-d, %Y, %H:%M} ({tz}). Dates: {_calendar_hint(now)}.",
+        # Only the date here (changes once a day): the time and today's snapshot go in a note on the newest message,
+        # so this text — and the tools after it — stay identical between messages and Ollama can reuse its work.
+        f"Today: {now:%A, %B %-d, %Y} ({tz}). Dates: {_calendar_hint(now)}. The current time is in the app's note "
+        "on the latest message.",
     ]
     if tools_enabled:
         topic_rules = [TOPIC_RULES[t] for t in TOPIC_RULES if topics is None or t in topics]
@@ -164,7 +167,8 @@ def guest_system_prompt(tz: str, principal, owner_name: str | None = None) -> st
                  f"of {owner}'s with read-only access.")
     return "\n\n".join([
         intro,
-        f"Now: {now:%A, %B %-d, %Y, %H:%M} ({tz}). Dates: {_calendar_hint(now)}.",
+        f"Today: {now:%A, %B %-d, %Y} ({tz}). Dates: {_calendar_hint(now)}. The current time is in the app's note "
+        "on the latest message.",
         "What this guest may ask about: " + ("; ".join(allowed) if allowed else "general questions only") + ". "
         + ("Use only the tools you have. You cannot create, change or delete anything, run programs, or change settings "
          "in a group: if asked, say it can be done in a private chat with the assistant."

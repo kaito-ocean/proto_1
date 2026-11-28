@@ -26,6 +26,7 @@ class ModelOptions:
     max_tokens: int = 2048
     context_length: int = 8192
     think: bool = False
+    keep_alive: str = "30m"  # how long Ollama keeps the model loaded after a request
 
 
 class LLMProvider(Protocol):

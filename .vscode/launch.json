@@ -1,0 +1,44 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:sudoAI}/macos",
+            "name": "Debug SudoAIHelper (macos)",
+            "target": "SudoAIHelper",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug SudoAIHelper (macos)"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:sudoAI}/macos",
+            "name": "Release SudoAIHelper (macos)",
+            "target": "SudoAIHelper",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release SudoAIHelper (macos)"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:sudoAI}/macos",
+            "name": "Debug PersonalAssistant (macos)",
+            "target": "PersonalAssistant",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug PersonalAssistant (macos)"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:sudoAI}/macos",
+            "name": "Release PersonalAssistant (macos)",
+            "target": "PersonalAssistant",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release PersonalAssistant (macos)"
+        }
+    ]
+}

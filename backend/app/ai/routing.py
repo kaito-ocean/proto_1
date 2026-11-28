@@ -31,13 +31,11 @@ GROUPS: dict[str, tuple[set[str], str]] = {
                r"essay|project|study|studying|учеб|экзамен|домашк)"),
     # Canvas LMS (offered only once Canvas data exists; see tools._canvas_available)
     "canvas": ({"canvas_courses", "canvas_assignments", "canvas_calendar", "canvas_syllabus", "academic_workload"},
-               r"\b(canvas|assignment|homework|due|deadline|submit|overdue|exam|midterm|final|quiz|test|syllabus|"
-               r"syllabi|course|class|classes|professor|instructor|teach|lecture|grade|grading|percent|late (work|"
-               r"policy|submission)|attendance|absence|miss(ed)? (a )?class|textbook|semester|term|university|"
-               r"school|study|studying|workload|work on|should i (do|work|focus)|how much time|dedicate|"
-               r"finish|submitted|problem set|essay|paper|report|reading|chapter|lab\b|discussion|"
-               r"how many days|days (do i have|left)|how long do i have|"
-               r"what do i have|what('s| is) due|учеб|экзамен|домашк|дедлайн)"),
+               r"\b(canvas|assignments?|homework|\bdue\b|deadlines?|submit|overdue|exams?|midterm|final|quiz|"
+               r"test\b|syllab|courses?|professor|instructor|teach|late (work|policy|submission)|attendance|absence|"
+               r"miss(ed)? (a )?class|textbook|finish|submitted|problem set|how many days|days (do i have|left)|"
+               r"how long do i have|what do i have|what('s| is) due|work on|should i (do|work|focus)|dedicate|"
+               r"workload|учеб|экзамен|домашк|дедлайн)"),
     "notes": ({"search_notes", "get_note", "create_note", "update_note", "delete_note"},
               r"\b(note|notes|summar|study guide|explain my|write down|"
               r"заметк)"),
@@ -55,13 +53,32 @@ GROUPS: dict[str, tuple[set[str], str]] = {
 }
 
 
-def register_group(name: str, tools: set[str], regex: str) -> None:
-    """Modules (e.g. the academic system) add their own tool groups."""
+MAX_TOOLS = 22  # reading tool descriptions is most of the model's work: never offer more than this at once
+_WRITE_GATES: dict[str, tuple[set[str], re.Pattern | None]] = {}
+_AFFIRM = re.compile(r"^\s*(yes|yeah|yep|sure|ok|okay|please|go ahead|do it|sounds good|confirm|save|add (it|them|all))",
+                     re.I)
+
+
+def register_group(name: str, tools: set[str], regex: str, writes: set[str] | None = None,
+                   intent: str | None = None) -> None:
+    """Modules (e.g. the academic system) add their own tool groups. `writes` are offered only when the message
+    asks for a change (edit words, the group's `intent` words, or a yes to a proposal)."""
     tools = set(tools) | (GROUPS[name][0] if name in GROUPS else set())
     GROUPS[name] = (tools, regex)
     _COMPILED[name] = re.compile(regex, re.I)
     for t in tools:
         _TOOL_GROUP[t] = name
+    if writes:
+        _WRITE_GATES[name] = (set(writes), re.compile(intent, re.I) if intent else None)
+
+
+def group_scores(text: str) -> dict[str, int]:
+    """How strongly a message points at each group (number of keyword matches)."""
+    out = {g: len(rx.findall(text or "")) for g, rx in _COMPILED.items()}
+    out = {g: n for g, n in out.items() if n}
+    if "calendar" not in out:
+        out.pop("calendar_edit", None)
+    return out
 
 
 ALWAYS = {"get_daily_summary"}  # cheap, and lets the model look things up when nothing else matched
@@ -77,24 +94,38 @@ def groups_for_text(text: str) -> set[str]:
 
 
 def select_tools(messages: list[dict], lookback_turns: int = 2) -> set[str]:
-    """Tool names to offer for the newest user message, given the conversation so far."""
-    groups: set[str] = set()
+    """Tool names to offer for the newest user message, given the conversation so far.
+
+    Groups the newest message points at come first (by number of keyword matches); groups from the previous turns
+    and tools the assistant just used follow, so follow-ups ("yes", "the second one") still work. Groups are added
+    in that order until MAX_TOOLS is reached."""
+    latest = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
+    score: dict[str, float] = {g: 10.0 + n for g, n in group_scores(latest).items()}
     user_seen = 0
     for m in reversed(messages):
         if m.get("role") == "user":
-            groups |= groups_for_text(m.get("content", ""))
             user_seen += 1
-            if user_seen > lookback_turns:
+            if user_seen == 1:
+                continue
+            if user_seen > lookback_turns + 1:
                 break
-        elif m.get("role") == "assistant":
+            for g, n in group_scores(m.get("content", "")).items():
+                score[g] = max(score.get(g, 0), 1.0 + n / 10)
+        elif m.get("role") == "assistant" and user_seen <= lookback_turns:
             for c in m.get("tool_calls") or []:
                 g = _TOOL_GROUP.get((c.get("function") or {}).get("name", ""))
                 if g:
-                    groups.add(g)
+                    score[g] = max(score.get(g, 0), 5.0)
+    wants_change = bool(_EDIT.search(latest) or _AFFIRM.search(latest))
     names = set(ALWAYS)
-    for g in groups:
-        names |= GROUPS[g][0]
-    latest = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
+    for g in sorted(score, key=lambda g: (-score[g], len(GROUPS[g][0]))):  # ties: the more specific (smaller) group
+        tools = set(GROUPS[g][0])
+        gate = _WRITE_GATES.get(g)
+        if gate and not (wants_change or (gate[1] and gate[1].search(latest))):
+            tools -= gate[0]
+        if names and len(names | tools) > MAX_TOOLS and len(names) > len(ALWAYS):
+            continue  # this group doesn't fit any more; smaller later groups still might
+        names |= tools
     if "make_flashcards" in names and re.search(r"flashcard|\bcards?\b|\bquiz", latest, re.I):
         names -= {"search_notes", "get_note"}  # flashcards/quizzes come from all materials (notes included)
     if {"canvas_assignments", "get_school_assignments"} <= names and not _EDIT.search(latest) and _canvas_ready():

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import field_validator, BaseModel, ConfigDict, Field
 
 
 class ConversationCreate(BaseModel):
@@ -25,6 +25,12 @@ class MessageOut(BaseModel):
     role: str
     content: str
     created_at: datetime
+
+    @field_validator("content")
+    @classmethod
+    def _hide_note(cls, v: str) -> str:
+        from app.ai.agent import strip_note
+        return strip_note(v)
 
 
 class ActionOut(BaseModel):

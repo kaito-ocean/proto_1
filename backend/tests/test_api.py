@@ -91,6 +91,7 @@ def _events(r):
 def test_chat_stream_and_history(client):
     conv = client.post("/api/conversations", json={}).json()
     r = client.post(f"/api/conversations/{conv['id']}/messages", json={"content": "Plan my study day please"})
+    first_sent = client.app.state.llm.last_messages[-1]["content"]
     ev = _events(r)
     assert [e["type"] for e in ev] == ["start", "delta", "delta", "done"]
     assert ev[0]["title"] == "Plan my study day please"
@@ -102,9 +103,13 @@ def test_chat_stream_and_history(client):
     # system prompt carries the date and the honesty rule; history is sent on the next turn
     client.post(f"/api/conversations/{conv['id']}/messages", json={"content": "next"})
     sent = client.app.state.llm.last_messages
-    assert sent[0]["role"] == "system" and "Now:" in sent[0]["content"] and "tomorrow = " in sent[0]["content"]
+    assert sent[0]["role"] == "system" and "Today:" in sent[0]["content"] and "tomorrow = " in sent[0]["content"]
+    assert "it is now" in sent[-1]["content"]  # the time is in the note on the newest message (prompt stays reusable)
     assert "Never say something was done" in sent[0]["content"]
-    assert [m["content"] for m in sent[1:]] == ["Plan my study day please", "Hello, world", "next"]
+    # earlier messages are replayed exactly as they were first sent (note included), so the start of the prompt
+    # repeats and Ollama can reuse it; people never see the note (the conversation above shows it without)
+    assert [m["content"] for m in sent[1:-1]] == [first_sent, "Hello, world"]
+    assert sent[-1]["content"].startswith("next\n\n[Note from the app")
 
 
 def test_chat_error_is_reported_not_saved(client):
