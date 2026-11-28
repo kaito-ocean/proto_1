@@ -51,7 +51,7 @@ echo "3. AI chat works (Ollama: $(api GET /ai/status | python3 -c 'import sys,js
 CONV=$(api POST /conversations '{"title":"Acceptance test"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
 OUT=$(chat "$CONV" "Reply with one short sentence: what is 2 + 2?")
 check "streamed a reply" "echo '$OUT' | grep -q '\"type\": \"delta\"' && echo '$OUT' | grep -q '\"type\": \"done\"'"
-OUT2=$(chat "$CONV" "How many open tasks do I have? Use your tools.")
+OUT2=$(chat "$CONV" "List the titles of my open tasks. Use your tools.")  # titles are not in the snapshot: needs a tool
 check "assistant used a tool to read data" "echo '$OUT2' | grep -q '\"type\": \"tool\"'"
 
 echo "10. Calendar works without Google (and explains how to connect)"
