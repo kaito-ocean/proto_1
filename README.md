@@ -1,4 +1,4 @@
-# sudoAI — Personal AI Productivity Assistant
+# Personal AI Productivity Assistant
 
 A local-first Mac app: an AI assistant (running on your Mac through Ollama) plus a dashboard, tasks,
 schedule, school (courses, assignments, exams), notes, habits, goals, reminders, and optional Notion sync.
