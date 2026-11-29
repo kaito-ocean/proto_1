@@ -24,10 +24,10 @@ struct GoalsView: View {
                 if loaded && goals.isEmpty {
                     EmptyState(icon: "target", title: "No goals yet",
                                message: "Write down longer-term goals, set a target date, and track how far along you are.",
-                               actionTitle: "Add Goal") { creating = true }
+                               actionTitle: "Add goal") { creating = true }
                 } else if loaded && active.isEmpty {
                     EmptyState(icon: "checkmark.seal", title: "All goals reached",
-                               message: "Add a new goal when you're ready.", actionTitle: "New Goal") { creating = true }
+                               message: "Add a new goal when you're ready.", actionTitle: "New goal") { creating = true }
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: Layout.gap, alignment: .top)],
                               alignment: .leading, spacing: Layout.gap) {
@@ -131,7 +131,7 @@ private struct GoalCard: View {
                 Spacer(minLength: 0)
                 Menu {
                     Button("Edit…", action: onEdit)
-                    Button("Mark Complete") { Task { await patch(GoalPatch(completed: true)) } }
+                    Button("Mark complete") { Task { await patch(GoalPatch(completed: true)) } }
                     Divider()
                     Button("Delete…", role: .destructive, action: onDelete)
                 } label: { Image(systemName: "ellipsis.circle") }

@@ -15,6 +15,7 @@ struct NotionSettingsSection: View {
     @State private var results: [NotionSyncResult] = []
     @State private var syncing: String?
     @State private var error: String?
+    @State private var confirmRemove = false
 
     var body: some View {
         Section {
@@ -36,7 +37,7 @@ struct NotionSettingsSection: View {
                     .disabled(tokenField.trimmingCharacters(in: .whitespaces).isEmpty || working)
                 if status?.configured == true {
                     Button("Test") { Task { await refresh() } }
-                    Button("Remove", role: .destructive) { Task { await removeToken() } }
+                    Button("Remove…", role: .destructive) { confirmRemove = true }
                 }
             }
             Text("The token is saved in your macOS Keychain and given only to the local backend. It's never shown again, stored in the database, or logged. [How to create an integration](https://developers.notion.com/docs/create-a-notion-integration)")
@@ -45,6 +46,9 @@ struct NotionSettingsSection: View {
             Text("Notion")
         }
         .task { await load() }
+        .confirmationDialog("Remove the Notion token?", isPresented: $confirmRemove) {
+            Button("Remove", role: .destructive) { Task { await removeToken() } }
+        } message: { Text("Syncing stops. Nothing is deleted in Notion or in sudoAI.") }
         .sheet(item: $editingEntity) { entity in
             NotionMappingEditor(entity: entity, fields: fields[entity.rawValue] ?? [],
                                 existing: mappings.first { $0.entity == entity.rawValue }) { Task { await loadMappings() } }

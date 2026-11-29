@@ -12,6 +12,8 @@ struct TelegramSettingsSection: View {
     @State private var ownerField = ""
     @State private var working = false
     @State private var error: String?
+    @State private var confirmRemove = false
+    @State private var leaving: TelegramGroup?
 
     var body: some View {
         Section {
@@ -38,7 +40,7 @@ struct TelegramSettingsSection: View {
                         Button("Disconnect") { Task { await setEnabled(false) } }
                             .help("Stop the bot but keep the token. The assistant in this app keeps working.")
                     }
-                    Button("Remove", role: .destructive) { Task { await removeToken() } }
+                    Button("Remove…", role: .destructive) { confirmRemove = true }
                 }
             }
             if status?.configured == true {
@@ -68,6 +70,13 @@ struct TelegramSettingsSection: View {
             Text("Telegram")
         }
         .task { await load() }
+        .confirmationDialog("Remove the Telegram bot token?", isPresented: $confirmRemove) {
+            Button("Remove", role: .destructive) { Task { await removeToken() } }
+        } message: { Text("The bot stops answering until you add a token again. People, groups and settings are kept.") }
+        .confirmDelete($leaving, title: { "Leave “\($0.title ?? "the group")”?" },
+                       message: "The bot leaves the group and its kept messages are deleted.") { g in
+            Task { await groupAction(g, allow: false) }
+        }
 
         if status?.configured == true {
             Section {
@@ -124,7 +133,7 @@ struct TelegramSettingsSection: View {
                         if g.status != "allowed" {
                             Button("Allow") { Task { await groupAction(g, allow: true) } }
                         }
-                        Button("Leave", role: .destructive) { Task { await groupAction(g, allow: false) } }
+                        Button("Leave…", role: .destructive) { leaving = g }
                     }
                 }
             } header: {

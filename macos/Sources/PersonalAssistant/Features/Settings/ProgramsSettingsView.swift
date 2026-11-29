@@ -8,6 +8,7 @@ struct ProgramsSettingsSection: View {
     @State private var programs: [ApprovedProgram] = []
     @State private var adding = false
     @State private var error: String?
+    @State private var removing: ApprovedProgram?
 
     var body: some View {
         Section {
@@ -23,7 +24,7 @@ struct ProgramsSettingsSection: View {
                             .lineLimit(1).truncationMode(.middle)
                     }
                     Spacer()
-                    Button(role: .destructive) { Task { await remove(p) } } label: { Image(systemName: "minus.circle") }
+                    Button(role: .destructive) { removing = p } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(.borderless).help("Remove")
                 }
             }
@@ -36,6 +37,10 @@ struct ProgramsSettingsSection: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .task { await load() }
+        .confirmDelete($removing, title: { "Remove “\($0.name)” from approved programs?" },
+                       message: "The assistant won't be able to start it any more. The program itself isn't touched.") { p in
+            Task { await remove(p) }
+        }
         .sheet(isPresented: $adding) { AddProgramSheet { await load() } }
     }
 

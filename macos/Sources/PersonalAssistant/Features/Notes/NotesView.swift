@@ -4,6 +4,7 @@ struct NotesView: View {
     @Environment(\.api) private var api
     @Environment(DataEvents.self) private var events
     @Binding var selected: Int?
+    @State private var deletingNote: NoteSummary?
 
     @State private var notes: [NoteSummary] = []
     @State private var courses: [Course] = []
@@ -44,7 +45,7 @@ struct NotesView: View {
                         .padding(.vertical, 2)
                         .tag(n.id)
                         .contextMenu {
-                            Button("Delete", role: .destructive) { Task { await delete(n.id) } }
+                            Button("Delete…", role: .destructive) { deletingNote = n }
                         }
                     }
                 }
@@ -68,6 +69,7 @@ struct NotesView: View {
             .frame(minWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle("Notes")
+        .confirmDelete($deletingNote, title: { "Delete “\($0.title)”?" }) { n in Task { await delete(n.id) } }
         .sheet(isPresented: $importing) { NotionImportSheet { selected = $0 } }
         .task(id: "\(String(describing: courseFilter))|\(search)|\(events.dataVersion)") { await load() }
         .overlay(alignment: .bottom) { if let error { ErrorBanner(message: error) { self.error = nil }.padding() } }

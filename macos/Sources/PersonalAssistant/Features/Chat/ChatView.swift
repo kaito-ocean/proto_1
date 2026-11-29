@@ -218,6 +218,7 @@ struct ChatView: View {
     @State private var renameText = ""
     @State private var search = ""
     @State private var hovered: Int?
+    @State private var deletingConv: Conversation?
 
     var body: some View {
         HSplitView {
@@ -225,6 +226,8 @@ struct ChatView: View {
             ChatPane(model: model).frame(minWidth: 480)
         }
         .navigationTitle("AI Assistant")
+        .confirmDelete($deletingConv, title: { "Delete the chat “\($0.title)”?" },
+                       message: "Its messages are deleted. Changes it made to your data stay.") { c in Task { await model.delete(c) } }
         .task {
             model.api = api
             model.onDataChanged = { events.tasksChanged() }
@@ -275,7 +278,7 @@ struct ChatView: View {
                                 if hovered == conv.id {
                                     Menu {
                                         Button("Rename…") { renameText = conv.title; renaming = conv }
-                                        Button("Delete", role: .destructive) { Task { await model.delete(conv) } }
+                                        Button("Delete…", role: .destructive) { deletingConv = conv }
                                     } label: { Image(systemName: "ellipsis") }
                                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                                 }
@@ -284,7 +287,7 @@ struct ChatView: View {
                             .onHover { hovered = $0 ? conv.id : (hovered == conv.id ? nil : hovered) }
                             .contextMenu {
                                 Button("Rename…") { renameText = conv.title; renaming = conv }
-                                Button("Delete", role: .destructive) { Task { await model.delete(conv) } }
+                                Button("Delete…", role: .destructive) { deletingConv = conv }
                             }
                         }
                     }

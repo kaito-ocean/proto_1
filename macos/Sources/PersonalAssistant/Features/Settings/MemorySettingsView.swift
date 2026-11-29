@@ -8,6 +8,7 @@ struct MemorySettingsSection: View {
     @State private var editing: Int?
     @State private var editText = ""
     @State private var error: String?
+    @State private var forgetting: MemoryItem?
 
     var body: some View {
         Section {
@@ -30,7 +31,7 @@ struct MemorySettingsSection: View {
                         }
                         Spacer()
                         Button("Edit") { editing = m.id; editText = m.content }.buttonStyle(.borderless)
-                        Button(role: .destructive) { Task { await delete(m) } } label: { Image(systemName: "trash") }
+                        Button(role: .destructive) { forgetting = m } label: { Image(systemName: "trash") }
                             .buttonStyle(.borderless).help("Forget this")
                     }
                 }
@@ -48,6 +49,8 @@ struct MemorySettingsSection: View {
             Text("These are included with every chat so the assistant knows your preferences. They stay on this Mac.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+        .confirmDelete($forgetting, title: { _ in "Forget this memory?" },
+                       message: "The assistant won't know this any more.") { m in Task { await delete(m) } }
         .task { await load() }
     }
 

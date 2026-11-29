@@ -57,7 +57,7 @@ struct ClassesTab: View {
                 } else if courses.isEmpty {
                     EmptyState(icon: "graduationcap", title: "No classes yet",
                                message: "Add your classes with their weekly times (or connect Canvas in Settings). Class times then appear in your calendar.",
-                               actionTitle: "Add Class") { creating = true }
+                               actionTitle: "Add class") { creating = true }
                         .frame(maxHeight: .infinity)
                 } else {
                     EmptyState(icon: "sidebar.left", title: "Choose a class",
@@ -68,6 +68,7 @@ struct ClassesTab: View {
             .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
         }
         .task(id: "\(showArchived)|\(events.dataVersion)") { await load() }
+        .onChange(of: term) { if let s = selected, !visible.contains(where: { $0.id == s }) { selected = visible.first?.id } }
         .sheet(isPresented: $creating) { CourseEditor(course: nil) { events.dataChanged() } }
         .overlay(alignment: .bottom) {
             if let error { ErrorBanner(message: error) { self.error = nil }.padding() }
@@ -100,6 +101,7 @@ struct ClassesTab: View {
                 term = terms.contains { $0.label == current } ? current : terms.first { $0.raw != "" }?.label
             }
             if let s = selected, !visible.contains(where: { $0.id == s }) { selected = nil }
+            if selected == nil { selected = visible.first { !$0.archived }?.id }  // open the first class right away
         } catch is CancellationError {
         } catch { self.error = error.localizedDescription }
     }

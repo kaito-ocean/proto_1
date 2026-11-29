@@ -91,7 +91,8 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
 struct MainView: View {
     @Environment(\.api) private var api
     @Environment(DataEvents.self) private var events
-    @State private var selection: SidebarItem? = .dashboard
+    @State private var selection: SidebarItem? = SidebarItem(rawValue: UserDefaults.standard.string(forKey: "lastSection") ?? "")
+        .flatMap { $0 == .school ? .academics : $0 } ?? .dashboard  // reopen where you left off
     @State private var showQuickAdd = false
     @State private var selectedNote: Int?
     @AppStorage("remindersPanelOpen") private var remindersOpen = false
@@ -140,6 +141,7 @@ struct MainView: View {
                     }
                 }
         }
+        .onChange(of: selection) { UserDefaults.standard.set(selection?.rawValue, forKey: "lastSection") }
         .inspector(isPresented: $remindersOpen) {
             ReminderPanel(isOpen: remindersOpen, open: { selection = $0 }, close: { remindersOpen = false })
                 .inspectorColumnWidth(min: 280, ideal: 340, max: 520)

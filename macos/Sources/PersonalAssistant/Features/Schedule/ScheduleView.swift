@@ -13,6 +13,7 @@ struct ScheduleView: View {
     @State private var calendars: [GoogleCalendarItem] = []
     @State private var status: CalendarStatus?
     @State private var editing: EventItem?
+    @State private var deletingItem: ScheduleItem?
     @State private var googleDetail: GoogleEventDetail?
     @State private var newEventStart: Date?
     @State private var findingTime = false
@@ -40,10 +41,11 @@ struct ScheduleView: View {
             } else {
                 TimelineGrid(days: days, items: items, courses: courses,
                              onSelect: open, onCreate: { newEventStart = $0 },
-                             onToggleDone: toggleDone, onDelete: delete)
+                             onToggleDone: toggleDone, onDelete: { deletingItem = $0 })
             }
         }
         .navigationTitle("Calendar")
+        .confirmDelete($deletingItem, title: { "Delete “\($0.title)”?" }) { delete($0) }
         .task(id: "\(mode)|\(DayString.from(anchor))|\(events.dataVersion)") { await load() }
         .sheet(item: $editing) { ev in EventEditor(event: ev, start: nil) { events.dataChanged() } }
         .sheet(item: $googleDetail) { d in GoogleEventDetailView(detail: d) { events.dataChanged() } }
@@ -370,7 +372,7 @@ struct TimelineGrid: View {
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(item.conflictsWith.isEmpty ? .clear : .orange, lineWidth: 1.5))
         .contentShape(Rectangle())
         .onTapGesture { onSelect(item) }
-        .help(item.isClass ? "\(item.title) (class — edit its times in School)"
+        .help(item.isClass ? "\(item.title) (class — edit its times in Academics → Classes)"
               : item.isGoogle ? "\(item.title) · \(item.calendarName ?? "Google Calendar")" : item.title)
         .opacity(item.transparent == true ? 0.6 : 1)
         .contextMenu {
@@ -449,6 +451,7 @@ struct EventEditor: View {
     @State private var input = EventInput(title: "", startAt: .now, endAt: .now.addingTimeInterval(3600))
     @State private var courses: [Course] = []
     @State private var error: String?
+    @State private var confirmDelete = false
 
     static let categories = ["study", "class", "workout", "work", "personal", "other"]
 
@@ -477,7 +480,7 @@ struct EventEditor: View {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             if let event {
                 ToolbarItem(placement: .destructiveAction) {
-                    Button("Delete", role: .destructive) { Task { await delete(event) } }
+                    Button("Delete…", role: .destructive) { confirmDelete = true }
                 }
             }
             ToolbarItem(placement: .confirmationAction) {
@@ -485,6 +488,9 @@ struct EventEditor: View {
                     .disabled(input.title.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
+        .confirmationDialog("Delete “\(event?.title ?? "")”?", isPresented: $confirmDelete) {
+            Button("Delete", role: .destructive) { if let event { Task { await delete(event) } } }
+        } message: { Text("This can't be undone.") }
         .onChange(of: input.startAt) { old, new in
             // Moving the start keeps the duration.
             input.endAt = new.addingTimeInterval(input.endAt.timeIntervalSince(old))

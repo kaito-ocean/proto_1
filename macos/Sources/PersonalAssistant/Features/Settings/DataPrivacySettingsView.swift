@@ -35,7 +35,7 @@ struct DataSettingsSection: View {
                 LabeledContent("Database", value: size(i.databaseBytes))
                 LabeledContent("Documents", value: size(i.documentsBytes))
                 LabeledContent("Lecture recordings", value: size(i.lecturesBytes))
-                LabeledContent("Backups", value: "\(i.backups.count) · \(size(i.backupsBytes))")
+                LabeledContent("Backups", value: i.backups.isEmpty ? "None yet" : "\(i.backups.count) · \(size(i.backupsBytes))")
                 LabeledContent("Records") {
                     Text(["tasks", "notes", "courses", "assignments", "habits", "goals", "conversations"]
                         .compactMap { k in i.counts[k].map { "\($0) \(k)" } }.joined(separator: " · "))

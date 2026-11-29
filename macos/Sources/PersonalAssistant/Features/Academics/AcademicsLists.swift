@@ -91,7 +91,7 @@ struct MaterialsList: View {
                 }
                 .fixedSize()
                 .help("Type for files you add")
-                Button { pickFiles() } label: { Label(uploading.map { "Adding \($0)…" } ?? "Add Files", systemImage: "plus") }
+                Button { pickFiles() } label: { Label(uploading.map { "Adding \($0)…" } ?? "Add files", systemImage: "plus") }
                     .disabled(uploading != nil)
                     .help("PDF, Word, PowerPoint, Excel, text, Markdown, or photos/scans of notes")
             }
@@ -210,7 +210,7 @@ struct LecturesList: View {
             HStack(spacing: 8) {
                 if courseId == nil { CoursePicker(courses: courses, selection: $filter, noneLabel: "All classes") }
                 Spacer()
-                Button { pick() } label: { Label(uploading ? "Adding…" : "Add Recording", systemImage: "plus") }
+                Button { pick() } label: { Label(uploading ? "Adding…" : "Add recording", systemImage: "plus") }
                     .disabled(uploading)
                     .help("Transcribed on this Mac, then summarised. Only record lectures you're allowed to record.")
             }
@@ -370,8 +370,8 @@ struct LectureDetail: View {
             if let info { Text(info).font(.caption).foregroundStyle(.green).padding(.horizontal, 16) }
             Divider()
             HStack {
-                Button("Delete Recording…", role: .destructive) { confirmDelete = true }
-                Button { Task { await saveAsNote() } } label: { Label("Save as Note", systemImage: "note.text.badge.plus") }
+                Button("Delete recording…", role: .destructive) { confirmDelete = true }
+                Button { Task { await saveAsNote() } } label: { Label("Save as note", systemImage: "note.text.badge.plus") }
                     .disabled(notes.isEmpty)
                     .help("Copy these notes into Notes (linked to the class) to keep or extend them")
                 Spacer()
@@ -457,7 +457,7 @@ private struct AudioPlayerView: NSViewRepresentable {
 
 // MARK: - Class notes
 
-/// Notes linked to one class, with "New Note" (creates it for this class and opens it in Notes).
+/// Notes linked to one class, with "New note" (creates it for this class and opens it in Notes).
 struct ClassNotesList: View {
     @Environment(\.api) private var api
     @Environment(DataEvents.self) private var events
@@ -471,7 +471,7 @@ struct ClassNotesList: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Spacer()
-                Button { Task { await create() } } label: { Label(creating ? "Creating…" : "New Note", systemImage: "plus") }
+                Button { Task { await create() } } label: { Label(creating ? "Creating…" : "New note", systemImage: "plus") }
                     .disabled(creating)
             }
             if let error { ErrorBanner(message: error) { self.error = nil } }
