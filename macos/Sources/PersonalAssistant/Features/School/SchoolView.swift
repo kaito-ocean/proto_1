@@ -45,9 +45,17 @@ struct ClassesTab: View {
                     if !archived.isEmpty { Section("Archived") { ForEach(archived) { row($0) } } }
                 }
                 .listStyle(.sidebar).themedScroll()
-                Divider()
-                Toggle("Show archived classes", isOn: $showArchived).toggleStyle(.checkbox).font(.caption)
-                    .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    // Same height and line as the Settings bar in the main sidebar, so the lines line up.
+                    VStack(spacing: 0) {
+                        ThemeLine()
+                        Toggle("Show archived classes", isOn: $showArchived).toggleStyle(.checkbox)
+                            .padding(.horizontal, 18)
+                            .frame(maxWidth: .infinity, minHeight: BottomBar.height - 1, maxHeight: BottomBar.height - 1,
+                                   alignment: .leading)
+                    }
+                    .background(Theme.background)
+                }
             }
             .frame(minWidth: 210, idealWidth: 240, maxWidth: 320)
 
@@ -79,14 +87,13 @@ struct ClassesTab: View {
         HStack(spacing: 8) {
             Circle().fill(c.color.map { Color(hex: $0) } ?? Color.accentColor).frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(GradesChart.shortName(c.name)).lineLimit(1)
-                    if c.canvasCourseId != nil { CanvasBadge() }
-                }
+                Text(GradesChart.shortName(c.name)).lineLimit(1)
                 Text([c.professor, term == nil ? Term(c.semester).label : nil].compactMap { $0 }.filter { !$0.isEmpty && $0 != "No term" }
                     .joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
+            Spacer(minLength: 6)
+            if c.canvasCourseId != nil { CanvasBadge() }  // right-aligned, so every badge lines up
         }
         .tag(c.id)
     }
