@@ -525,22 +525,47 @@ struct ClassNotesList: View {
 struct GradeHistoryCard: View {
     @Environment(\.api) private var api
     @Environment(DataEvents.self) private var events
-    var courseId: Int? = nil  // nil: every class, with a class filter
+    var courseId: Int? = nil  // nil: every class, filtered by term and class
     @State private var data: GradeHistory?
+    @State private var terms: [Int: Term] = [:]   // course id → its term
+    @State private var term: Term?
     @State private var filter: Int?
     @State private var error: String?
+
+    /// Terms that have grades, newest first (real seasons first, then other Canvas terms like "Default Term").
+    private var termOptions: [Term] { Self.options(data?.courses ?? [], terms) }
+
+    static func options(_ courses: [CourseGradeHistory], _ terms: [Int: Term]) -> [Term] {
+        let all = Set(courses.compactMap { terms[$0.courseId] })
+        return all.filter { $0.season != nil }.sorted(by: >) + all.filter { $0.season == nil }.sorted { $0.raw < $1.raw }
+    }
+
+    /// The newest real term (e.g. this quarter) with enough grades to draw a line.
+    static func defaultTerm(_ courses: [CourseGradeHistory], _ terms: [Int: Term]) -> Term? {
+        options(courses, terms).first { t in courses.contains { terms[$0.courseId] == t && $0.points.count >= 2 } }
+    }
 
     var body: some View {
         Card(title: "Grade progression", icon: "chart.line.uptrend.xyaxis") {
             if let error { ErrorBanner(message: error) { self.error = nil } }
             if let d = data {
-                let courses = d.courses.filter { courseId != nil || filter == nil || $0.courseId == filter }
-                if courseId == nil && d.courses.count > 1 {
-                    Picker("Class", selection: $filter) {
-                        Text("All classes").tag(Int?.none)
-                        ForEach(d.courses) { Text(GradesChart.shortName($0.course)).tag(Optional($0.courseId)) }
+                let inTerm = d.courses.filter { courseId != nil || term == nil || terms[$0.courseId] == term }
+                let courses = inTerm.filter { courseId != nil || filter == nil || $0.courseId == filter }
+                if courseId == nil && !d.courses.isEmpty {
+                    HStack(spacing: 12) {
+                        Picker("Term", selection: $term) {
+                            Text("All terms").tag(Term?.none)
+                            ForEach(termOptions, id: \.self) { Text($0.label).tag(Optional($0)) }
+                        }
+                        .fixedSize()
+                        Picker("Class", selection: $filter) {
+                            Text("All classes").tag(Int?.none)
+                            ForEach(inTerm) { Text(GradesChart.shortName($0.course)).tag(Optional($0.courseId)) }
+                        }
+                        .fixedSize()
+                        Spacer()
                     }
-                    .fixedSize()
+                    .onChange(of: term) { if let f = filter, !inTerm.contains(where: { $0.courseId == f }) { filter = nil } }
                 }
                 if courses.allSatisfy({ $0.points.count < 2 }) {
                     EmptyState(icon: "chart.line.uptrend.xyaxis", title: "Not enough grades yet",
@@ -560,11 +585,10 @@ struct GradeHistoryCard: View {
                             }
                         }
                     }
-                    .chartYScale(domain: max(0, (courses.flatMap(\.points).map(\.runningPercent).min() ?? 0) - 10)...100)
+                    .chartYScale(domain: max(0, (courses.flatMap(\.points).map { min($0.runningPercent, courses.count == 1 ? $0.percent : 100) }.min() ?? 0) - 10)...100)
                     .chartYAxis { AxisMarks(position: .leading) { v in AxisGridLine(); AxisValueLabel("\(v.as(Int.self) ?? 0)%") } }
-                    .frame(height: 200)
-                    Text(courses.count == 1 ? "Line: running total of points. Dots: each graded item. " + d.note
-                                            : d.note)
+                    .frame(height: 220)
+                    Text(courses.count == 1 ? "Line: running total of points. Dots: each graded item. " + d.note : d.note)
                         .font(.caption).foregroundStyle(.secondary)
                 }
             } else {
@@ -572,7 +596,17 @@ struct GradeHistoryCard: View {
             }
         }
         .task(id: "\(courseId ?? -1)|\(events.dataVersion)") {
-            do { data = try await api?.get("/academic/grades/history", query: ["course_id": courseId.map(String.init)]) }
+            do {
+                let history: GradeHistory? = try await api?.get("/academic/grades/history",
+                                                                 query: ["course_id": courseId.map(String.init)])
+                if courseId == nil {
+                    let all: [Course] = (try? await api?.get("/courses", query: ["include_archived": "true"])) ?? []
+                    let map = Dictionary(all.map { ($0.id, Term($0.semester)) }, uniquingKeysWith: { a, _ in a })
+                    terms = map
+                    if term == nil { term = Self.defaultTerm(history?.courses ?? [], map) }
+                }
+                data = history
+            }
             catch is CancellationError {} catch { self.error = error.localizedDescription }
         }
     }

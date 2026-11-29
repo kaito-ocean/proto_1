@@ -49,3 +49,23 @@ import Testing
     #expect(tasks[1].workedSeconds(at: later) == 360)  // 60 saved + 5 minutes running
     #expect(DurationText.text(seconds: 4500) == "1h 15m" && DurationText.clock(seconds: 3909) == "1:05:09")
 }
+
+@Test func quarterTermsFromCanvas() {
+    let a = Term("Autumn Quarter 2026"), t = Term("Training Term for All DU Course"), d = Term("Default Term")
+    #expect(a.season == "Fall" && a.year == 2026)
+    #expect(t.season == nil && d.season == nil)
+    let seasons = [a, t, d].filter { $0.season != nil }.sorted(by: >)
+    #expect(seasons.first == a)
+}
+
+@MainActor @Test func gradeGraphStartsOnTheCurrentQuarter() throws {
+    func c(_ id: Int, _ n: Int) -> CourseGradeHistory {
+        CourseGradeHistory(courseId: id, course: "C\(id)", points: Array(repeating: GradePoint(
+            title: "x", date: .now, dateSource: "due date", percent: 90, runningPercent: 90), count: n))
+    }
+    let terms = [2: Term("Training Term for All DU Course"), 3: Term("Autumn Quarter 2026"), 9: Term("Default Term"),
+                 5: Term("Training Term Daily Enrollment Load")]
+    let courses = [c(2, 1), c(3, 31), c(5, 16), c(9, 24)]
+    #expect(GradeHistoryCard.defaultTerm(courses, terms) == Term("Autumn Quarter 2026"))
+    #expect(GradeHistoryCard.options(courses, terms).first?.label == "Fall 2026")
+}
