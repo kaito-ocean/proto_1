@@ -1,11 +1,12 @@
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from app.db.models import Priority
 from app.db.session import get_db
-from app.schemas.tasks import StatusFilter, TaskCreate, TaskOut, TaskSort, TaskUpdate
+from app.schemas.tasks import StatusFilter, TaskCreate, TaskOut, TaskSort, TaskStats, TaskUpdate
 from app.services import tasks as svc
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -32,6 +33,11 @@ def create_task(data: TaskCreate, db: Session = Depends(get_db)):
     return svc.create_task(db, data)
 
 
+@router.get("/stats", response_model=TaskStats)
+def task_stats(db: Session = Depends(get_db)):
+    return svc.stats(db)
+
+
 @router.get("/{task_id}", response_model=TaskOut)
 def get_task(task_id: int, db: Session = Depends(get_db)):
     try:
@@ -55,3 +61,15 @@ def delete_task(task_id: int, db: Session = Depends(get_db)):
     except svc.NotFound as e:
         raise HTTPException(404, str(e))
     return Response(status_code=204)
+
+
+@router.post("/{task_id}/{action}", response_model=TaskOut)
+def task_action(task_id: int, action: Literal["start", "pause", "complete", "reopen", "reset-timer"],
+                db: Session = Depends(get_db)):
+    """Start / pause (or resume with start) / complete / reopen a task; reset-timer clears tracked time."""
+    fn = {"start": svc.start_task, "pause": svc.pause_task, "complete": svc.complete_task,
+          "reopen": svc.reopen_task, "reset-timer": svc.reset_timer}[action]
+    try:
+        return fn(db, task_id)
+    except svc.NotFound as e:
+        raise HTTPException(404, str(e))

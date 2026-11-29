@@ -161,13 +161,15 @@ def _task_row(ctx: ToolContext, t: Task) -> dict:
     return {"id": t.id, "title": t.title, "due": ctx.fmt(t.due_at), "priority": t.priority.value,
             "status": t.status.value, "overdue": bool(t.due_at and t.due_at < utcnow() and t.status != TaskStatus.completed),
             **({"estimated_minutes": t.estimated_minutes} if t.estimated_minutes else {}),
+            **({"minutes_worked": round(((t.tracked_seconds or 0) + (int((utcnow() - t.timer_started_at)
+                .total_seconds()) if t.timer_started_at else 0)) / 60)} if (t.tracked_seconds or t.timer_started_at) else {}),
             **({"category": t.category} if t.category else {})}
 
 
 # ======================= tasks =======================
 
 class GetTasksArgs(ToolArgs):
-    status: Literal["open", "overdue", "completed", "all"] = "open"
+    status: Literal["open", "overdue", "in_progress", "paused", "completed", "all"] = "open"
     search: str | None = Field(default=None, description="Words to find in title/description")
     due_within_days: int | None = Field(default=None, ge=0, le=365, description="Only tasks due within N days")
     limit: int = Field(default=20, ge=1, le=50)

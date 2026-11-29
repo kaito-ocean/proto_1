@@ -59,6 +59,7 @@ class Priority(str, enum.Enum):
 class TaskStatus(str, enum.Enum):
     not_started = "not_started"
     in_progress = "in_progress"
+    paused = "paused"
     completed = "completed"
     # "overdue" is computed (due_at < now and not completed), never stored,
     # so it can't get out of sync with the clock.
@@ -209,6 +210,10 @@ class Task(TimestampMixin, Base):
     estimated_minutes: Mapped[int | None] = mapped_column(Integer)
     course_id: Mapped[int | None] = mapped_column(ForeignKey("courses.id", ondelete="SET NULL"))
     completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    # Time tracking: timestamps are saved, so the timer is right after a restart (elapsed = now - timer_started_at).
+    timer_started_at: Mapped[datetime | None] = mapped_column(UTCDateTime())   # set while the timer runs
+    tracked_seconds: Mapped[int | None] = mapped_column(Integer)                # finished stretches of work
+    first_started_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
 
 class Event(TimestampMixin, Base):

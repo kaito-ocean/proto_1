@@ -2,7 +2,7 @@ import SwiftUI
 
 enum TaskScope: String, CaseIterable, Identifiable {
     case open = "Open", today = "Due today", week = "This week", overdue = "Overdue"
-    case inProgress = "In progress", completed = "Completed", all = "All"
+    case inProgress = "In progress", paused = "Paused", completed = "Completed", all = "All"
     var id: String { rawValue }
 }
 
@@ -32,10 +32,13 @@ struct TasksView: View {
     @State private var creating = false
     @State private var error: String?
     @State private var loading = false
+    @State private var stats: TaskStats?
+    @State private var deleting: TaskItem?
 
     var body: some View {
         VStack(spacing: 0) {
             filterBar
+            if let stats, stats.tasksTracked > 0 { statsBar(stats) }
             if let error { ErrorBanner(message: error) { self.error = nil }.padding(.horizontal) }
             if tasks.isEmpty && !loading {
                 ContentUnavailableView(search.isEmpty ? "No tasks here" : "No matching tasks",
@@ -55,8 +58,11 @@ struct TasksView: View {
                                 Menu("Status") {
                                     ForEach(TaskStatus.allCases) { s in Button(s.label) { update(task) { $0.status = s } } }
                                 }
+                                if task.hasTrackedTime && task.status != .completed {
+                                    Button("Reset Timer") { action(task, "reset-timer") }
+                                }
                                 Divider()
-                                Button("Delete", role: .destructive) { delete(task) }
+                                Button("Delete…", role: .destructive) { deleting = task }
                             }
                     }
                 }
@@ -67,6 +73,34 @@ struct TasksView: View {
         .task(id: reloadKey) { await load() }
         .sheet(isPresented: $creating) { TaskEditor(task: nil) { events.tasksChanged() } }
         .sheet(item: $editing) { task in TaskEditor(task: task) { events.tasksChanged() } }
+        .confirmDelete($deleting, title: { "Delete “\($0.title)”?" }) { delete($0) }
+    }
+
+    /// Time-tracking summary across all tasks.
+    private func statsBar(_ s: TaskStats) -> some View {
+        HStack(spacing: 22) {
+            stat(DurationText.text(seconds: s.trackedSeconds), "tracked in total")
+            if let avg = s.averageSeconds { stat(DurationText.text(seconds: avg), "average per finished task") }
+            if s.withinEstimate + s.overEstimate > 0 {
+                stat("\(s.withinEstimate)/\(s.withinEstimate + s.overEstimate)", "within estimate")
+                let diff = s.actualMinutesTotal - s.estimatedMinutesTotal
+                stat((diff > 0 ? "+" : diff < 0 ? "−" : "") + DurationText.text(seconds: abs(diff) * 60),
+                     diff > 0 ? "over estimates" : diff < 0 ? "saved vs estimates" : "exactly on estimates",
+                     color: diff > 0 ? .orange : .green)
+            }
+            if s.completedOnTime + s.completedLate > 0 {
+                stat("\(s.completedOnTime)/\(s.completedOnTime + s.completedLate)", "finished before the due date")
+            }
+            Spacer()
+        }
+        .padding(.horizontal).padding(.bottom, 8)
+    }
+
+    private func stat(_ value: String, _ label: String, color: Color = .primary) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(value).font(.headline.monospacedDigit()).foregroundStyle(color)
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
     }
 
     private var filterBar: some View {
@@ -108,6 +142,7 @@ struct TasksView: View {
         case .open: q["status"] = "open"
         case .overdue: q["status"] = "overdue"
         case .inProgress: q["status"] = "in_progress"
+        case .paused: q["status"] = "paused"
         case .completed: q["status"] = "completed"
         case .all: break
         case .today:
@@ -119,6 +154,7 @@ struct TasksView: View {
         }
         do {
             tasks = try await api.get("/tasks", query: q)
+            stats = try? await api.get("/tasks/stats")
             error = nil
         } catch is CancellationError {
         } catch {
@@ -126,8 +162,18 @@ struct TasksView: View {
         }
     }
 
+    /// Checkbox: complete (stops the timer and keeps the time) or reopen (back to Paused if time was tracked).
     private func toggle(_ task: TaskItem) {
-        update(task) { $0.status = task.status == .completed ? .notStarted : .completed }
+        action(task, task.status == .completed ? "reopen" : "complete")
+    }
+
+    private func action(_ task: TaskItem, _ name: String) {
+        Task {
+            do {
+                let _: TaskItem = try await api!.post("/tasks/\(task.id)/\(name)", [String: String]())
+                events.tasksChanged()
+            } catch { self.error = error.localizedDescription }
+        }
     }
 
     private func update(_ task: TaskItem, change: (inout TaskInput) -> Void) {
@@ -161,6 +207,7 @@ extension TaskInput {
 struct TaskRow: View {
     let task: TaskItem
     var onToggle: () -> Void
+    var showTimer = true
 
     var body: some View {
         HStack(spacing: 10) {
@@ -170,7 +217,7 @@ struct TaskRow: View {
                     .foregroundStyle(task.status == .completed ? Color.green : .secondary)
             }
             .buttonStyle(.plain)
-            .help(task.status == .completed ? "Mark not done" : "Mark done")
+            .help(task.status == .completed ? "Reopen" : "Mark done")
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(task.title)
@@ -182,19 +229,109 @@ struct TaskRow: View {
                             .foregroundStyle(task.isOverdue ? .red : .secondary)
                     }
                     if let mins = task.estimatedMinutes {
-                        Label(mins >= 60 ? String(format: "%.1fh", Double(mins) / 60) : "\(mins)m", systemImage: "clock")
+                        Label(DurationText.text(seconds: mins * 60), systemImage: "hourglass")
                             .foregroundStyle(.secondary)
+                            .help("Estimated time")
                     }
-                    if task.status == .inProgress { Text("In progress").foregroundStyle(.blue) }
+                    if task.status == .completed, task.hasTrackedTime {
+                        TimeComparison(task: task, compact: true)
+                    }
                     if let c = task.category, !c.isEmpty { Text(c).foregroundStyle(.secondary) }
                 }
                 .font(.caption)
             }
             Spacer()
             if task.isOverdue { Text("Overdue").font(.caption2.weight(.semibold)).foregroundStyle(.red) }
+            if showTimer && task.status != .completed { TaskTimerControl(task: task) }
             PriorityBadge(priority: task.priority)
         }
         .padding(.vertical, 3)
+    }
+}
+
+/// Start / Pause / Resume with a live clock. Elapsed time comes from the saved start time, so it is
+/// right after the app restarts.
+struct TaskTimerControl: View {
+    @Environment(\.api) private var api
+    @Environment(DataEvents.self) private var events
+    let task: TaskItem
+    @State private var busy = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if task.isRunning {
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    HStack(spacing: 4) {
+                        Circle().fill(Color.red).frame(width: 6, height: 6)
+                        Text(DurationText.clock(seconds: task.workedSeconds(at: ctx.date)))
+                            .font(.callout.monospacedDigit()).foregroundStyle(over(at: ctx.date) ? .orange : .primary)
+                    }
+                }
+                Button { run("pause") } label: { Image(systemName: "pause.fill") }.help("Pause")
+            } else if task.status == .paused || task.hasTrackedTime {
+                Text(DurationText.clock(seconds: task.workedSeconds())).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                Button { run("start") } label: { Image(systemName: "play.fill") }.help("Resume")
+            } else {
+                Button { run("start") } label: { Image(systemName: "play.fill") }.help("Start task (starts the timer)")
+            }
+        }
+        .buttonStyle(.borderless)
+        .disabled(busy)
+    }
+
+    private func over(at date: Date) -> Bool {
+        guard let est = task.estimatedMinutes else { return false }
+        return task.workedSeconds(at: date) > est * 60
+    }
+
+    private func run(_ action: String) {
+        busy = true
+        Task {
+            defer { busy = false }
+            let _: TaskItem? = try? await api?.post("/tasks/\(task.id)/\(action)", [String: String]())
+            events.tasksChanged()
+        }
+    }
+}
+
+/// Estimated vs actual: compact ("1h 15m · +15m") in rows, a small table in the editor.
+struct TimeComparison: View {
+    let task: TaskItem
+    var compact = false
+
+    var body: some View {
+        let actual = task.workedSeconds()
+        if compact {
+            if let est = task.estimatedMinutes {
+                let diff = actual - est * 60
+                Label("\(DurationText.text(seconds: actual)) · \(diff > 0 ? "+" : "−")\(DurationText.text(seconds: abs(diff)))",
+                      systemImage: "stopwatch")
+                    .foregroundStyle(diff > 0 ? .orange : .green)
+                    .help(diff > 0 ? "Took longer than estimated" : "Faster than estimated")
+            } else {
+                Label(DurationText.text(seconds: actual), systemImage: "stopwatch").foregroundStyle(.secondary)
+            }
+        } else {
+            Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
+                GridRow { Text("Estimated").foregroundStyle(.secondary)
+                    Text(task.estimatedMinutes.map { DurationText.text(seconds: $0 * 60) } ?? "Not set") }
+                GridRow { Text("Actual").foregroundStyle(.secondary)
+                    Text(DurationText.text(seconds: actual) + (task.isRunning ? " (running)" : "")) }
+                if let est = task.estimatedMinutes, actual > 0 {
+                    let diff = actual - est * 60
+                    let pct = Int((Double(abs(diff)) / Double(est * 60) * 100).rounded())
+                    GridRow { Text("Difference").foregroundStyle(.secondary)
+                        Text((diff > 0 ? "+" : diff < 0 ? "−" : "") + DurationText.text(seconds: abs(diff))) }
+                    GridRow { Text("Performance").foregroundStyle(.secondary)
+                        Text(diff == 0 ? "Exactly on estimate" : diff > 0 ? "\(pct)% over estimate" : "\(pct)% faster — time saved")
+                            .foregroundStyle(diff > 0 ? .orange : .green) }
+                }
+                if let started = task.firstStartedAt {
+                    GridRow { Text("First started").foregroundStyle(.secondary); Text(started.relativeDue) }
+                }
+            }
+            .font(.callout)
+        }
     }
 }
 
@@ -229,7 +366,19 @@ struct TaskEditor: View {
             TextField("Category", text: Binding($input.category, default: ""), prompt: Text("e.g. school, home"))
             Toggle("Time estimate", isOn: $hasEstimate)
             if hasEstimate {
-                Stepper("\(estimate) minutes", value: $estimate, in: 5...600, step: 15)
+                HStack {
+                    Stepper("\(DurationText.text(seconds: estimate * 60))", value: $estimate, in: 5...1440, step: 5)
+                    Spacer()
+                    Menu("Presets") {
+                        ForEach([15, 30, 45, 60, 90, 120, 180], id: \.self) { m in
+                            Button(DurationText.text(seconds: m * 60)) { estimate = m }
+                        }
+                    }
+                    .fixedSize()
+                }
+            }
+            if let task, task.hasTrackedTime || task.estimatedMinutes != nil {
+                Section("Time") { TimeComparison(task: task) }
             }
             if let error { ErrorBanner(message: error) }
         }

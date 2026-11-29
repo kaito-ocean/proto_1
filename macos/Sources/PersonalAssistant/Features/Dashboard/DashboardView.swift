@@ -500,11 +500,9 @@ struct DashboardView: View {
     }
 
     private func complete(_ task: TaskItem) {
-        var input = TaskInput(task)
-        input.status = .completed
         Task {
             do {
-                let _: TaskItem = try await api!.patch("/tasks/\(task.id)", input)
+                let _: TaskItem = try await api!.post("/tasks/\(task.id)/complete", [String: String]())
                 events.tasksChanged()
             } catch { self.error = error.localizedDescription }
         }

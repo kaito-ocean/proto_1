@@ -44,12 +44,36 @@ class TaskOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None
+    timer_started_at: datetime | None = None
+    tracked_seconds: int | None = None
+    first_started_at: datetime | None = None
 
     @computed_field
     @property
     def is_overdue(self) -> bool:
         return self.status != TaskStatus.completed and self.due_at is not None and self.due_at < utcnow()
 
+    @computed_field
+    @property
+    def actual_seconds(self) -> int:
+        """Time worked so far, including the stretch that's running now."""
+        running = int((utcnow() - self.timer_started_at).total_seconds()) if self.timer_started_at else 0
+        return (self.tracked_seconds or 0) + max(0, running)
+
+
+class TaskStats(BaseModel):
+    tracked_seconds: int
+    tasks_tracked: int
+    completed_with_time: int
+    average_seconds: int | None
+    estimated_minutes_total: int
+    actual_minutes_total: int
+    within_estimate: int
+    over_estimate: int
+    completed_on_time: int
+    completed_late: int
+    running_task_id: int | None
+
 
 TaskSort = Literal["due_at", "-due_at", "priority", "-priority", "created_at", "-created_at", "title"]
-StatusFilter = Literal["not_started", "in_progress", "completed", "overdue", "open"]
+StatusFilter = Literal["not_started", "in_progress", "paused", "completed", "overdue", "open"]

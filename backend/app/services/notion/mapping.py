@@ -71,6 +71,7 @@ COMPATIBLE: dict[str, set[str]] = {
 _DONE = ["Done", "Completed", "Complete", "Finished"]
 _TODO = ["Not started", "To do", "To-do", "Todo", "Backlog"]
 _DOING = ["In progress", "Doing", "Started", "In Progress"]
+_PAUSED = ["Paused", "On hold", "Blocked", "Waiting"] + _DOING
 
 # Property names we try when suggesting a mapping.
 _HINTS = {
@@ -197,7 +198,7 @@ def to_property(field: Field, prop: dict, value: Any, related_page_id: str | Non
         state = getattr(value, "value", value)
         if t == "checkbox":
             return {"checkbox": state == "completed"}
-        cands = {"completed": _DONE, "in_progress": _DOING, "not_started": _TODO}.get(state, [str(state)])
+        cands = {"completed": _DONE, "in_progress": _DOING, "paused": _PAUSED, "not_started": _TODO}.get(state, [str(state)])
         return _choice(prop, cands[0], cands)
     if field.kind == "choice":
         label = str(getattr(value, "value", value) or "")

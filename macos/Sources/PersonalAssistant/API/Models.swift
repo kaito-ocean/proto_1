@@ -10,14 +10,21 @@ enum Priority: String, Codable, CaseIterable, Identifiable, Sendable {
 }
 
 enum TaskStatus: String, Codable, CaseIterable, Identifiable, Sendable {
-    case notStarted = "not_started", inProgress = "in_progress", completed
+    case notStarted = "not_started", inProgress = "in_progress", paused, completed
     var id: String { rawValue }
     var label: String {
         switch self {
         case .notStarted: "Not started"
         case .inProgress: "In progress"
+        case .paused: "Paused"
         case .completed: "Completed"
         }
+    }
+
+    /// Unknown future values read as "Not started" instead of breaking the whole task list.
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = TaskStatus(rawValue: raw) ?? .notStarted
     }
 }
 
@@ -35,6 +42,47 @@ struct TaskItem: Codable, Identifiable, Hashable, Sendable {
     var updatedAt: Date
     var completedAt: Date?
     var isOverdue: Bool
+    var timerStartedAt: Date? = nil
+    var trackedSeconds: Int? = nil
+    var firstStartedAt: Date? = nil
+
+    var isRunning: Bool { timerStartedAt != nil }
+    var hasTrackedTime: Bool { (trackedSeconds ?? 0) > 0 || timerStartedAt != nil }
+
+    /// Seconds worked, counting the stretch that is running now (from the saved start time).
+    func workedSeconds(at now: Date = .now) -> Int {
+        (trackedSeconds ?? 0) + max(0, Int(now.timeIntervalSince(timerStartedAt ?? now)))
+    }
+}
+
+struct TaskStats: Codable, Sendable {
+    var trackedSeconds: Int
+    var tasksTracked: Int
+    var completedWithTime: Int
+    var averageSeconds: Int?
+    var estimatedMinutesTotal: Int
+    var actualMinutesTotal: Int
+    var withinEstimate: Int
+    var overEstimate: Int
+    var completedOnTime: Int
+    var completedLate: Int
+    var runningTaskId: Int?
+}
+
+enum DurationText {
+    /// 4500 → "1h 15m", 2700 → "45m", 40 → "40s".
+    static func text(seconds: Int) -> String {
+        let s = abs(seconds)
+        if s < 60 { return "\(s)s" }
+        let h = s / 3600, m = (s % 3600) / 60
+        return h == 0 ? "\(m)m" : m == 0 ? "\(h)h" : "\(h)h \(m)m"
+    }
+
+    /// Running clock "1:05:09" / "05:09".
+    static func clock(seconds: Int) -> String {
+        let h = seconds / 3600, m = (seconds % 3600) / 60, s = seconds % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%02d:%02d", m, s)
+    }
 }
 
 /// Body for creating/updating a task. Optional fields left nil are sent as null.
