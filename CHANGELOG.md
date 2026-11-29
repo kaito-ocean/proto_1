@@ -1,5 +1,23 @@
 # Changelog
 
+## v3.2.0 — 2026-11-29
+**Weather Intelligence and a choice of AI model.**
+- **Weather** (Open-Meteo, with US National Weather Service alerts and backup forecast; no account or key): current
+  conditions, 24 hours, 3 days; what to wear, what to bring, changes to prepare for, and warnings for outdoor plans
+  and trips in your calendar, for today or tomorrow. Dashboard card (expandable, with loading, error and
+  "last forecast" states), **Weather Today** in the morning briefing, **Tomorrow's Weather** in the evening review,
+  **Settings → Weather** (units, Mac location rounded to ~1 km or a chosen city, where it appears). Advice comes from
+  fixed rules on the real forecast; the AI only rewords one sentence; nothing is guessed when the service is down.
+- **Choose the AI model:** Light (`qwen3.5:4b`) or Full (`qwen3.5:9b`) on the dashboard, in the chat and in
+  Settings. The dashboard's AI box works while the AI is off, loads the chosen model on Start, shows what's in
+  memory, and frees the old model when you switch.
+- **Telegram:** "Only talk to me" mode; check-in frequency setting.
+- **UI:** dashboard "Where your time goes" by activity; habit grid by week; one colour per calendar activity; bigger
+  New/Edit Event sheet with a Duration picker (correct end time); times on every chat message; switches on the
+  right everywhere; Kill really stops Ollama; calmer weather alerts and a full-width hourly forecast; calendar week
+  view keeps short and back-to-back events readable.
+- Fixed three tests that failed at certain times of day.
+
 ## v3.1.0 — 2026-11-28
 **Major UI upgrade.**
 - **Academics** is one section (School merged in): Overview · Classes · Assignments · Study Plan · Materials ·

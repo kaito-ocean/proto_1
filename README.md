@@ -1,15 +1,29 @@
 # Personal AI Productivity Assistant
 
 A local-first Mac app: an AI assistant (running on your Mac through Ollama) plus a dashboard, tasks,
-schedule, school (courses, assignments, exams), notes, habits, goals, reminders, and optional Notion sync.
+calendar, academics (classes, assignments, exams, grades), notes, habits, goals, weather, reminders, and optional
+Google Calendar, Canvas, Notion and Telegram connections.
 Your data stays in a local SQLite database; nothing is sent to an AI service on the internet.
 
-**Version 1.1.0** (Google Calendar) — see [CHANGELOG.md](CHANGELOG.md). Packaged app tested from /Applications (23/23 acceptance checks).
+**Version 3.2.0** (Weather Intelligence, choice of AI model) — see [CHANGELOG.md](CHANGELOG.md).
 See [CHECKLIST.md](CHECKLIST.md) for details and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it works.
 
 ## Install (everyday use)
 Requirements: a Mac with Apple Silicon and [Ollama](https://ollama.com/download) with a model that
-supports tools (tested: `qwen3.5:9b`). The app never downloads models by itself.
+supports tools. Tested with two, and you can switch between them at any time:
+
+| Model | Download | Best for |
+|---|---|---|
+| `qwen3.5:4b` (**Light**) | ~4 GB | everyday chat, briefings and check-ins; faster, keeps the Mac cooler |
+| `qwen3.5:9b` (**Full**) | ~7.6 GB | long or tricky questions; slower, uses more memory |
+
+```bash
+ollama pull qwen3.5:4b
+```
+```bash
+ollama pull qwen3.5:9b
+```
+`nomic-embed-text` is used for searching your notes and class materials. The app never downloads models by itself.
 
 1. Open `dist/sudoAI.dmg` and drag **sudoAI** into **Applications**
    (or run `scripts/install_app.sh`).
@@ -21,11 +35,25 @@ Your data is in `~/Library/Application Support/sudoAI/` (database and logs). Ins
 reinstalling keeps it. Your Notion token (if any) is in the macOS Keychain.
 
 ## Using it
-- **Calendar:** Day / Week / Month views of your Google Calendar, local events and class times; **Find time**
+- **Dashboard:** today's numbers, weather, your day on a timeline, what needs attention, where your time goes
+  (sleep, getting ready for bed, other events, free time — today or this week), habits by week, charts, and
+  boxes for the AI and the Telegram bot.
+- **AI model:** pick **Light · 4B** or **Full · 9B** on the dashboard's **AI assistant** box (also at the top
+  of the chat and in **Settings → AI**). The box works while the AI is off: choose a model, then **Start** opens
+  Ollama in the background and loads it; **Stop AI** quits Ollama and frees the memory. Switching models frees the
+  old one first, so both are never loaded together. The AI never starts by itself.
+- **Weather:** current conditions, the next 24 hours, 3 days, and severe-weather alerts (US) on the dashboard,
+  with what to wear, what to bring, changes to prepare for, and warnings for outdoor plans and trips in your
+  calendar — for today or tomorrow. The morning briefing gets a **Weather Today** section and the evening review
+  **Tomorrow's Weather**. Location comes from your Mac (rounded to about 1 km) or a city you choose; units and
+  where weather appears are in **Settings → Weather**. The advice is worked out from the forecast by fixed rules;
+  the AI only rewords one sentence, and if the forecast can't be reached nothing is guessed.
+- **Calendar:** Day / Week / Month views of your Google Calendar, local events and class times, one colour per
+  activity; **New Event** with a duration picker; **Find time**
   (ranked free slots) and **Week overview** (load, deadlines, suggestions). Connect Google in
   **Settings → Google Calendar** — see [docs/GOOGLE_CALENDAR_SETUP.md](docs/GOOGLE_CALENDAR_SETUP.md).
 - **⌘N** adds a task, event, note or habit from anywhere. The **bell** shows reminders.
-- **AI Assistant:** ask in plain language — "What's due this week?", "Plan my day",
+- **AI Assistant:** every message and check-in shows its time. Ask in plain language — "What's due this week?", "Plan my day",
   "I went to the gym and studied two hours", "Summarize my accounting notes and make 10 flashcards",
   "Give me my weekly report". The assistant looks things up itself; anything that would change your data
   appears as a card with **Confirm / Cancel**, and nothing changes until you confirm.
@@ -40,12 +68,16 @@ reinstalling keeps it. Your Notion token (if any) is in the macOS Keychain.
   time for close deadlines, Canvas updates, clashes), in the app, Telegram and Mac notifications; times and
   frequency in **Settings → Daily Assistant**. Keeps working from the menu bar — see
   [docs/DAILY_ASSISTANT.md](docs/DAILY_ASSISTANT.md).
-- **Telegram:** talk to your assistant from your phone, approve other people with read-only access you choose,
-  use it in groups by @mentioning it, get group summaries, and start approved programs (always confirmed).
+- **Telegram:** talk to your assistant from your phone and get the daily check-ins in your DMs. **Only talk to
+  me** (Settings → Telegram) keeps the bot private to you; with it off you can approve
+  other people with read-only access you choose, use it in groups by @mentioning it, get group summaries, and start
+  approved programs (always confirmed). **Disconnect** stops the bot without affecting the assistant in the app.
   See [docs/TELEGRAM_SETUP.md](docs/TELEGRAM_SETUP.md). **Users** in the sidebar shows everyone, their access,
   conversations and an access log.
-- **Settings:** AI model and connection test, time zone, theme, Google Calendar, scheduling preferences,
-  reminders, saved memories, Notion
+- **Tasks:** Start / Pause / Resume / Complete with a live timer; estimated vs actual time.
+- **Settings:** AI model and connection test, weather (units °F/mph or °C/km/h, location, briefings), time zone,
+  theme, Google Calendar, Canvas, Telegram, Daily Assistant (briefing times, check-in frequency), scheduling
+  preferences, reminders, saved memories, data export/backup/restore, Notion
   ([setup guide](docs/NOTION_SETUP.md)).
 
 ## Development
@@ -104,11 +136,12 @@ Drives the installed app: startup, chat, persistence, Ollama failure, no leftove
 ```bash
 cd backend && uv run pytest
 ```
-300 tests; the AI model, Notion, Google, Telegram and Canvas are faked, so no accounts are needed.
+318 tests; the AI model, weather service, Notion, Google, Telegram and Canvas are faked, so no accounts or
+internet are needed.
 ```bash
 cd macos && swift test
 ```
-41 tests, including decoding real backend responses.
+47 tests, including decoding real backend responses.
 
 ## Privacy
 - The backend listens on 127.0.0.1 only and requires a per-launch secret that only the app knows.
@@ -119,4 +152,7 @@ cd macos && swift test
   with Summaries on, for 30 days. Access decisions are logged without message content.
 - Canvas: read-only. The token stays in the Keychain; a local copy of your course data is kept in the database
   so answers are fast and work offline. Grades are shown only to you.
+- Weather: only your location, rounded to about 1 km, is sent to Open-Meteo (forecast; free, no account) and, for
+  US locations, the US National Weather Service (alerts, and a backup forecast when Open-Meteo is down). Your
+  calendar and other data are never sent. Turn location off in Settings → Weather to use a city you choose.
 - Don't store other people's confidential information (e.g. student records) in this personal app.
