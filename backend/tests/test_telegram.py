@@ -384,3 +384,30 @@ def test_groups_are_told_when_the_bot_is_switched_off_and_on(client):
     assert len(texts) == 2 and "offline" in texts[0] and "back online" in texts[1] and "@sudo_test_bot" in texts[1]
     assert fake.texts(-100999) == []  # only allowed groups
     client.delete("/api/telegram/token")
+
+
+def test_owner_only_mode_ignores_others_and_leaves_groups(tg):
+    tg.run(added_by(OWNER))  # a group from before
+    bot = tg.client.app.state.telegram
+    bot.transport = httpx.MockTransport(tg.handler)
+    asyncio.run(_owner_only(bot))
+    assert bot_mod.TelegramBot._groups() == {}
+    assert ("leaveChat", {"chat_id": GROUP}) in tg.calls
+    before = len(tg.calls)
+    tg.run(msg(GUEST, "hello?"), gmsg(OWNER, "hi in a group"), press(GUEST, "usr:1:approve"), added_by(OWNER))
+    sent_after = [b for m, b in tg.calls[before:] if m == "sendMessage"]
+    assert sent_after == []  # nobody else gets an answer; no approval requests; no group replies
+    assert ("leaveChat", {"chat_id": GROUP}) in tg.calls[before:]  # re-added to a group: leaves again
+    with SessionLocal() as db:
+        assert db.scalar(select(AssistantUser).where(AssistantUser.telegram_user_id == GUEST)) is None
+    tg.client.app.state.llm.script = ["hi owner"]
+    tg.run(msg(OWNER, "hello"))
+    assert tg.texts(OWNER)[-1] == "hi owner"
+    assert tg.client.get("/api/telegram/status").json()["owner_only"] is True
+
+
+async def _owner_only(bot):
+    bot.client = TelegramClient(GOOD, bot.transport)
+    await bot.set_owner_only(True)
+    await bot.client.aclose()
+    bot.client = None

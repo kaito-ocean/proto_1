@@ -44,10 +44,19 @@ struct TelegramSettingsSection: View {
                 }
             }
             if status?.configured == true {
+                Toggle("Only talk to me", isOn: Binding(
+                    get: { status?.ownerOnly == true },
+                    set: { on in Task { await setOwnerOnly(on) } }))
+                    .help("The bot answers only you, in your private chat. It leaves every group and ignores everyone else. Briefings and check-ins still come to you.")
+                if status?.ownerOnly == true {
+                    Text("Private mode: only you can use the bot. Groups are left automatically and other people get no reply. Tip: in @BotFather send /setjoingroups → Disable so nobody can add it to a group.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Toggle("Approved people can see my schedule", isOn: Binding(
                     get: { sharing?.schedule == true },
                     set: { on in Task { await setSharing(on) } }))
                     .help("Event titles, times and places, in private chats with the bot.")
+                    .disabled(status?.ownerOnly == true)
                 if sharing?.schedule == true {
                     Toggle("Also answer schedule questions in group chats", isOn: Binding(
                         get: { sharing?.scheduleInGroups == true },
@@ -197,6 +206,12 @@ struct TelegramSettingsSection: View {
     private func setPaused(_ on: Bool) async {
         struct Body: Encodable { let paused: Bool }
         do { status = try await api?.put("/telegram/pause", Body(paused: on)) } catch { self.error = error.localizedDescription }
+    }
+
+    private func setOwnerOnly(_ on: Bool) async {
+        struct Body: Encodable { let ownerOnly: Bool }
+        do { status = try await api?.put("/telegram/owner-only", Body(ownerOnly: on)); await load() }
+        catch { self.error = error.localizedDescription }
     }
 
     private func setEnabled(_ on: Bool) async {

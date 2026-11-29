@@ -104,7 +104,8 @@ class TelegramBot:
         return {"configured": self.client is not None, "running": self.running,
                 "enabled": not _get_state().get("disabled"),
                 "bot_username": (self.me or {}).get("username"), "error": self.error,
-                "paused": bool(_get_state().get("paused")), "owner_telegram_id": owner}
+                "paused": bool(_get_state().get("paused")), "owner_telegram_id": owner,
+                "owner_only": bool(_get_state().get("owner_only"))}
 
     async def send_owner(self, text: str, buttons=None) -> bool:
         """Message the owner's private chat (background assistant). False if the bot isn't running or no owner."""
@@ -235,7 +236,29 @@ class TelegramBot:
 
     # ---------- dispatch ----------
 
+    def _is_owner_id(self, tg_id) -> bool:
+        with SessionLocal() as db:
+            owner = rbac.get_owner_id(db)
+        return owner is not None and tg_id == owner
+
+    async def set_owner_only(self, on: bool) -> dict:
+        """Only-me mode: the bot talks only to the owner in a private chat. It leaves every group (and won't stay
+        in new ones), ignores everyone else, and keeps sending the owner's briefings and check-ins."""
+        _set_state(owner_only=on)
+        if on:
+            for gid in list(self._groups()):
+                if self.client:
+                    try:
+                        await self.client.send(int(gid), "👋 I'm now a private assistant for my owner only, so I'm leaving this group.")
+                        await self.client.call("leaveChat", chat_id=int(gid))
+                    except TelegramError:
+                        pass
+                self._save_group(int(gid), None)  # also deletes messages kept from it
+        return self.status()
+
     async def handle_update(self, update: dict) -> None:
+        if _get_state().get("owner_only") and not await self._owner_only_gate(update):
+            return
         if "callback_query" in update:
             await self._callback(update["callback_query"])
         elif "my_chat_member" in update:
@@ -249,6 +272,30 @@ class TelegramBot:
                 await self._message(msg)
             elif kind in ("group", "supergroup"):
                 await self._group_message(msg)
+
+    async def _owner_only_gate(self, update: dict) -> bool:
+        """In only-me mode: True to handle the update normally, False to drop it (after leaving a group)."""
+        if "my_chat_member" in update:
+            m = update["my_chat_member"]
+            chat = m.get("chat") or {}
+            if chat.get("type") in ("group", "supergroup", "channel") and \
+                    (m.get("new_chat_member") or {}).get("status") in ("member", "administrator"):
+                try:
+                    await self.client.call("leaveChat", chat_id=chat["id"])
+                except TelegramError:
+                    pass
+            return False
+        if "callback_query" in update:
+            return self._is_owner_id((update["callback_query"].get("from") or {}).get("id"))
+        msg = update.get("message") or {}
+        chat = msg.get("chat") or {}
+        if chat.get("type") in ("group", "supergroup"):
+            try:  # still in a group somehow: leave it without answering
+                await self.client.call("leaveChat", chat_id=chat["id"])
+            except TelegramError:
+                pass
+            return False
+        return chat.get("type") == "private" and self._is_owner_id((msg.get("from") or {}).get("id"))
 
     def _principal(self, frm: dict, first_message: str | None = None) -> tuple[Principal, bool]:
         with SessionLocal() as db:

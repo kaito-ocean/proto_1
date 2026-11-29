@@ -32,6 +32,15 @@ async def set_enabled(data: EnabledIn, request: Request):
     return await _bot(request).set_enabled(data.enabled)
 
 
+class OwnerOnlyIn(BaseModel):
+    owner_only: bool
+
+
+@router.put("/owner-only")
+async def set_owner_only(data: OwnerOnlyIn, request: Request):
+    return await _bot(request).set_owner_only(data.owner_only)
+
+
 class PauseIn(BaseModel):
     paused: bool
 

@@ -8,6 +8,7 @@ struct TelegramStatus: Codable, Sendable, Equatable {
     var paused: Bool
     var enabled: Bool?
     var ownerTelegramId: Int64?
+    var ownerOnly: Bool?
 }
 
 struct TelegramOwner: Codable, Sendable { var telegramUserId: Int64? }
