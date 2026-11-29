@@ -389,3 +389,14 @@ struct WeekReport: Codable, Sendable {
     var habitToFocusOn: String?
     var previousWeekTasksCompleted: Int
 }
+
+
+struct TimeSlice: Codable, Sendable, Hashable { var label: String; var minutes: Int; var kind: String }
+
+struct TimeBreakdown: Codable, Sendable {
+    var period: String
+    var totalMinutes: Int
+    var busyMinutes: Int
+    var freeMinutes: Int
+    var slices: [TimeSlice]
+}

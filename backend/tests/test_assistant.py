@@ -222,6 +222,7 @@ def test_everything_off(env):
 # ---------- delivery ----------
 
 def test_reminder_forwarding_to_telegram(env):
+    env.put("/api/assistant/settings", json={"quiet_start": "03:00", "quiet_end": "03:01"})  # not quiet whenever the test runs
     fwd = svc.TelegramForward()
     fwd.deliver(Notification(kind="task_overdue", title="Pay rent is overdue", dedupe_key="x"))
     fwd.deliver(Notification(kind="daily_plan", title="Plan your day", dedupe_key="y"))  # not forwarded

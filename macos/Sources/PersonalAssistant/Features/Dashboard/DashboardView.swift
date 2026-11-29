@@ -23,6 +23,8 @@ struct DashboardView: View {
     @State private var checkingAI = false
     @State private var editingHabit: Habit?
     @State private var newTask = false
+    @State private var timeBreakdown: TimeBreakdown?
+    @AppStorage("dashboardTimePeriod") private var timePeriod = "today"
     @State private var aiHelp = false
 
     var body: some View {
@@ -34,11 +36,9 @@ struct DashboardView: View {
                 row { todayCard.frame(maxWidth: .infinity).layoutPriority(2); focusCard.frame(width: 360) }
                 row { busyCard; tasksDoneCard; tasksDonutCard }
                 row { habitsCard; habitHeatmapCard; goalsCard }
-                if !grades.isEmpty || !(week?.minutesByCategory.isEmpty ?? true) {
-                    row {
-                        if !grades.isEmpty { gradesCard }
-                        if let w = week, !w.minutesByCategory.isEmpty { timeByCalendarCard(w) }
-                    }
+                row {
+                    timeCard
+                    if !grades.isEmpty { gradesCard }
                 }
                 row { deadlinesCard; aiCard; telegramCard }
             }
@@ -221,22 +221,37 @@ struct DashboardView: View {
         }
     }
 
-    private func timeByCalendarCard(_ w: WeekReport) -> some View {
-        let palette: [Color] = [.blue, .purple, .orange, .teal, .pink, .yellow, .green, .gray]
-        let sorted = w.minutesByCategory.sorted { $0.value > $1.value }
-        let top = Array(sorted.prefix(6))
-        let rest = sorted.dropFirst(6).reduce(0) { $0 + $1.value }
-        var slices = top.enumerated().map { i, kv in
-            DonutChart.Slice(label: kv.key.contains("@") || kv.key.first?.isUppercase == true ? kv.key : kv.key.capitalized,
-                             value: Double(kv.value), color: palette[i % palette.count])
+    /// Where the time goes, by activity (e.g. Sleep, classes), other events and free time — today or this week.
+    private var timeCard: some View {
+        Card(title: "Where your time goes", icon: "chart.pie", fillHeight: true) {
+            Picker("", selection: $timePeriod) {
+                Text("Today").tag("today")
+                Text("This week").tag("week")
+            }
+            .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 220)
+            if let t = timeBreakdown {
+                let palette: [Color] = [.blue, .purple, .orange, .teal, .pink, .yellow, .indigo]
+                var i = 0
+                let slices: [DonutChart.Slice] = t.slices.filter { $0.minutes > 0 }.map { sl in
+                    let color: Color
+                    switch sl.kind {
+                    case "free": color = .green.opacity(0.75)
+                    case "other": color = .gray
+                    case "class": color = .cyan
+                    default: color = palette[i % palette.count]; i += 1
+                    }
+                    return DonutChart.Slice(label: sl.label, value: Double(sl.minutes), color: color)
+                }
+                DonutChart(slices: slices, center: hours(t.freeMinutes), centerLabel: "free",
+                           format: { hours(Int($0)) })
+                Text("\(hours(t.busyMinutes)) scheduled of \(hours(t.totalMinutes)) \(t.period == "week" ? "this week" : "today"). All-day and “free” events aren't counted.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                ProgressView().frame(maxWidth: .infinity)
+            }
         }
-        if rest > 0 { slices.append(.init(label: "Other", value: Double(rest), color: .gray)) }
-        let total = sorted.reduce(0) { $0 + $1.value }
-        return Card(title: "Where your time goes", icon: "chart.pie", fillHeight: true) {
-            DonutChart(slices: slices, center: hours(total), centerLabel: "this week",
-                       format: { hours(Int($0)) })
-            Text("Busy time from your calendars (all-day and “free” events not counted).")
-                .font(.caption).foregroundStyle(.secondary)
+        .task(id: "\(timePeriod)|\(events.dataVersion)") {
+            timeBreakdown = try? await api?.get("/analytics/time", query: ["period": timePeriod])
         }
     }
 

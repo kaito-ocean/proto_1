@@ -91,3 +91,24 @@ def test_morning_briefing_replaces_plan_your_day_reminder(client):
     run_scan()
     with SessionLocal() as db:
         assert not db.scalars(select(Notification).where(Notification.kind == "daily_plan")).all()
+
+
+def test_time_breakdown_by_event_and_free_time(client):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    client.patch("/api/settings/general", json={"timezone": "UTC"})
+    day = datetime.now(ZoneInfo("UTC")).replace(hour=0, minute=0, second=0, microsecond=0)
+    def ev(title, h1, h2):
+        client.post("/api/events", json={"title": title, "start_at": (day + timedelta(hours=h1)).isoformat(),
+                                         "end_at": (day + timedelta(hours=h2)).isoformat()})
+    ev("Sleep Time", 0, 7)
+    ev("sleep  time", 23, 24)          # same activity, different spacing/case: one slice
+    ev("Gym", 18, 19)
+    ev("Call", 18.5, 19.5)            # overlaps Gym: free time counts the gap only once
+    r = client.get("/api/analytics/time?period=today").json()
+    by = {x["label"]: x["minutes"] for x in r["slices"]}
+    assert by["Sleep Time"] == 480 and by["Gym"] == 60 and by["Call"] == 60
+    assert r["busy_minutes"] == 480 + 90 and by["Free time"] == 24 * 60 - 570
+    assert r["slices"][-1]["kind"] == "free"
+    assert client.get("/api/analytics/time?period=week").json()["period"] == "week"
+    assert client.get("/api/analytics/time?period=year").status_code == 422

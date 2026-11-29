@@ -53,7 +53,7 @@ def test_reminder_digest_once_and_days(school):
         assert any("Midterm" in x and "in 3 days" in x for x in lines)
         assert an.due_reminders(db, tz, now) == []                             # only once
         j = db.get(Assignment, school.work["Journal entries"]["id"])
-        lines = an.due_reminders(db, tz, j.due_at - timedelta(hours=20))
+        lines = an.due_reminders(db, tz, j.due_at - timedelta(days=1))  # exactly one day ahead, at any clock time
         assert not any("Journal" in x for x in lines)                          # 1 day: regular reminder covers it
         db.add(Milestone(assignment_id=j.id, title="Draft entries", minutes=30, due_at=utcnow() - timedelta(hours=1)))
         for i in range(6):

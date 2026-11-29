@@ -92,3 +92,79 @@ def week_report(db: Session, offset_weeks: int = 0) -> WeekReport:
         best_habit=ranked[0][1] if ranked and ranked[0][0] > 0 else None,
         habit_to_focus_on=ranked[-1][1] if len(ranked) > 1 and ranked[-1][0] < ranked[0][0] else None,
         previous_week_tasks_completed=sum(1 for t in tasks if t.completed_at and prev_s <= t.completed_at < s))
+
+
+class TimeSlice(BaseModel):
+    label: str
+    minutes: int
+    kind: str  # event | class | other | free
+
+
+class TimeBreakdown(BaseModel):
+    period: str
+    start: date
+    end: date
+    total_minutes: int
+    busy_minutes: int
+    free_minutes: int
+    slices: list[TimeSlice]
+
+
+def time_breakdown(db: Session, period: str = "today", top: int = 6) -> TimeBreakdown:
+    """Where the time goes, by what you were doing: each event title (e.g. "Sleep Time") or Classes, the rest as
+    "Other events", plus free time (hours with nothing scheduled). All-day and "free" events don't count.
+    Overlapping events are counted once each in their own slice, but free time is from the real gaps."""
+    tz = user_tz(db)
+    today = local_today(tz)
+    if period == "week":
+        start = habits_svc.week_start(today, settings_svc.get_general(db).week_start)
+        end = start + timedelta(days=6)
+    else:
+        period, start, end = "today", today, today
+    s, _ = day_bounds(start, tz)
+    _, e = day_bounds(end, tz)
+    items = [it for it in schedule_svc.get_schedule(db, s, e, tz) if not it.all_day and not it.transparent]
+
+    def clip(it):
+        return max(it.start_at, s), min(it.end_at, e)
+
+    by_label: dict[str, int] = {}
+    kinds: dict[str, str] = {}
+    names: dict[str, str] = {}
+    for it in items:
+        a, b = clip(it)
+        mins = max(0, int((b - a).total_seconds() // 60))
+        if not mins:
+            continue
+        if it.kind == "class":
+            key, kind, name = "classes", "class", "Classes"
+        else:
+            name = " ".join((it.title or "Untitled").split())
+            key, kind = name.lower(), "event"
+        by_label[key] = by_label.get(key, 0) + mins
+        kinds[key] = kind
+        names.setdefault(key, name)
+    # Busy time = union of the intervals (overlaps not double counted).
+    spans = sorted(clip(it) for it in items)
+    busy, cur_a, cur_b = 0, None, None
+    for a, b in spans:
+        if b <= a:
+            continue
+        if cur_b is None or a > cur_b:
+            if cur_b is not None:
+                busy += int((cur_b - cur_a).total_seconds() // 60)
+            cur_a, cur_b = a, b
+        else:
+            cur_b = max(cur_b, b)
+    if cur_b is not None:
+        busy += int((cur_b - cur_a).total_seconds() // 60)
+    total = int((e - s).total_seconds() // 60)
+    ranked = sorted(by_label.items(), key=lambda kv: kv[1], reverse=True)
+    slices = [TimeSlice(label=names[k], minutes=m, kind=kinds[k]) for k, m in ranked[:top]]
+    rest = sum(m for _, m in ranked[top:])
+    if rest:
+        slices.append(TimeSlice(label="Other events", minutes=rest, kind="other"))
+    free = max(0, total - busy)
+    slices.append(TimeSlice(label="Free time", minutes=free, kind="free"))
+    return TimeBreakdown(period=period, start=start, end=end, total_minutes=total, busy_minutes=busy,
+                         free_minutes=free, slices=slices)
