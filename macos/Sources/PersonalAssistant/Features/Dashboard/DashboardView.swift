@@ -11,7 +11,6 @@ struct DashboardView: View {
     @State private var openTasks: [TaskItem] = []
     @State private var habitDays: [DayCompletion] = []
     @State private var goals: [Goal] = []
-    @State private var grades: [GradesChart.Row] = []
     @State private var userName: String?
     @State private var aiStatus: AIStatus?
     @State private var ollamaURL: String?
@@ -36,10 +35,7 @@ struct DashboardView: View {
                 row { todayCard.frame(maxWidth: .infinity).layoutPriority(2); focusCard.frame(width: 360) }
                 row { busyCard; tasksDoneCard; tasksDonutCard }
                 row { habitsCard; habitHeatmapCard; goalsCard }
-                row {
-                    timeCard
-                    if !grades.isEmpty { gradesCard }
-                }
+                timeCard
                 row { deadlinesCard; aiCard; telegramCard }
             }
             .padding(28)
@@ -215,36 +211,65 @@ struct DashboardView: View {
         }
     }
 
-    private var gradesCard: some View {
-        Card(title: "Course grades", icon: "graduationcap", fillHeight: true, actionTitle: "Academics", action: { openSection(.academics) }) {
-            GradesChart(rows: grades)
-        }
-    }
-
     /// Where the time goes, by activity (e.g. Sleep, classes), other events and free time — today or this week.
     private var timeCard: some View {
-        Card(title: "Where your time goes", icon: "chart.pie", fillHeight: true) {
-            Picker("", selection: $timePeriod) {
-                Text("Today").tag("today")
-                Text("This week").tag("week")
-            }
-            .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 220)
-            if let t = timeBreakdown {
-                let palette: [Color] = [.blue, .purple, .orange, .teal, .pink, .yellow, .indigo]
-                var i = 0
-                let slices: [DonutChart.Slice] = t.slices.filter { $0.minutes > 0 }.map { sl in
-                    let color: Color
-                    switch sl.kind {
-                    case "free": color = .green.opacity(0.75)
-                    case "other": color = .gray
-                    case "class": color = .cyan
-                    default: color = palette[i % palette.count]; i += 1
-                    }
-                    return DonutChart.Slice(label: sl.label, value: Double(sl.minutes), color: color)
+        Card(title: "Where your time goes", icon: "chart.pie") {
+            HStack {
+                Picker("", selection: $timePeriod) {
+                    Text("Today").tag("today")
+                    Text("This week").tag("week")
                 }
-                DonutChart(slices: slices, center: hours(t.freeMinutes), centerLabel: "free",
-                           format: { hours(Int($0)) })
-                Text("\(hours(t.busyMinutes)) scheduled of \(hours(t.totalMinutes)) \(t.period == "week" ? "this week" : "today"). All-day and “free” events aren't counted.")
+                .pickerStyle(.segmented).labelsHidden().frame(width: 220)
+                Spacer()
+                if let t = timeBreakdown {
+                    Text("\(hours(t.busyMinutes)) scheduled · \(hours(t.freeMinutes)) free of \(hours(t.totalMinutes))")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let t = timeBreakdown {
+                let shown = t.slices.filter { $0.minutes > 0 }
+                let colors = sliceColors(shown)
+                HStack(alignment: .top, spacing: 28) {
+                    DonutChart(slices: shown.map { .init(label: $0.label, value: Double($0.minutes), color: colors[$0.label] ?? .gray) },
+                               center: hours(t.freeMinutes), centerLabel: "free", format: { hours(Int($0)) },
+                               showLegend: false)
+                        .frame(width: 140)
+                    // Share of the period per activity.
+                    VStack(alignment: .leading, spacing: 7) {
+                        ForEach(shown, id: \.label) { sl in
+                            let share = Double(sl.minutes) / Double(max(1, t.totalMinutes))
+                            HStack(spacing: 8) {
+                                Circle().fill(colors[sl.label] ?? .gray).frame(width: 8, height: 8)
+                                Text(sl.label).font(.callout).lineLimit(1).frame(width: 190, alignment: .leading)
+                                GeometryReader { g in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(Color.secondary.opacity(0.12))
+                                        Capsule().fill(colors[sl.label] ?? .gray).frame(width: max(3, g.size.width * share))
+                                    }
+                                }
+                                .frame(height: 6)
+                                Text(hours(sl.minutes)).font(.callout.monospacedDigit()).frame(width: 62, alignment: .trailing)
+                                Text("\(Int((share * 100).rounded()))%").font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    if t.period == "week", let days = t.byDay, !days.isEmpty {
+                        Chart(days, id: \.self) { d in
+                            BarMark(x: .value("Day", DayString.date(d.day) ?? .now, unit: .day),
+                                    y: .value("Hours", Double(d.minutes) / 60))
+                                .foregroundStyle(colors[d.label] ?? .gray)
+                                .cornerRadius(2)
+                        }
+                        .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: AppTime.style(.dateTime.weekday(.narrow))) } }
+                        .chartYAxis { AxisMarks(position: .leading, values: [0, 6, 12, 18, 24]) { v in AxisGridLine(); AxisValueLabel("\(v.as(Int.self) ?? 0)h") } }
+                        .chartYScale(domain: 0...24)
+                        .frame(width: 300, height: 170)
+                    }
+                }
+                Text(t.period == "week" ? "Bars: scheduled hours each day by activity; the rest of each day is free. All-day and “free” events aren't counted."
+                                        : "Share of today (24 h) by activity. All-day and “free” events aren't counted.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 ProgressView().frame(maxWidth: .infinity)
@@ -253,6 +278,22 @@ struct DashboardView: View {
         .task(id: "\(timePeriod)|\(events.dataVersion)") {
             timeBreakdown = try? await api?.get("/analytics/time", query: ["period": timePeriod])
         }
+    }
+
+    /// One colour per activity, the same in the ring, the list and the week chart.
+    private func sliceColors(_ slices: [TimeSlice]) -> [String: Color] {
+        let palette: [Color] = [.blue, .purple, .orange, .teal, .pink, .yellow, .indigo]
+        var out: [String: Color] = [:]
+        var i = 0
+        for sl in slices {
+            switch sl.kind {
+            case "free": out[sl.label] = .green.opacity(0.75)
+            case "other": out[sl.label] = .gray
+            case "class": out[sl.label] = .cyan
+            default: out[sl.label] = palette[i % palette.count]; i += 1
+            }
+        }
+        return out
     }
 
     // MARK: Lists
@@ -492,17 +533,11 @@ struct DashboardView: View {
             error = nil
             // Extra charts: each is optional, so one failing never blanks the dashboard.
             async let t: [TaskItem] = api.get("/tasks")
-            async let hc: [DayCompletion] = api.get("/habits/completion", query: ["days": "35"])
+            async let hc: [DayCompletion] = api.get("/habits/completion", query: ["days": "42"])
             async let g: [Goal] = api.get("/goals")
-            async let gr: AcadGrades = api.get("/academic/grades")
             openTasks = ((try? await t) ?? []).filter { $0.status != .completed }
             habitDays = (try? await hc) ?? []
             goals = (try? await g) ?? []
-            grades = ((try? await gr)?.courses ?? []).compactMap { c in
-                guard let pct = c.currentPercent ?? c.canvasCurrentScore?.percent ?? c.pointsPercent else { return nil }
-                return GradesChart.Row(course: GradesChart.shortName(c.course), percent: pct,
-                                       letter: c.currentLetter ?? c.canvasCurrentScore?.grade)
-            }
         } catch is CancellationError {
         } catch { self.error = error.localizedDescription }
     }

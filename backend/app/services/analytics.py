@@ -100,6 +100,12 @@ class TimeSlice(BaseModel):
     kind: str  # event | class | other | free
 
 
+class DaySlice(BaseModel):
+    day: date
+    label: str
+    minutes: int
+
+
 class TimeBreakdown(BaseModel):
     period: str
     start: date
@@ -108,6 +114,7 @@ class TimeBreakdown(BaseModel):
     busy_minutes: int
     free_minutes: int
     slices: list[TimeSlice]
+    by_day: list[DaySlice] = []   # minutes per day per slice label (week view), free time excluded
 
 
 def time_breakdown(db: Session, period: str = "today", top: int = 6) -> TimeBreakdown:
@@ -166,5 +173,21 @@ def time_breakdown(db: Session, period: str = "today", top: int = 6) -> TimeBrea
         slices.append(TimeSlice(label="Other events", minutes=rest, kind="other"))
     free = max(0, total - busy)
     slices.append(TimeSlice(label="Free time", minutes=free, kind="free"))
+    shown = {k for k, _ in ranked[:top]}
+    by_day: list[DaySlice] = []
+    d = start
+    while d <= end:
+        ds, de = day_bounds(d, tz)
+        per: dict[str, int] = {}
+        for it in items:
+            a, b = max(it.start_at, ds), min(it.end_at, de)
+            mins = max(0, int((b - a).total_seconds() // 60))
+            if not mins:
+                continue
+            key = "classes" if it.kind == "class" else " ".join((it.title or "Untitled").split()).lower()
+            label = names.get(key, "Other events") if key in shown else "Other events"
+            per[label] = per.get(label, 0) + mins
+        by_day += [DaySlice(day=d, label=lab, minutes=m) for lab, m in per.items()]
+        d += timedelta(days=1)
     return TimeBreakdown(period=period, start=start, end=end, total_minutes=total, busy_minutes=busy,
-                         free_minutes=free, slices=slices)
+                         free_minutes=free, slices=slices, by_day=by_day)

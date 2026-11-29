@@ -110,5 +110,7 @@ def test_time_breakdown_by_event_and_free_time(client):
     assert by["Sleep Time"] == 480 and by["Gym"] == 60 and by["Call"] == 60
     assert r["busy_minutes"] == 480 + 90 and by["Free time"] == 24 * 60 - 570
     assert r["slices"][-1]["kind"] == "free"
+    day_total = {x["label"]: x["minutes"] for x in r["by_day"]}
+    assert day_total["Sleep Time"] == 480 and "Free time" not in day_total
     assert client.get("/api/analytics/time?period=week").json()["period"] == "week"
     assert client.get("/api/analytics/time?period=year").status_code == 422

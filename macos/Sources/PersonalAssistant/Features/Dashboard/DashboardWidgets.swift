@@ -143,6 +143,7 @@ struct DonutChart: View {
     let center: String
     let centerLabel: String
     var format: (Double) -> String = { "\(Int($0))" }
+    var showLegend = true
 
     var body: some View {
         HStack(spacing: 14) {
@@ -159,6 +160,12 @@ struct DonutChart: View {
                 }
             }
             .frame(width: 112, height: 112)
+            if showLegend { legend }
+        }
+    }
+
+    private var legend: some View {
+        Group {
             VStack(alignment: .leading, spacing: 5) {
                 ForEach(slices) { s in
                     HStack(spacing: 6) {
@@ -173,22 +180,40 @@ struct DonutChart: View {
     }
 }
 
-/// The last five weeks of daily habits as squares: darker = more habits done that day.
+/// The last five weeks of daily habits: one row per week (this week on top), one column per weekday.
+/// Darker green = more habits done that day.
 struct HabitHeatmap: View {
     let days: [DayCompletion]  // oldest first
+    var weeks = 5
 
     var body: some View {
-        let weeks = stride(from: 0, to: days.count, by: 7).map { Array(days[$0..<min($0 + 7, days.count)]) }
-        VStack(spacing: 8) {
-            HStack(alignment: .top, spacing: 5) {
-                ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
-                    VStack(spacing: 5) {
-                        ForEach(week, id: \.day) { d in
-                            RoundedRectangle(cornerRadius: 3)
-                                .fill(fill(d))
-                                .frame(width: 20, height: 20)
-                                .help("\(d.day): \(d.completed) of \(d.total) habits")
-                        }
+        let cal = AppTime.calendar
+        let today = cal.startOfDay(for: .now)
+        let thisWeek = cal.dateInterval(of: .weekOfYear, for: today)?.start ?? today
+        let byDay = Dictionary(days.map { ($0.day, $0) }, uniquingKeysWith: { a, _ in a })
+        let names = (0..<7).map { i in
+            AppTime.style(.dateTime.weekday(.narrow)).format(cal.date(byAdding: .day, value: i, to: thisWeek)!)
+        }
+        VStack(alignment: .center, spacing: 5) {
+            HStack(spacing: 5) {
+                Text("").frame(width: 44)
+                ForEach(0..<7, id: \.self) { i in
+                    Text(names[i]).font(.caption2).foregroundStyle(.secondary).frame(width: 20)
+                }
+            }
+            ForEach(0..<weeks, id: \.self) { w in
+                let start = cal.date(byAdding: .weekOfYear, value: -w, to: thisWeek)!
+                HStack(spacing: 5) {
+                    Text(w == 0 ? "This wk" : AppTime.style(.dateTime.month(.abbreviated).day()).format(start))
+                        .font(.caption2).foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+                    ForEach(0..<7, id: \.self) { d in
+                        let day = cal.date(byAdding: .day, value: d, to: start)!
+                        let c = byDay[DayString.from(day)]
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(day > today ? Color.clear : fill(c))
+                            .overlay(cal.isDateInToday(day) ? RoundedRectangle(cornerRadius: 3).strokeBorder(.primary.opacity(0.6)) : nil)
+                            .frame(width: 20, height: 20)
+                            .help(day > today ? "" : "\(AppTime.date(day, year: false, weekday: true)): \(c?.completed ?? 0) of \(c?.total ?? 0) habits")
                     }
                 }
             }
@@ -200,12 +225,13 @@ struct HabitHeatmap: View {
                 }
                 Text("More").font(.caption2).foregroundStyle(.secondary)
             }
+            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity)
     }
 
-    private func fill(_ d: DayCompletion) -> Color {
-        guard d.total > 0, d.completed > 0 else { return Color.secondary.opacity(0.15) }
+    private func fill(_ d: DayCompletion?) -> Color {
+        guard let d, d.total > 0, d.completed > 0 else { return Color.secondary.opacity(0.15) }
         return Color.green.opacity(0.25 + 0.75 * Double(d.completed) / Double(d.total))
     }
 }

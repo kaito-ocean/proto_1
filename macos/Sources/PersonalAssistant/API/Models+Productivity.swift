@@ -393,10 +393,13 @@ struct WeekReport: Codable, Sendable {
 
 struct TimeSlice: Codable, Sendable, Hashable { var label: String; var minutes: Int; var kind: String }
 
+struct DaySlice: Codable, Sendable, Hashable { var day: String; var label: String; var minutes: Int }
+
 struct TimeBreakdown: Codable, Sendable {
     var period: String
     var totalMinutes: Int
     var busyMinutes: Int
     var freeMinutes: Int
     var slices: [TimeSlice]
+    var byDay: [DaySlice]?
 }
