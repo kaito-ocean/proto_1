@@ -599,8 +599,12 @@ from app.db.models import GoogleCalendar, GoogleEvent, PendingAction
 
 
 def test_workload_uses_google_calendar_copy_and_never_writes(canvas):
-    connect(canvas)
+    from tests.fake_canvas import iso
     lecture = next(e for e in canvas.events if e["id"] == 7003)
+    # Midday tomorrow (UTC 18:00), so the lecture and the meeting never straddle midnight whenever the test runs.
+    noon = (datetime.now(timezone.utc) + timedelta(days=1)).replace(hour=18, minute=0, second=0, microsecond=0)
+    lecture["start_at"], lecture["end_at"] = iso(noon), iso(noon + timedelta(minutes=75))
+    connect(canvas)
     from app.integrations.canvas.sync_service import ts
     with SessionLocal() as db:
         db.add(GoogleCalendar(id="primary", summary="Me", primary=True, access_role="owner", selected=True))

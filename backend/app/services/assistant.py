@@ -401,6 +401,13 @@ async def briefing(app_state, which: str, now: datetime | None = None, force: bo
              "It's the morning: what today looks like and what to do first.")
     text = await write(app_state, BRIEFING_PROMPT.format(name=name, which=which, extra=extra), facts_text(f)) \
         or plain_briefing(f, evening)
+    # Weather Today (morning) / Tomorrow's Weather (evening), from the real forecast; skipped if unavailable.
+    from app.integrations.weather import service as weather
+    with SessionLocal() as db:
+        wx_text = await weather.briefing_section(
+            app_state, db, which, ai_write=lambda sys, facts: write(app_state, sys, facts, max_tokens=90))
+    if wx_text:
+        text = f"{text}\n\n{wx_text}"
     title = "Good evening — your day in review" if evening else "Good morning — here's your day"
     key = f"briefing:{which}:{local.date().isoformat()}" + (f":{now.timestamp():.0f}" if force else "")
     with SessionLocal() as db:

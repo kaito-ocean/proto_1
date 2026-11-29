@@ -32,6 +32,10 @@ struct DashboardView: View {
                 header
                 if let error { ErrorBanner(message: error) { self.error = nil } }
                 stats
+                WeatherCard(openSettings: {
+                    UserDefaults.standard.set("Weather", forKey: "settingsPage")
+                    openSection(.settings)
+                })
                 row { todayCard.frame(maxWidth: .infinity).layoutPriority(2); focusCard.frame(width: 360) }
                 row { busyCard; tasksDoneCard; tasksDonutCard }
                 row { habitsCard; habitHeatmapCard; goalsCard }
