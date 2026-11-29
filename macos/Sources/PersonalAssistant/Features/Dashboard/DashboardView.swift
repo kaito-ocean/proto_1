@@ -282,15 +282,13 @@ struct DashboardView: View {
 
     /// One colour per activity, the same in the ring, the list and the week chart.
     private func sliceColors(_ slices: [TimeSlice]) -> [String: Color] {
-        let palette: [Color] = [.blue, .purple, .orange, .teal, .pink, .yellow, .indigo]
         var out: [String: Color] = [:]
-        var i = 0
         for sl in slices {
             switch sl.kind {
             case "free": out[sl.label] = .green.opacity(0.75)
             case "other": out[sl.label] = .gray
             case "class": out[sl.label] = .cyan
-            default: out[sl.label] = palette[i % palette.count]; i += 1
+            default: out[sl.label] = EventColor.forTitle(sl.label)  // same colour as in the calendar
             }
         }
         return out
@@ -456,7 +454,7 @@ struct DashboardView: View {
     }
 
     private func itemColor(_ item: ScheduleItem) -> Color {
-        item.isGoogle ? Color(hex: item.color) : item.isClass ? .blue : .orange
+        EventColor.of(item)
     }
 
     private func trend(_ now: Int, _ before: Int) -> String? {

@@ -295,7 +295,7 @@ struct TimelineGrid: View {
                         Text(item.title).font(.caption2.weight(.medium)).lineLimit(1)
                             .padding(.horizontal, 4).padding(.vertical, 2)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color(hex: item.color).opacity(0.25), in: RoundedRectangle(cornerRadius: 4))
+                            .background(EventColor.of(item).opacity(0.34), in: RoundedRectangle(cornerRadius: 4))
                             .contentShape(Rectangle())
                             .onTapGesture { onSelect(item) }
                     }
@@ -359,15 +359,15 @@ struct TimelineGrid: View {
     }
 
     private func block(_ item: ScheduleItem) -> some View {
-        let color = item.isGoogle ? Color(hex: item.color) : item.isClass ? courseColor(item.courseId) : categoryColor(item.category)
+        let color = EventColor.of(item)
         return VStack(alignment: .leading, spacing: 1) {
             Text(item.title).font(.caption.weight(.semibold)).lineLimit(2).strikethrough(item.completed)
             Text("\(AppTime.time(item.startAt))\(item.location.map { " · \($0)" } ?? "")")
-                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                .font(.caption2).foregroundStyle(.primary.opacity(0.75)).lineLimit(1)
         }
-        .padding(4)
+        .padding(.leading, 6).padding([.top, .trailing, .bottom], 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(color.opacity(item.completed ? 0.1 : 0.22), in: RoundedRectangle(cornerRadius: 6))
+        .background(color.opacity(item.completed ? 0.12 : 0.34), in: RoundedRectangle(cornerRadius: 6))
         .overlay(alignment: .leading) { Rectangle().fill(color).frame(width: 3).clipShape(RoundedRectangle(cornerRadius: 2)) }
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(item.conflictsWith.isEmpty ? .clear : .orange, lineWidth: 1.5))
         .contentShape(Rectangle())
@@ -396,22 +396,6 @@ struct TimelineGrid: View {
     private func height(_ item: ScheduleItem) -> CGFloat {
         let end = min(item.endAt, cal.date(bySettingHour: 23, minute: 59, second: 0, of: item.startAt)!)
         return CGFloat(end.timeIntervalSince(item.startAt) / 3600) * hourHeight
-    }
-
-    private func courseColor(_ id: Int?) -> Color {
-        let palette: [Color] = [.blue, .purple, .teal, .indigo, .pink, .mint]
-        return palette[(id ?? 0) % palette.count]
-    }
-
-    private func categoryColor(_ c: String?) -> Color {
-        switch c?.lowercased() {
-        case "study": .orange
-        case "workout": .green
-        case "class": .blue
-        case "personal": .pink
-        case "work": .indigo
-        default: .gray
-        }
     }
 
     /// Assign each item a lane so overlapping items sit next to each other.

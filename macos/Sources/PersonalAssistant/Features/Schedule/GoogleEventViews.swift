@@ -78,7 +78,7 @@ struct MonthGrid: View {
     }
 
     private func color(_ item: ScheduleItem) -> Color {
-        item.isGoogle ? Color(hex: item.color) : item.isClass ? .blue : .orange
+        EventColor.of(item)
     }
 }
 
