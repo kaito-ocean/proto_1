@@ -85,7 +85,6 @@ struct ClassesTab: View {
 
     private func row(_ c: Course) -> some View {
         HStack(spacing: 8) {
-            Circle().fill(c.color.map { Color(hex: $0) } ?? Color.accentColor).frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 2) {
                 Text(GradesChart.shortName(c.name)).lineLimit(1)
                 Text([c.professor, term == nil ? Term(c.semester).label : nil].compactMap { $0 }.filter { !$0.isEmpty && $0 != "No term" }
@@ -402,19 +401,19 @@ struct CourseEditor: View {
         }
         .formStyle(.grouped)
         .frame(width: 520, height: 520)
-        .sheetTitle(course == nil ? "New Course" : "Edit Course")
+        .sheetTitle(course == nil ? "New Class" : "Edit Class")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             if course != nil {
-                ToolbarItem(placement: .destructiveAction) { Button("Delete Course…", role: .destructive) { confirmDelete = true } }
+                ToolbarItem(placement: .destructiveAction) { Button("Delete Class…", role: .destructive) { confirmDelete = true } }
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(course == nil ? "Add" : "Save") { Task { await save() } }
                     .disabled(input.name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
-        .confirmationDialog("Delete \(course?.name ?? "course")?", isPresented: $confirmDelete) {
-            Button("Delete course and its assignments", role: .destructive) { Task { await delete() } }
+        .confirmationDialog("Delete \(course?.name ?? "class")?", isPresented: $confirmDelete) {
+            Button("Delete class and its assignments", role: .destructive) { Task { await delete() } }
         } message: {
             Text("Its assignments and exams are deleted. Your notes are kept but unlinked from the course. Archiving instead keeps everything.")
         }
