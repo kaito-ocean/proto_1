@@ -32,14 +32,16 @@ struct AssistantSettingsSection: View {
     @ViewBuilder private func content(_ s: AssistantSettings) -> some View {
         // Briefings
         HStack {
-            Toggle("Morning briefing", isOn: bind(\.morningOn))
+            Text("Morning briefing")
             Spacer()
             TimeField(label: "Morning time", value: bind(\.morningTime)).disabled(!s.morningOn)
+            Toggle("Morning briefing", isOn: bind(\.morningOn)).labelsHidden().toggleStyle(.switch)
         }
         HStack {
-            Toggle("Evening review", isOn: bind(\.eveningOn))
+            Text("Evening review")
             Spacer()
             TimeField(label: "Evening time", value: bind(\.eveningTime)).disabled(!s.eveningOn)
+            Toggle("Evening review", isOn: bind(\.eveningOn)).labelsHidden().toggleStyle(.switch)
         }
 
         // Check-ins

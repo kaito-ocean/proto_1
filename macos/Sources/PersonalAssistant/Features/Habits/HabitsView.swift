@@ -15,8 +15,8 @@ struct HabitsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
-                    Toggle("Show paused habits", isOn: $showInactive).toggleStyle(.checkbox)
                     Spacer()
+                    Toggle("Show paused habits", isOn: $showInactive).toggleStyle(.switch).controlSize(.small)
                     Button { sheet = .new } label: { Label("New habit", systemImage: "plus") }
                 }
                 if let error { ErrorBanner(message: error) { self.error = nil } }

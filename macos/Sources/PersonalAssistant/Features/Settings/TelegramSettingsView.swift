@@ -133,16 +133,17 @@ struct TelegramSettingsSection: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        if g.status == "allowed" {
-                            Toggle("Summaries", isOn: Binding(get: { g.record },
-                                                              set: { on in Task { await setRecord(g, on) } }))
-                                .toggleStyle(.checkbox)
-                                .help("Keep this group's messages for 30 days so you can ask for summaries. Turning it off deletes them.")
-                        }
                         if g.status != "allowed" {
                             Button("Allow") { Task { await groupAction(g, allow: true) } }
                         }
                         Button("Leave…", role: .destructive) { leaving = g }
+                        if g.status == "allowed" {
+                            Text("Summaries").foregroundStyle(.secondary)
+                            Toggle("Summaries", isOn: Binding(get: { g.record },
+                                                              set: { on in Task { await setRecord(g, on) } }))
+                                .labelsHidden().toggleStyle(.switch)
+                                .help("Keep this group's messages for 30 days so you can ask for summaries. Turning it off deletes them.")
+                        }
                     }
                 }
             } header: {

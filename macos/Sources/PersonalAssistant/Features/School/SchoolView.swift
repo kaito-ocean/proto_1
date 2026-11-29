@@ -49,7 +49,7 @@ struct ClassesTab: View {
                     // Same height and line as the Settings bar in the main sidebar, so the lines line up.
                     VStack(spacing: 0) {
                         ThemeLine()
-                        Toggle("Show archived classes", isOn: $showArchived).toggleStyle(.checkbox)
+                        Toggle("Show archived classes", isOn: $showArchived).toggleStyle(.trailingSwitch).controlSize(.small)
                             .padding(.horizontal, 18)
                             .frame(maxWidth: .infinity, minHeight: BottomBar.height - 1, maxHeight: BottomBar.height - 1,
                                    alignment: .leading)
@@ -130,7 +130,7 @@ struct AllAssignmentsTab: View {
                 HStack {
                     CoursePicker(courses: courses.filter { !$0.archived }, selection: $filter, noneLabel: "All classes")
                     Spacer()
-                    Toggle("Show completed", isOn: $showDone).toggleStyle(.checkbox)
+                    Toggle("Show completed", isOn: $showDone).toggleStyle(.switch).controlSize(.small)
                 }
                 if let error { ErrorBanner(message: error) { self.error = nil } }
                 let shown = items.filter { filter == nil || $0.courseId == filter }
@@ -265,8 +265,8 @@ struct ClassPage: View {
 
     @ViewBuilder private var assignmentsSection: some View {
         HStack {
-            Toggle("Show completed", isOn: $showDone).toggleStyle(.checkbox)
             Spacer()
+            Toggle("Show completed", isOn: $showDone).toggleStyle(.switch).controlSize(.small)
             Menu {
                 Button("Assignment") { newAssignmentKind = "assignment" }
                 Button("Exam") { newAssignmentKind = "exam" }

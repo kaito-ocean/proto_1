@@ -210,7 +210,7 @@ private struct UserDetail: View {
                     Toggle(c.label + (shared ? " (shared with everyone approved)" : ""), isOn: Binding(
                         get: { shared || user.categories.contains(c.key) },
                         set: { on in Task { await setCategory(c.key, on) } }))
-                        .toggleStyle(.checkbox)
+                        .toggleStyle(.trailingSwitch)
                         .disabled(user.role != "read_only" || shared)
                         .help(shared ? "Turn off “Approved people can see my schedule” in Settings → Telegram to choose per person" : "")
                 }
@@ -326,7 +326,7 @@ struct AccessLogSheet: View {
             HStack {
                 Text("Access log").font(.title3.weight(.semibold))
                 Spacer()
-                Toggle("Denied only", isOn: $deniedOnly).toggleStyle(.checkbox)
+                Toggle("Denied only", isOn: $deniedOnly).toggleStyle(.switch).controlSize(.small)
             }
             .padding()
             Divider()

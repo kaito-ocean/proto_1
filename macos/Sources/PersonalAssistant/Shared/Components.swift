@@ -239,3 +239,19 @@ enum Layout {
     static let radius: CGFloat = 12      // cards and panels
     static let smallRadius: CGFloat = 8  // banners, inputs, chips
 }
+
+
+/// The app's switch: label on the left, switch at the far right edge (same as Settings rows), everywhere.
+struct TrailingSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 8) {
+            configuration.label
+            Spacer(minLength: 8)
+            Toggle("", isOn: configuration.$isOn).labelsHidden().toggleStyle(.switch)
+        }
+    }
+}
+
+extension ToggleStyle where Self == TrailingSwitchStyle {
+    static var trailingSwitch: TrailingSwitchStyle { TrailingSwitchStyle() }
+}
