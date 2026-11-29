@@ -1,0 +1,262 @@
+import SwiftUI
+
+/// Dashboard box for the local AI: pick which model to launch (works while the AI is off), start or stop
+/// Ollama, and see what is loaded in memory.
+struct AIAssistantCard: View {
+    @Environment(\.api) private var api
+
+    @State private var status: AIStatus?
+    @State private var models: [OllamaModel] = []
+    @State private var selected: String?
+    @State private var ollamaURL: String?
+    @State private var phase: Phase = .idle
+    @State private var error: String?
+    @State private var help = false
+
+    enum Phase: Equatable { case idle, checking, starting, loading, stopping, switching }
+
+    private var running: Bool { status?.reachable == true }
+    private var chatModels: [OllamaModel] { models.filter { $0.chat != false } }
+    private var busy: Bool { phase != .idle && phase != .checking }
+    private var selectedModel: OllamaModel? { chatModels.first { $0.name == selected } }
+
+    var body: some View {
+        Card(title: "AI assistant", icon: "sparkles", fillHeight: true) {
+            statusRow
+            if chatModels.isEmpty {
+                Text(running ? "No chat models installed. In Terminal: `ollama pull qwen3.5:4b`."
+                             : "Start the AI once to see your installed models.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(running ? "Model" : "Model to launch").font(.caption).foregroundStyle(.secondary)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+                        ForEach(chatModels) { tile($0) }
+                    }
+                }
+            }
+            if let error { ErrorBanner(message: error) { self.error = nil } }
+            Spacer(minLength: 0)
+            powerButton
+        }
+        .task { await refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: .aiModelChanged)) { note in
+            if let name = note.object as? String { selected = name }
+            Task { await checkStatus() }
+        }
+    }
+
+    // MARK: Pieces
+
+    private var statusRow: some View {
+        HStack(spacing: 8) {
+            Circle().fill(statusColor).frame(width: 8, height: 8)
+            Text(statusTitle).font(.headline)
+            if let detail = statusDetail {
+                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Button { Task { await refresh() } } label: {
+                if phase == .checking { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
+            }
+            .buttonStyle(.borderless).disabled(busy || phase == .checking).help("Check again")
+            Button { help.toggle() } label: { Image(systemName: "questionmark.circle") }
+                .buttonStyle(.borderless).help("How the AI runs")
+                .popover(isPresented: $help, arrowEdge: .bottom) { helpText }
+        }
+    }
+
+    private var statusColor: Color {
+        switch phase {
+        case .starting, .loading, .stopping, .switching: .orange
+        default: running ? (status?.modelAvailable == true ? .green : .orange) : Color.secondary.opacity(0.6)
+        }
+    }
+
+    private var statusTitle: String {
+        switch phase {
+        case .starting: "Starting…"
+        case .loading: "Loading model…"
+        case .stopping: "Stopping…"
+        case .switching: "Switching…"
+        default:
+            if let status { !status.reachable ? "Off" : status.modelAvailable ? "Running" : "Model missing" }
+            else { "Checking…" }
+        }
+    }
+
+    private var statusDetail: String? {
+        guard phase == .idle, running else { return nil }
+        let loaded = status?.loaded ?? []
+        if loaded.isEmpty { return "loads on first message" }
+        return "in memory: " + loaded.map { name in
+            chatModels.first { $0.name == name }.map(Self.title) ?? name
+        }.joined(separator: ", ")
+    }
+
+    private func tile(_ m: OllamaModel) -> some View {
+        let isSelected = m.name == selected
+        let inMemory = status?.loaded?.contains(m.name) == true
+        return Button { Task { await choose(m.name) } } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Image(systemName: Self.isLight(m) ? "leaf" : "brain")
+                        .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                    Text(Self.title(m)).font(.subheadline.weight(.semibold))
+                    Spacer(minLength: 0)
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary.opacity(0.5))
+                }
+                Text(Self.isLight(m) ? "Faster, keeps the Mac cooler" : "Best for harder questions")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 6) {
+                    if let bytes = m.sizeBytes {
+                        Text(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
+                    }
+                    if inMemory {
+                        Text("· in memory").foregroundStyle(.green)
+                    }
+                }
+                .font(.caption2).foregroundStyle(.tertiary)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8)
+                .fill(isSelected ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.04)))
+            .overlay(RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(isSelected ? Color.accentColor.opacity(0.8) : Color.primary.opacity(0.08), lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(busy)
+        .help(isSelected ? "Selected" : "Use \(m.name)")
+    }
+
+    @ViewBuilder private var powerButton: some View {
+        let name = selectedModel.map(Self.title) ?? selected ?? "AI"
+        if !OllamaControl.isLocal(ollamaURL) {
+            Text("Ollama runs on another computer (\(ollamaURL ?? "")); start or stop it there.")
+                .font(.caption).foregroundStyle(.secondary)
+        } else if busy {
+            Button {} label: {
+                HStack { ProgressView().controlSize(.small); Text(statusTitle) }.frame(maxWidth: .infinity)
+            }
+            .controlSize(.large).disabled(true)
+        } else if running {
+            Button(role: .destructive) { Task { await stop() } } label: {
+                Label("Stop AI", systemImage: "stop.fill").frame(maxWidth: .infinity)
+            }
+            .controlSize(.large)
+            .help("Quit Ollama and free the memory the model uses. Any reply being written stops.")
+        } else {
+            Button { Task { await start() } } label: {
+                Label("Start \(name)", systemImage: "play.fill").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent).controlSize(.large)
+            .disabled(selected == nil && !chatModels.isEmpty)
+            .help("Open Ollama in the background and load \(selected ?? "the model")")
+        }
+    }
+
+    private var helpText: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("How the AI runs").font(.headline)
+            Text("sudoAI's AI runs in **Ollama**, a separate app on your Mac. **Start** opens it in the background and loads the model you picked; **Stop AI** quits it and frees the memory.")
+            Text("**Light** models answer faster and keep the Mac cooler. **Full** models are better at long or tricky questions.")
+            Text("**Starting by hand:** open **Ollama** from Applications, or run `ollama serve` in Terminal, then press ↻.")
+            Text("**Another model:** `ollama pull <name>` in Terminal; it appears here after a check.")
+            Text("**Not installed?** Download it from ollama.com/download.")
+        }
+        .font(.callout)
+        .textSelection(.enabled)
+        .padding(16)
+        .frame(width: 380, alignment: .leading)
+    }
+
+    // MARK: Labels
+
+    static func isLight(_ m: OllamaModel) -> Bool { ModelSwitcher.size(m) < 6 }
+
+    /// "Light · 4B" / "Full · 9B"
+    static func title(_ m: OllamaModel) -> String { ModelSwitcher.short(m) }
+
+    // MARK: Actions
+
+    private func refresh() async {
+        guard let api else { return }
+        phase = .checking
+        defer { if phase == .checking { phase = .idle } }
+        async let s: AllSettings = api.get("/settings")
+        async let m: [OllamaModel] = api.get("/ai/models")
+        async let st: AIStatus = api.get("/ai/status")
+        let settings = try? await s
+        selected = settings?.ai.model
+        ollamaURL = settings?.ai.ollamaUrl
+        if let list = try? await m { models = list.sorted { ModelSwitcher.size($0) < ModelSwitcher.size($1) } }
+        status = try? await st
+    }
+
+    private func checkStatus() async {
+        status = try? await api?.get("/ai/status")
+    }
+
+    private func choose(_ name: String) async {
+        guard let api, name != selected else { return }
+        phase = .switching
+        error = nil
+        defer { phase = .idle }
+        do {
+            struct Body: Encodable { let model: String }
+            let saved: AISettings = try await api.patch("/settings/ai", Body(model: name))
+            selected = saved.model
+            NotificationCenter.default.post(name: .aiModelChanged, object: saved.model)
+            if running {  // already on: the old model was freed, load the new one so it's ready
+                phase = .loading
+                status = try await api.post("/ai/load", [String: String]())
+            } else {
+                await checkStatus()
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func start() async {
+        guard let api else { return }
+        error = nil
+        phase = .starting
+        defer { phase = .idle }
+        do { try await OllamaControl.start() } catch {
+            self.error = error.localizedDescription
+            return
+        }
+        for _ in 0..<30 {
+            try? await Task.sleep(for: .seconds(1))
+            await checkStatus()
+            if running { break }
+        }
+        guard running else {
+            error = "Ollama didn't respond within 30 seconds. Try opening it from Applications."
+            return
+        }
+        if let list: [OllamaModel] = try? await api.get("/ai/models") {
+            models = list.sorted { ModelSwitcher.size($0) < ModelSwitcher.size($1) }
+        }
+        phase = .loading
+        do { status = try await api.post("/ai/load", [String: String]()) }
+        catch { self.error = error.localizedDescription }
+    }
+
+    private func stop() async {
+        error = nil
+        phase = .stopping
+        defer { phase = .idle }
+        await OllamaControl.stop()
+        for _ in 0..<15 {
+            try? await Task.sleep(for: .seconds(1))
+            await checkStatus()
+            if !running { return }
+        }
+        error = "Ollama is still running. Quit it from its menu-bar icon."
+    }
+}

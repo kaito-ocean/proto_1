@@ -86,6 +86,31 @@ def test_ai_status(client):
     assert client.get("/api/ai/status").json()["reachable"] is False
 
 
+def test_models_read_from_disk_when_off(tmp_path):
+    from app.api.ai import _installed_on_disk
+    lib = tmp_path / "manifests" / "registry.ollama.ai" / "library"
+    (lib / "qwen3.5").mkdir(parents=True)
+    (lib / "nomic-embed-text").mkdir()
+    (lib / "qwen3.5" / "4b").write_text('{"layers":[{"size":3},{"size":4}]}')
+    (lib / "nomic-embed-text" / "latest").write_text('{"layers":[{"size":1}]}')
+    got = _installed_on_disk("http://127.0.0.1:11434", tmp_path)
+    assert {m["name"]: (m["size_bytes"], m["chat"]) for m in got} == {"qwen3.5:4b": (7, True),
+                                                                       "nomic-embed-text:latest": (1, False)}
+    assert _installed_on_disk("http://10.0.0.5:11434", tmp_path) == []   # another computer: not readable here
+
+
+def test_model_list_while_off_and_load(client):
+    llm = client.app.state.llm
+    assert client.get("/api/ai/status").json()["loaded"] == []
+    names = [m["name"] for m in client.get("/api/ai/models").json()]
+    llm.fail = "Ollama isn't reachable"
+    assert [m["name"] for m in client.get("/api/ai/models").json()] == names   # remembered while Ollama is off
+    assert client.post("/api/ai/load").status_code == 503
+    llm.fail = None
+    st = client.post("/api/ai/load").json()
+    assert st["loaded"] == ["qwen3.5:9b"] and st["model_available"]
+
+
 # ---------- chat ----------
 
 def _events(r):

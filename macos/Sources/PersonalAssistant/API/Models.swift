@@ -165,6 +165,7 @@ struct AIStatus: Codable, Sendable {
     var version: String?
     var model: String
     var modelAvailable: Bool
+    var loaded: [String]?    // models Ollama holds in memory right now
     var error: String?
 }
 

@@ -73,7 +73,7 @@ struct ModelSwitcher: View {
     }
 
     /// Billions of parameters, from Ollama's details or else the tag ("qwen3.5:4b" → 4).
-    private static func size(_ m: OllamaModel) -> Double {
+    static func size(_ m: OllamaModel) -> Double {
         let tag = m.name.split(separator: ":").last.map(String.init) ?? ""
         let given = (m.parameterSize ?? "").isEmpty ? nil : m.parameterSize
         let text = given ?? (tag.lowercased().hasSuffix("b") ? tag : "")

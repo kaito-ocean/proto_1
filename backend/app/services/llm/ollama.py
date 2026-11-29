@@ -32,6 +32,23 @@ class OllamaProvider:
                         "parameter_size": d.get("parameter_size") or None, "chat": not embedding})
         return out
 
+    async def loaded(self, base_url: str) -> list[str]:
+        """Models Ollama currently holds in memory."""
+        r = await self._get(base_url, "/api/ps")
+        return [m["name"] for m in r.json().get("models", [])]
+
+    async def load(self, base_url: str, model: str, keep_alive: str) -> None:
+        """Load a model into memory now (an empty request), so the first reply doesn't wait for it."""
+        try:
+            r = await self._client.post(f"{base_url.rstrip('/')}/api/generate",
+                                        json={"model": model, "keep_alive": keep_alive})
+        except httpx.ConnectError:
+            raise LLMError(self._not_running(base_url))
+        except httpx.TimeoutException:
+            raise LLMError("Ollama took too long to load the model.")
+        if r.status_code != 200:
+            raise LLMError(self._explain_error(r, model))
+
     async def unload(self, base_url: str, model: str) -> None:
         """Ask Ollama to drop a model from memory now (best effort; used when switching models)."""
         try:

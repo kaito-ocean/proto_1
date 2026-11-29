@@ -12,19 +12,13 @@ struct DashboardView: View {
     @State private var habitDays: [DayCompletion] = []
     @State private var goals: [Goal] = []
     @State private var userName: String?
-    @State private var aiStatus: AIStatus?
-    @State private var ollamaURL: String?
-    @State private var ollamaAction: String?  // "start" | "kill" while working
-    @State private var aiError: String?
     @State private var telegram: TelegramStatus?
     @State private var telegramBusy = false
     @State private var error: String?
-    @State private var checkingAI = false
     @State private var editingHabit: Habit?
     @State private var newTask = false
     @State private var timeBreakdown: TimeBreakdown?
     @AppStorage("dashboardTimePeriod") private var timePeriod = "today"
-    @State private var aiHelp = false
 
     var body: some View {
         ScrollView {
@@ -40,7 +34,7 @@ struct DashboardView: View {
                 row { busyCard; tasksDoneCard; tasksDonutCard }
                 row { habitsCard; habitHeatmapCard; goalsCard }
                 timeCard
-                row { deadlinesCard; aiCard; telegramCard }
+                row { deadlinesCard; AIAssistantCard(); telegramCard }
             }
             .padding(28)
             .frame(maxWidth: 1240, alignment: .leading)
@@ -50,7 +44,7 @@ struct DashboardView: View {
         .sheet(item: $editingHabit) { HabitEditor(habit: $0) { events.dataChanged() } }
         .sheet(isPresented: $newTask) { TaskEditor(task: nil) { events.tasksChanged() } }
         .task(id: events.dataVersion) { await load() }
-        .task { await checkAI() }
+        .task { telegram = try? await api?.get("/telegram/status") }
     }
 
     /// Cards side by side, all as tall as the tallest one.
@@ -359,52 +353,6 @@ struct DashboardView: View {
 
     // MARK: System
 
-    private var aiCard: some View {
-        Card(title: "AI assistant", icon: "sparkles", fillHeight: true) {
-            if let s = aiStatus {
-                HStack(spacing: 8) {
-                    StatusDot(ok: s.reachable && s.modelAvailable)
-                    Text(s.reachable ? (s.modelAvailable ? "Running" : "Model missing") : "Not running").font(.headline)
-                }
-                Text(s.reachable ? s.model + (s.modelAvailable ? "" : " isn't installed in Ollama")
-                                 : "Start Ollama to chat with the assistant.")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                if let err = s.error, s.reachable { Text(err).font(.caption).foregroundStyle(.secondary) }
-                if s.reachable { ModelSwitcher().padding(.top, 2) }
-            } else {
-                HStack { ProgressView().controlSize(.small); Text("Checking Ollama…").foregroundStyle(.secondary) }
-            }
-            if let aiError { ErrorBanner(message: aiError) { self.aiError = nil } }
-            Spacer(minLength: 0)
-            HStack(spacing: 8) {
-                powerButton
-                Button(checkingAI ? "Checking…" : "Recheck") { Task { await checkAI() } }
-                    .disabled(checkingAI || ollamaAction != nil)
-                Spacer()
-                Button { aiHelp.toggle() } label: { Image(systemName: "questionmark.circle") }
-                    .buttonStyle(.borderless).help("How to start the AI manually")
-                    .popover(isPresented: $aiHelp, arrowEdge: .bottom) { aiHelpText }
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .aiModelChanged)) { _ in Task { await checkAI() } }
-    }
-
-    private var aiHelpText: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("How to start the AI manually").font(.headline)
-            Text("sudoAI's AI runs in **Ollama**, a separate app on your Mac.")
-            Text("**1.** Open **Ollama** from Applications (or Spotlight: ⌘ Space, type “Ollama”). A llama icon appears in the menu bar.")
-            Text("**2.** Or in Terminal run `ollama serve` and leave that window open.")
-            Text("**3.** Back here, click **Recheck**. The first answer can take a little longer while the model loads.")
-            Text("**Model missing?** In Terminal: `ollama list` shows installed models; choose one in Settings → AI, or download yours with `ollama pull \(aiStatus?.model ?? "qwen3.5:9b")` (large download).")
-            Text("**Not installed?** Download it from ollama.com/download.")
-        }
-        .font(.callout)
-        .textSelection(.enabled)
-        .padding(16)
-        .frame(width: 380, alignment: .leading)
-    }
-
     /// The Telegram bot in its own box: disconnecting it leaves the assistant in the app untouched.
     private var telegramCard: some View {
         Card(title: "Telegram bot", icon: "paperplane", fillHeight: true) {
@@ -474,43 +422,6 @@ struct DashboardView: View {
         return m == 0 ? "\(h)h" : "\(h)h \(m)m"
     }
 
-    @ViewBuilder private var powerButton: some View {
-        let running = aiStatus?.reachable == true
-        if !OllamaControl.isLocal(ollamaURL) {
-            Button("Start") {}.disabled(true)
-                .help("Ollama is set to another computer (\(ollamaURL ?? "")); start or stop it there.")
-        } else if let action = ollamaAction {
-            Button(action == "start" ? "Starting…" : "Stopping…") {}.disabled(true)
-        } else if running {
-            Button("Kill", role: .destructive) { Task { await setOllama(running: false) } }
-                .help("Stop Ollama (frees the memory the model uses). Any reply being written stops.")
-        } else {
-            Button("Start") { Task { await setOllama(running: true) } }
-                .buttonStyle(.borderedProminent)
-                .help("Open Ollama in the background")
-        }
-    }
-
-    /// Start or stop Ollama, then wait until its status actually changes (up to 30 s).
-    private func setOllama(running: Bool) async {
-        ollamaAction = running ? "start" : "kill"
-        aiError = nil
-        defer { ollamaAction = nil }
-        do {
-            if running { try await OllamaControl.start() } else { await OllamaControl.stop() }
-        } catch {
-            aiError = error.localizedDescription
-            return
-        }
-        for _ in 0..<30 {
-            try? await Task.sleep(for: .seconds(1))
-            aiStatus = try? await api?.get("/ai/status")
-            if (aiStatus?.reachable == true) == running { return }
-        }
-        aiError = running ? "Ollama didn't respond within 30 seconds. Try opening it from Applications (see the steps below)."
-                          : "Ollama is still running. Quit it from its menu-bar icon."
-    }
-
     // MARK: Data
 
     private var isLate: Bool { !(5..<22).contains(AppTime.calendar.component(.hour, from: .now)) }
@@ -533,7 +444,6 @@ struct DashboardView: View {
             (summary, week) = try await (s, w)
             let settings = try? await st
             userName = settings?.general.userName
-            ollamaURL = settings?.ai.ollamaUrl
             error = nil
             // Extra charts: each is optional, so one failing never blanks the dashboard.
             async let t: [TaskItem] = api.get("/tasks")
@@ -546,12 +456,6 @@ struct DashboardView: View {
         } catch { self.error = error.localizedDescription }
     }
 
-    private func checkAI() async {
-        telegram = try? await api?.get("/telegram/status")
-        checkingAI = true
-        defer { checkingAI = false }
-        aiStatus = try? await api?.get("/ai/status")
-    }
 
     private func complete(_ task: TaskItem) {
         Task {

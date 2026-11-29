@@ -46,6 +46,14 @@ class FakeLLM:
             raise LLMError(self.fail)
         return [{"name": "qwen3.5:9b", "size_bytes": 1, "parameter_size": "9.7B", "chat": True}]
 
+    async def loaded(self, base_url):
+        return list(getattr(self, "in_memory", []))
+
+    async def load(self, base_url, model, keep_alive):
+        if self.fail:
+            raise LLMError(self.fail)
+        self.in_memory = [model]
+
     async def unload(self, base_url, model):
         self.unloaded = model
 
