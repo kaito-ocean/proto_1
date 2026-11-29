@@ -6,81 +6,185 @@ struct GoalsView: View {
     @State private var goals: [Goal] = []
     @State private var editing: Goal?
     @State private var creating = false
+    @State private var deleting: Goal?
+    @State private var showCompleted = false
+    @State private var loaded = false
     @State private var error: String?
 
     var body: some View {
-        List {
-            if let error { ErrorBanner(message: error) { self.error = nil } }
-            Section("In progress") {
-                ForEach(goals.filter { !$0.completed }) { GoalRow(goal: $0, onEdit: { editing = $0 }) }
-            }
-            if goals.contains(where: \.completed) {
-                Section("Completed") {
-                    ForEach(goals.filter(\.completed)) { GoalRow(goal: $0, onEdit: { editing = $0 }) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: Layout.gap) {
+                HStack(alignment: .firstTextBaseline) {
+                    summary
+                    Spacer()
+                    Button { creating = true } label: { Label("New goal", systemImage: "plus") }
+                }
+                if let error { ErrorBanner(message: error) { self.error = nil } }
+                let active = goals.filter { !$0.completed }
+                if loaded && goals.isEmpty {
+                    EmptyState(icon: "target", title: "No goals yet",
+                               message: "Write down longer-term goals, set a target date, and track how far along you are.",
+                               actionTitle: "Add Goal") { creating = true }
+                } else if loaded && active.isEmpty {
+                    EmptyState(icon: "checkmark.seal", title: "All goals reached",
+                               message: "Add a new goal when you're ready.", actionTitle: "New Goal") { creating = true }
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: Layout.gap, alignment: .top)],
+                              alignment: .leading, spacing: Layout.gap) {
+                        ForEach(active) { g in
+                            GoalCard(goal: g, onEdit: { editing = g }, onDelete: { deleting = g }) { self.error = $0 }
+                        }
+                    }
+                }
+                let done = goals.filter(\.completed)
+                if !done.isEmpty {
+                    DisclosureGroup(isExpanded: $showCompleted) {
+                        VStack(spacing: 0) {
+                            ForEach(done) { g in
+                                HStack {
+                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                                    Text(g.title).foregroundStyle(.secondary)
+                                    Spacer()
+                                    Button { editing = g } label: { Image(systemName: "pencil") }
+                                        .buttonStyle(.borderless).foregroundStyle(.secondary).help("Edit goal")
+                                }
+                                .padding(.vertical, 6)
+                                .contextMenu { Button("Delete…", role: .destructive) { deleting = g } }
+                                if g.id != done.last?.id { Divider() }
+                            }
+                        }
+                        .padding(.top, 6)
+                    } label: {
+                        Text("Completed · \(done.count)").font(.headline)
+                    }
                 }
             }
-        }
-        .listStyle(.inset).themedScroll()
-        .safeAreaInset(edge: .top, spacing: 0) {
-            HStack {
-                Spacer()
-                Button { creating = true } label: { Label("New goal", systemImage: "plus") }
-            }
-            .padding(.horizontal).padding(.vertical, 10)
-        }
-        .overlay {
-            if goals.isEmpty {
-                ContentUnavailableView {
-                    Label("No goals yet", systemImage: "target")
-                } description: {
-                    Text("Write down longer-term goals and track progress toward them.")
-                } actions: { Button("Add Goal") { creating = true } }
-            }
+            .padding(Layout.page)
         }
         .navigationTitle("Goals")
         .task(id: events.dataVersion) {
-            do { goals = try await api?.get("/goals") ?? [] } catch is CancellationError {} catch { self.error = error.localizedDescription }
+            do { goals = try await api?.get("/goals") ?? []; error = nil }
+            catch is CancellationError {} catch { self.error = error.localizedDescription }
+            loaded = true
         }
         .sheet(isPresented: $creating) { GoalEditor(goal: nil) { events.dataChanged() } }
         .sheet(item: $editing) { GoalEditor(goal: $0) { events.dataChanged() } }
+        .confirmDelete($deleting, title: { "Delete “\($0.title)”?" }) { g in
+            Task {
+                do { try await api?.delete("/goals/\(g.id)"); events.dataChanged() } catch { self.error = error.localizedDescription }
+            }
+        }
+    }
+
+    private var summary: some View {
+        let active = goals.filter { !$0.completed }
+        let behind = active.filter { [.behind, .overdue].contains($0.pace) }.count
+        return HStack(spacing: 18) {
+            stat("\(active.count)", "in progress")
+            stat("\(active.count - behind)", "on schedule", color: .green)
+            if behind > 0 { stat("\(behind)", "behind", color: .orange) }
+            stat("\(goals.count - active.count)", "completed")
+        }
+    }
+
+    private func stat(_ v: String, _ label: String, color: Color = .primary) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(v).font(.title2.weight(.semibold)).monospacedDigit().foregroundStyle(color)
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
     }
 }
 
-private struct GoalRow: View {
+private struct GoalCard: View {
     @Environment(\.api) private var api
     @Environment(DataEvents.self) private var events
     let goal: Goal
-    var onEdit: (Goal) -> Void
+    var onEdit: () -> Void
+    var onDelete: () -> Void
+    var onError: (String) -> Void
     @State private var progress: Double = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(goal.title).font(.headline).strikethrough(goal.completed)
-                Spacer()
-                if let d = goal.targetDate.flatMap(DayString.date) {
-                    Text("by \(AppTime.date(d, year: true))").font(.caption)
-                        .foregroundStyle(!goal.completed && d < .now ? .orange : .secondary)
+        Card(fillHeight: true) {
+            HStack(alignment: .top, spacing: 14) {
+                ZStack {
+                    Circle().stroke(paceColor.opacity(0.18), lineWidth: 6)
+                    Circle().trim(from: 0, to: max(0.001, progress))
+                        .stroke(paceColor, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Text("\(Int(progress * 100))%").font(.callout.weight(.semibold)).monospacedDigit()
                 }
-                Button("Edit") { onEdit(goal) }.buttonStyle(.borderless)
+                .frame(width: 58, height: 58)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(goal.title).font(.headline).lineLimit(2)
+                    HStack(spacing: 6) {
+                        Text(paceLabel).font(.caption.weight(.semibold))
+                            .padding(.horizontal, 7).padding(.vertical, 2)
+                            .background(paceColor.opacity(0.15), in: Capsule())
+                            .foregroundStyle(paceColor)
+                        if let due = dueText { Text(due).font(.caption).foregroundStyle(.secondary) }
+                    }
+                    if let d = goal.description, !d.isEmpty {
+                        Text(d).font(.callout).foregroundStyle(.secondary).lineLimit(3)
+                    }
+                }
+                Spacer(minLength: 0)
+                Menu {
+                    Button("Edit…", action: onEdit)
+                    Button("Mark Complete") { Task { await patch(GoalPatch(completed: true)) } }
+                    Divider()
+                    Button("Delete…", role: .destructive, action: onDelete)
+                } label: { Image(systemName: "ellipsis.circle") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             }
-            if let d = goal.description, !d.isEmpty { Text(d).font(.callout).foregroundStyle(.secondary) }
-            HStack {
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                Text("Progress").font(.caption).foregroundStyle(.secondary)
                 Slider(value: $progress, in: 0...1, step: 0.05) { editing in
-                    if !editing { Task { await save() } }
+                    if !editing { Task { await patch(GoalPatch(progress: progress)) } }
                 }
-                .disabled(goal.completed)
-                Text("\(Int(progress * 100))%").monospacedDigit().frame(width: 40)
+                .tint(paceColor)
             }
         }
-        .padding(.vertical, 4)
         .onAppear { progress = goal.progress }
         .onChange(of: goal.progress) { progress = goal.progress }
     }
 
-    private func save() async {
-        let _: Goal? = try? await api?.patch("/goals/\(goal.id)", ["progress": progress])
-        events.dataChanged()
+    private var dueText: String? {
+        guard let d = goal.targetDate.flatMap(DayString.date) else { return nil }
+        let days = AppTime.calendar.dateComponents([.day], from: AppTime.calendar.startOfDay(for: .now), to: d).day ?? 0
+        let date = AppTime.date(d, year: true)
+        return days < 0 ? "\(-days) day\(days == -1 ? "" : "s") past \(date)" : days == 0 ? "due today" : "\(days) day\(days == 1 ? "" : "s") left · \(date)"
+    }
+
+    private var paceLabel: String {
+        switch goal.pace {
+        case .done: "Done"
+        case .noDeadline: "No deadline"
+        case .ahead: "Ahead"
+        case .onTrack: "On track"
+        case .behind: "Behind"
+        case .overdue: "Past target date"
+        }
+    }
+
+    private var paceColor: Color {
+        switch goal.pace {
+        case .done, .ahead: .green
+        case .onTrack: .accentColor
+        case .noDeadline: .indigo
+        case .behind: .orange
+        case .overdue: .red
+        }
+    }
+
+    private struct GoalPatch: Encodable { var progress: Double? = nil; var completed: Bool? = nil }
+
+    private func patch(_ body: GoalPatch) async {
+        do {
+            let _: Goal = try await api!.patch("/goals/\(goal.id)", body)
+            events.dataChanged()
+        } catch { onError(error.localizedDescription) }
     }
 }
 
@@ -94,6 +198,8 @@ struct GoalEditor: View {
     @State private var hasDate = false
     @State private var date = AppTime.calendar.date(byAdding: .month, value: 3, to: .now)!
     @State private var error: String?
+    @State private var saving = false
+    @State private var confirmDelete = false
 
     var body: some View {
         Form {
@@ -106,7 +212,12 @@ struct GoalEditor: View {
                 Slider(value: $input.progress, in: 0...1, step: 0.05)
                 Text("\(Int(input.progress * 100))%").monospacedDigit()
             }
-            if goal != nil { Toggle("Completed", isOn: $input.completed) }
+            if goal != nil {
+                Toggle("Completed", isOn: Binding(get: { input.completed }, set: { on in
+                    input.completed = on
+                    if on { input.progress = 1 } else if input.progress >= 1 { input.progress = 0.9 }
+                }))
+            }
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
@@ -116,16 +227,17 @@ struct GoalEditor: View {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             if let goal {
                 ToolbarItem(placement: .destructiveAction) {
-                    Button("Delete", role: .destructive) {
-                        Task { try? await api?.delete("/goals/\(goal.id)"); onSaved(); dismiss() }
-                    }
+                    Button("Delete…", role: .destructive) { confirmDelete = true }
                 }
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(goal == nil ? "Add" : "Save") { Task { await save() } }
-                    .disabled(input.title.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(input.title.trimmingCharacters(in: .whitespaces).isEmpty || saving)
             }
         }
+        .confirmationDialog("Delete “\(goal?.title ?? "")”?", isPresented: $confirmDelete) {
+            Button("Delete", role: .destructive) { Task { await delete() } }
+        } message: { Text("This can't be undone.") }
         .onAppear {
             guard let g = goal else { return }
             input = GoalInput(title: g.title, description: g.description, targetDate: g.targetDate, progress: g.progress,
@@ -134,8 +246,15 @@ struct GoalEditor: View {
         }
     }
 
+    private func delete() async {
+        guard let api, let goal else { return }
+        do { try await api.delete("/goals/\(goal.id)"); onSaved(); dismiss() } catch { self.error = error.localizedDescription }
+    }
+
     private func save() async {
         guard let api else { return }
+        saving = true
+        defer { saving = false }
         var body = input
         body.targetDate = hasDate ? DayString.from(date) : nil
         if body.description?.isEmpty == true { body.description = nil }

@@ -30,16 +30,20 @@ struct HabitsView: View {
                     }
                     .frame(minHeight: 300)
                 } else {
-                    todayCard
-                    trendCard
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: 16)], spacing: 16) {
+                    HStack(alignment: .top, spacing: Layout.gap) {
+                        todayCard.frame(maxWidth: .infinity)
+                        trendCard.frame(maxWidth: .infinity)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 360), spacing: Layout.gap, alignment: .top)],
+                              alignment: .leading, spacing: Layout.gap) {
                         ForEach(habits) { h in
                             HabitCard(habit: h, onEdit: { sheet = .edit(h) })
                         }
                     }
                 }
             }
-            .padding(24)
+            .padding(Layout.page)
         }
         .navigationTitle("Habits")
         .task(id: "\(showInactive)|\(events.dataVersion)") { await load() }
@@ -55,7 +59,7 @@ struct HabitsView: View {
 
     private var todayCard: some View {
         let done = active.filter { $0.stats?.doneToday == true }.count
-        return Card(title: "Today · \(done) of \(active.count) done", icon: "checklist") {
+        return Card(title: "Today · \(done) of \(active.count) done", icon: "checklist", fillHeight: true) {
             ProgressView(value: Double(done), total: Double(max(active.count, 1)))
             VStack(spacing: 6) {
                 ForEach(active) { h in HabitCheckRow(habit: h, onEdit: { sheet = .edit(h) }) }
@@ -64,7 +68,7 @@ struct HabitsView: View {
     }
 
     private var trendCard: some View {
-        Card(title: "Last 30 days", icon: "chart.xyaxis.line") {
+        Card(title: "Last 30 days", icon: "chart.xyaxis.line", fillHeight: true) {
             Chart(completion, id: \.day) { d in
                 BarMark(x: .value("Day", DayString.date(d.day) ?? .now, unit: .day),
                         y: .value("Done", d.total == 0 ? 0 : Double(d.completed) / Double(d.total) * 100))
@@ -121,22 +125,22 @@ struct HabitCheckRow: View {
             } else {
                 Text(habit.name)
             }
-            if let t = habit.targetValue {
-                Text("\(fmt(habit.stats?.todayValue ?? 0)) / \(fmt(t)) \(habit.unit ?? "")")
-                    .font(.caption).foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            // Fixed-width columns so every row lines up, whatever the habit.
+            Text(detail).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                .frame(width: 130, alignment: .trailing).lineLimit(1)
+            Group {
+                if let s = habit.stats, s.currentStreak > 0 {
+                    Label("\(s.currentStreak)", systemImage: "flame.fill").font(.caption).foregroundStyle(.orange)
+                        .help("Current streak: \(s.currentStreak) \(s.streakUnit)")
+                }
             }
-            if habit.frequency == "weekly", let s = habit.stats {
-                Text("\(s.periodProgress)/\(habit.targetPerPeriod) this week").font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            if let s = habit.stats, s.currentStreak > 0 {
-                Label("\(s.currentStreak)", systemImage: "flame.fill").font(.caption).foregroundStyle(.orange)
-                    .help("Current streak: \(s.currentStreak) \(s.streakUnit)")
-            }
+            .frame(width: 44, alignment: .trailing)
             if let onEdit {
                 Button(action: onEdit) { Image(systemName: "pencil") }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.borderless).foregroundStyle(.secondary)
                     .help("Edit this habit")
+                    .frame(width: 20)
             }
         }
         .contentShape(Rectangle())
@@ -151,6 +155,13 @@ struct HabitCheckRow: View {
             }
             .padding()
         }
+    }
+
+    private var detail: String {
+        var parts: [String] = []
+        if let t = habit.targetValue { parts.append("\(fmt(habit.stats?.todayValue ?? 0)) / \(fmt(t)) \(habit.unit ?? "")") }
+        if habit.frequency == "weekly", let s = habit.stats { parts.append("\(s.periodProgress)/\(habit.targetPerPeriod) this week") }
+        return parts.joined(separator: " · ")
     }
 
     private func tap() {
@@ -189,8 +200,8 @@ private struct HabitCard: View {
     @State private var logs: [String: HabitLog] = [:]
 
     var body: some View {
-        Card {
-            HStack {
+        Card(fillHeight: true) {
+            HStack(alignment: .top) {
                 Button(action: onEdit) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(habit.name).font(.headline).foregroundStyle(.primary)
@@ -201,19 +212,22 @@ private struct HabitCard: View {
                 .help("Edit this habit")
                 Spacer()
                 if !habit.active { Text("Paused").font(.caption).foregroundStyle(.secondary) }
-                Button(action: onEdit) { Label("Edit", systemImage: "pencil") }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                Button(action: onEdit) { Image(systemName: "pencil") }
+                    .buttonStyle(.borderless).foregroundStyle(.secondary)
+                    .help("Edit this habit")
             }
-            if let s = habit.stats {
-                HStack(spacing: 18) {
-                    metric("\(s.currentStreak)", "current \(s.streakUnit == "weeks" ? "wk" : "day") streak")
-                    metric("\(s.longestStreak)", "longest")
-                    metric("\(Int(s.completionRateWeek * 100))%", "7 days")
-                    metric("\(Int(s.completionRateMonth * 100))%", "30 days")
+            let st = habit.stats
+            Grid(alignment: .leading, horizontalSpacing: 12) {
+                GridRow {
+                    metric(st.map { "\($0.currentStreak)" } ?? "–", "current \(st?.streakUnit == "weeks" ? "wk" : "day") streak")
+                    metric(st.map { "\($0.longestStreak)" } ?? "–", "longest")
+                    metric(st.map { "\(Int($0.completionRateWeek * 100))%" } ?? "–", "7 days")
+                    metric(st.map { "\(Int($0.completionRateMonth * 100))%" } ?? "–", "30 days")
                 }
             }
+            Spacer(minLength: 0)
             HabitCalendar(logs: logs) { day in Task { await toggle(day) } }
+                .frame(maxWidth: .infinity)
         }
         .contextMenu {
             Button("Edit Habit…", action: onEdit)
@@ -230,10 +244,11 @@ private struct HabitCard: View {
     }
 
     private func metric(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: 1) {
             Text(value).font(.title3.weight(.semibold)).monospacedDigit()
-            Text(label).font(.caption2).foregroundStyle(.secondary)
+            Text(label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func setActive(_ on: Bool) async {

@@ -157,6 +157,8 @@ def list_goals(db: Session) -> list[Goal]:
 
 def create_goal(db: Session, data: GoalCreate) -> Goal:
     g = Goal(**data.model_dump())
+    if g.completed:
+        g.progress = 1.0
     db.add(g)
     db.commit()
     db.refresh(g)
@@ -165,9 +167,13 @@ def create_goal(db: Session, data: GoalCreate) -> Goal:
 
 def update_goal(db: Session, goal_id: int, data: GoalUpdate) -> Goal:
     g = get_or_404(db, Goal, goal_id)
-    apply_patch(g, data.model_dump(exclude_unset=True))
+    patch = data.model_dump(exclude_unset=True)
+    was_completed = g.completed
+    apply_patch(g, patch)
     if g.completed:
         g.progress = 1.0
+    elif was_completed and "progress" not in patch and g.progress >= 1.0:
+        g.progress = 0.9  # reopened without a new value: not 100% any more, so it can't look finished
     db.commit()
     db.refresh(g)
     return g

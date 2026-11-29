@@ -253,6 +253,21 @@ struct Goal: Codable, Identifiable, Hashable, Sendable {
     var targetDate: String?  // yyyy-MM-dd
     var progress: Double
     var completed: Bool
+    var createdAt: Date? = nil
+
+    enum Pace { case done, noDeadline, ahead, onTrack, behind, overdue }
+
+    /// Compares progress with the time passed between creating the goal and its target date.
+    var pace: Pace {
+        if completed { return .done }
+        guard let end = targetDate.flatMap(DayString.date) else { return .noDeadline }
+        let endOfDay = AppTime.calendar.date(byAdding: .day, value: 1, to: end) ?? end
+        if Date.now >= endOfDay { return .overdue }
+        guard let start = createdAt, endOfDay > start else { return .onTrack }
+        let expected = Date.now.timeIntervalSince(start) / endOfDay.timeIntervalSince(start)
+        if progress >= expected + 0.1 { return .ahead }
+        return progress + 0.1 < expected ? .behind : .onTrack
+    }
 }
 
 struct GoalInput: Encodable, Sendable {

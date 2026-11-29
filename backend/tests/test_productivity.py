@@ -170,3 +170,12 @@ def test_today_summary(c):
     assert s["task_counts"]["open"] == 2
     assert [a["title"] for a in s["assignments"]] == ["HW"]
     assert s["habits"][0]["name"] == "Read" and s["habits"][0]["stats"]["done_today"] is False
+
+
+def test_goal_complete_and_reopen_progress(c):
+    g = c.post("/api/goals", json={"title": "Run 10k", "completed": True}).json()
+    assert g["progress"] == 1.0
+    r = c.patch(f"/api/goals/{g['id']}", json={"completed": False}).json()
+    assert r["completed"] is False and r["progress"] == 0.9
+    r = c.patch(f"/api/goals/{g['id']}", json={"progress": 0.4}).json()
+    assert r["progress"] == 0.4

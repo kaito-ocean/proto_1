@@ -74,42 +74,56 @@ struct ScheduleView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Picker("", selection: $mode) { ForEach(Mode.allCases) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 200)
-            Button { shift(-1) } label: { Image(systemName: "chevron.left") }
-            Button("Today") { anchor = .now }
-            Button { shift(1) } label: { Image(systemName: "chevron.right") }
-            Text(title).font(.title3.weight(.semibold)).padding(.leading, 6)
-            Spacer()
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            ControlGroup {
+                Button { shift(-1) } label: { Image(systemName: "chevron.left") }.help("Previous")
+                Button("Today") { anchor = .now }.help("Go to today")
+                Button { shift(1) } label: { Image(systemName: "chevron.right") }.help("Next")
+            }
+            .fixedSize()
+            Text(title).font(.title3.weight(.semibold)).padding(.leading, 6).lineLimit(1)
+            Spacer(minLength: 8)
             googleControls
-            Button { showingWeek = true } label: { Label("Week overview", systemImage: "chart.bar.doc.horizontal") }
-            Button { findingTime = true } label: { Label("Find time", systemImage: "sparkle.magnifyingglass") }
-            Button { newEventStart = defaultNewStart } label: { Label("New event", systemImage: "plus") }
+            ControlGroup {
+                Button { showingWeek = true } label: { Image(systemName: "chart.bar.doc.horizontal") }
+                    .help("Week overview: workload, deadlines and suggestions")
+                Button { findingTime = true } label: { Image(systemName: "sparkle.magnifyingglass") }
+                    .help("Find free time")
+            }
+            .fixedSize()
+            Button { newEventStart = defaultNewStart } label: { Image(systemName: "plus") }
+                .help("New event")
+                .buttonStyle(.borderedProminent)
         }
-        .padding()
+        .padding(.horizontal, Layout.page).padding(.vertical, 12)
     }
 
     @ViewBuilder private var googleControls: some View {
         if let s = status, s.connected {
-            Text(s.syncedAt.map { "Synced \(AppTime.time($0))" } ?? "Not synced yet")
-                .font(.caption).foregroundStyle(.secondary)
-            Button { Task { await syncNow() } } label: {
-                Image(systemName: "arrow.triangle.2.circlepath").rotationEffect(.degrees(syncing ? 180 : 0))
-            }
-            .disabled(syncing).help("Sync with Google Calendar now")
-            Menu {
-                ForEach(calendars) { c in
-                    Toggle(isOn: Binding(get: { c.selected }, set: { v in Task { await select(c, v) } })) {
-                        Text(c.summary + (c.writable ? "" : " (read-only)"))
-                    }
+            ControlGroup {
+                Button { Task { await syncNow() } } label: {
+                    Image(systemName: "arrow.triangle.2.circlepath").rotationEffect(.degrees(syncing ? 180 : 0))
                 }
-            } label: { Label("Calendars", systemImage: "calendar") }
+                .disabled(syncing)
+                .help("Sync with Google Calendar now · " + (s.syncedAt.map { "last synced \(AppTime.time($0))" } ?? "not synced yet"))
+                Menu {
+                    ForEach(calendars) { c in
+                        Toggle(isOn: Binding(get: { c.selected }, set: { v in Task { await select(c, v) } })) {
+                            Text(c.summary + (c.writable ? "" : " (read-only)"))
+                        }
+                    }
+                } label: { Image(systemName: "calendar") }
+                .help("Calendars to show")
+            }
             .fixedSize()
         } else if status?.needsReauth == true {
-            Text("Google access expired — reconnect in Settings").font(.caption).foregroundStyle(.orange)
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                .help("Google access expired — reconnect in Settings → Integrations")
         } else if status?.clientConfigured == true {
-            Text("Google Calendar not connected (Settings)").font(.caption).foregroundStyle(.secondary)
+            Image(systemName: "calendar.badge.exclamationmark").foregroundStyle(.secondary)
+                .help("Google Calendar isn't connected (Settings → Integrations)")
         }
     }
 
