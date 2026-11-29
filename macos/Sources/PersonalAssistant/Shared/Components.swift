@@ -195,3 +195,47 @@ struct SearchField: View {
         .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.line))
     }
 }
+
+
+// MARK: - Shared patterns (used on every screen so they behave the same)
+
+extension View {
+    /// Ask before deleting. `item` non-nil shows the dialog; the title names the thing being deleted.
+    func confirmDelete<T>(_ item: Binding<T?>, title: @escaping (T) -> String,
+                          message: String = "This can't be undone.", perform: @escaping (T) -> Void) -> some View {
+        confirmationDialog(item.wrappedValue.map(title) ?? "Delete?",
+                           isPresented: Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } }),
+                           titleVisibility: .visible, presenting: item.wrappedValue) { value in
+            Button("Delete", role: .destructive) { perform(value) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text(message) }
+    }
+}
+
+/// Empty state used inside lists and pages: an icon, one sentence and an optional action.
+struct EmptyState: View {
+    let icon: String
+    let title: String
+    var message: String? = nil
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon).font(.system(size: 28)).foregroundStyle(.tertiary)
+            Text(title).font(.headline)
+            if let message { Text(message).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380) }
+            if let actionTitle, let action { Button(actionTitle, action: action).padding(.top, 4) }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 28)
+    }
+}
+
+/// Spacing and shapes shared by every screen.
+enum Layout {
+    static let page: CGFloat = 24        // padding around a page's content
+    static let gap: CGFloat = 16         // between cards
+    static let radius: CGFloat = 12      // cards and panels
+    static let smallRadius: CGFloat = 8  // banners, inputs, chips
+}

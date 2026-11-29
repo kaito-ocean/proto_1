@@ -25,3 +25,11 @@ import Testing
     m.actions[0].status = "executed"
     #expect(m.action(9)?.status == "executed")  // cards read their status live
 }
+
+@Test func termsFromCourseSemesters() {
+    #expect(Term("Autumn 2026").label == "Fall 2026")
+    #expect(Term("Spring 2027").season == "Spring" && Term("Spring 2027").year == 2027)
+    #expect(Term(nil).label == "No term" && Term("Block A").label == "Block A")
+    #expect(Term("Fall 2026") < Term("Spring 2027") && Term("Winter 2026") < Term("Fall 2026"))
+    #expect(Term(season: "Fall", year: 2026).raw == "Fall 2026")
+}

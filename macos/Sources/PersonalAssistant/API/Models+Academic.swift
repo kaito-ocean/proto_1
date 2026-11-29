@@ -118,8 +118,31 @@ struct AcadDocument: Codable, Sendable, Hashable, Identifiable {
     var source: String?
     var uploaded: String?
     var error: String?
+    var courseId: Int?
+    var mime: String?
+    var hasFile: Bool?
     var id: Int { documentId }
+    var isPDF: Bool { mime == "application/pdf" || filename.lowercased().hasSuffix(".pdf") }
 }
+
+struct AcadDocumentText: Codable, Sendable { var documentId: Int; var title: String; var text: String }
+
+struct GradePoint: Codable, Sendable, Hashable {
+    var title: String
+    var date: Date
+    var dateSource: String
+    var percent: Double
+    var runningPercent: Double
+}
+
+struct CourseGradeHistory: Codable, Sendable, Identifiable {
+    var courseId: Int
+    var course: String
+    var points: [GradePoint]
+    var id: Int { courseId }
+}
+
+struct GradeHistory: Codable, Sendable { var courses: [CourseGradeHistory]; var note: String }
 
 struct AcadLecture: Codable, Sendable, Hashable, Identifiable {
     var lectureId: Int
@@ -130,6 +153,9 @@ struct AcadLecture: Codable, Sendable, Hashable, Identifiable {
     var progressPercent: Int
     var error: String?
     var summary: String?
+    var courseId: Int?
+    var hasAudio: Bool?
+    var documentId: Int?
     var id: Int { lectureId }
 }
 

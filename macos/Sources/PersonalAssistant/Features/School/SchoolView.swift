@@ -1,56 +1,72 @@
 import SwiftUI
 
-struct SchoolView: View {
+/// Academics → Classes: classes grouped by term, and one page per class with everything about it.
+struct ClassesTab: View {
     @Environment(\.api) private var api
     @Environment(DataEvents.self) private var events
     var openNote: (Int) -> Void
 
     @State private var courses: [Course] = []
     @State private var selected: Int?
+    @State private var term: String?   // Term.label; nil = all terms
     @State private var showArchived = false
     @State private var creating = false
     @State private var error: String?
+    @State private var didPickTerm = false
+
+    private var terms: [Term] {
+        Array(Set(courses.map { Term($0.semester) })).sorted(by: >)
+    }
+
+    private var visible: [Course] {
+        courses.filter { (showArchived || !$0.archived) && (term == nil || Term($0.semester).label == term) }
+    }
 
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    Picker("Term", selection: $term) {
+                        Text("All terms").tag(String?.none)
+                        ForEach(terms, id: \.self) { Text($0.label).tag(Optional($0.label)) }
+                    }
+                    .labelsHidden()
+                    Button { creating = true } label: { Image(systemName: "plus") }
+                        .buttonStyle(.borderless).help("New class")
+                }
+                .padding(.horizontal, 10).padding(.vertical, 8)
                 List(selection: $selected) {
-                    Section("Courses") {
-                        ForEach(courses.filter { !$0.archived }) { row($0) }
+                    if visible.isEmpty {
+                        Text(courses.isEmpty ? "No classes yet." : "No classes in this term.").foregroundStyle(.secondary)
                     }
-                    if showArchived && courses.contains(where: \.archived) {
-                        Section("Archived") { ForEach(courses.filter(\.archived)) { row($0) } }
-                    }
+                    let active = visible.filter { !$0.archived }
+                    if !active.isEmpty { Section(term ?? "Classes") { ForEach(active) { row($0) } } }
+                    let archived = visible.filter(\.archived)
+                    if !archived.isEmpty { Section("Archived") { ForEach(archived) { row($0) } } }
                 }
                 .listStyle(.sidebar).themedScroll()
                 Divider()
-                HStack {
-                    Button { creating = true } label: { Label("New Course", systemImage: "plus") }.buttonStyle(.borderless)
-                    Spacer()
-                    Toggle("Archived", isOn: $showArchived).toggleStyle(.checkbox).font(.caption)
-                }
-                .padding(8)
+                Toggle("Show archived classes", isOn: $showArchived).toggleStyle(.checkbox).font(.caption)
+                    .padding(8).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(minWidth: 200, idealWidth: 230, maxWidth: 300)
+            .frame(minWidth: 210, idealWidth: 240, maxWidth: 320)
 
             Group {
                 if let id = selected, let course = courses.first(where: { $0.id == id }) {
-                    CourseDetailView(course: course, openNote: openNote)
+                    ClassPage(course: course, openNote: openNote)
                 } else if courses.isEmpty {
-                    ContentUnavailableView {
-                        Label("No courses yet", systemImage: "graduationcap")
-                    } description: {
-                        Text("Add your courses with their weekly class times. Classes then appear in My Schedule automatically.")
-                    } actions: {
-                        Button("Add Course") { creating = true }
-                    }
+                    EmptyState(icon: "graduationcap", title: "No classes yet",
+                               message: "Add your classes with their weekly times (or connect Canvas in Settings). Class times then appear in your calendar.",
+                               actionTitle: "Add Class") { creating = true }
+                        .frame(maxHeight: .infinity)
                 } else {
-                    UpcomingWorkView()
+                    EmptyState(icon: "sidebar.left", title: "Choose a class",
+                               message: "Each class page has its assignments, syllabus and materials, lectures, notes and grades.")
+                        .frame(maxHeight: .infinity)
                 }
             }
-            .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .navigationTitle("School")
         .task(id: "\(showArchived)|\(events.dataVersion)") { await load() }
         .sheet(isPresented: $creating) { CourseEditor(course: nil) { events.dataChanged() } }
         .overlay(alignment: .bottom) {
@@ -59,12 +75,17 @@ struct SchoolView: View {
     }
 
     private func row(_ c: Course) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) {
-                Text(c.name)
-                if c.canvasCourseId != nil { CanvasBadge() }
+        HStack(spacing: 8) {
+            Circle().fill(c.color.map { Color(hex: $0) } ?? Color.accentColor).frame(width: 8, height: 8)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(GradesChart.shortName(c.name)).lineLimit(1)
+                    if c.canvasCourseId != nil { CanvasBadge() }
+                }
+                Text([c.professor, term == nil ? Term(c.semester).label : nil].compactMap { $0 }.filter { !$0.isEmpty && $0 != "No term" }
+                    .joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
-            if let p = c.professor, !p.isEmpty { Text(p).font(.caption).foregroundStyle(.secondary) }
         }
         .tag(c.id)
     }
@@ -72,107 +93,109 @@ struct SchoolView: View {
     private func load() async {
         guard let api else { return }
         do {
-            courses = try await api.get("/courses", query: ["include_archived": showArchived ? "true" : "false"])
-            if let s = selected, !courses.contains(where: { $0.id == s }) { selected = nil }
+            courses = try await api.get("/courses", query: ["include_archived": "true"])
+            if !didPickTerm {  // start on the current term when there are classes in it, else the newest term
+                didPickTerm = true
+                let current = Term.current.label
+                term = terms.contains { $0.label == current } ? current : terms.first { $0.raw != "" }?.label
+            }
+            if let s = selected, !visible.contains(where: { $0.id == s }) { selected = nil }
         } catch is CancellationError {
         } catch { self.error = error.localizedDescription }
     }
 }
 
-/// Shown when no course is selected: everything due across all courses.
-private struct UpcomingWorkView: View {
+/// Academics → Assignments: everything due, across classes.
+struct AllAssignmentsTab: View {
     @Environment(\.api) private var api
     @Environment(DataEvents.self) private var events
     @State private var items: [Assignment] = []
+    @State private var courses: [Course] = []
+    @State private var filter: Int?
+    @State private var showDone = false
+    @State private var editing: Assignment?
+    @State private var error: String?
 
     var body: some View {
-        List {
-            Section("All upcoming assignments & exams") {
-                if items.isEmpty { Text("Nothing due. Select a course to add assignments.").foregroundStyle(.secondary) }
-                ForEach(items) { AssignmentRow(assignment: $0, showCourse: true) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    CoursePicker(courses: courses.filter { !$0.archived }, selection: $filter, noneLabel: "All classes")
+                    Spacer()
+                    Toggle("Show completed", isOn: $showDone).toggleStyle(.checkbox)
+                }
+                if let error { ErrorBanner(message: error) { self.error = nil } }
+                let shown = items.filter { filter == nil || $0.courseId == filter }
+                    .sorted { ($0.dueAt ?? .distantFuture) < ($1.dueAt ?? .distantFuture) }
+                if shown.isEmpty {
+                    EmptyState(icon: "checkmark.circle", title: showDone ? "No assignments" : "Nothing due",
+                               message: "Add assignments and exams on a class page, or sync them from Canvas.")
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(shown) { a in
+                            AssignmentRow(assignment: a, showCourse: true)
+                                .padding(.vertical, 4)
+                                .contentShape(Rectangle())
+                                .onTapGesture(count: 2) { editing = a }
+                            if a.id != shown.last?.id { Divider() }
+                        }
+                    }
+                }
             }
+            .padding(Layout.page)
         }
-        .listStyle(.inset).themedScroll()
-        .task(id: events.dataVersion) {
-            items = (try? await api?.get("/assignments", query: ["completed": "false"])) ?? []
-        }
+        .task(id: "\(showDone)|\(events.dataVersion)") { await load() }
+        .sheet(item: $editing) { a in AssignmentEditor(assignment: a, courseId: a.courseId, kind: a.kind) { events.dataChanged() } }
+    }
+
+    private func load() async {
+        guard let api else { return }
+        courses = (try? await api.get("/courses")) ?? []
+        do { items = try await api.get("/assignments", query: ["completed": showDone ? nil : "false"]) }
+        catch is CancellationError {} catch { self.error = error.localizedDescription }
     }
 }
 
-struct CourseDetailView: View {
+/// Everything about one class.
+struct ClassPage: View {
+    enum Section: String, CaseIterable, Identifiable {
+        case assignments = "Assignments", materials = "Syllabus & Materials", lectures = "Lectures", notes = "Notes", grades = "Grades"
+        var id: String { rawValue }
+    }
+
     @Environment(\.api) private var api
     @Environment(DataEvents.self) private var events
     let course: Course
     var openNote: (Int) -> Void
 
+    @State private var section: Section = .assignments
     @State private var assignments: [Assignment] = []
-    @State private var notes: [NoteSummary] = []
     @State private var showDone = false
     @State private var editingCourse = false
     @State private var newAssignmentKind: String?
     @State private var editingAssignment: Assignment?
+    @State private var deletingAssignment: Assignment?
     @State private var error: String?
 
     var body: some View {
-        List {
-            Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(course.name).font(.title2.weight(.semibold))
-                        Spacer()
-                        Button("Edit Course") { editingCourse = true }
-                    }
-                    Text([course.professor, course.semester].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                        .foregroundStyle(.secondary)
-                    if let d = course.description, !d.isEmpty { Text(d).font(.callout) }
-                    if let meetings = course.schedule, !meetings.isEmpty {
-                        HStack { ForEach(meetings) { Text($0.label).font(.caption).padding(4).background(.quaternary, in: Capsule()) } }
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-            if let error { ErrorBanner(message: error) { self.error = nil } }
-
-            Section {
-                ForEach(assignments.filter { showDone || !$0.completed }) { a in
-                    AssignmentRow(assignment: a, showCourse: false)
-                        .contentShape(Rectangle())
-                        .onTapGesture(count: 2) { editingAssignment = a }
-                        .contextMenu {
-                            Button("Edit…") { editingAssignment = a }
-                            Button("Delete", role: .destructive) { Task { await deleteAssignment(a) } }
-                        }
-                }
-                if assignments.isEmpty { Text("No assignments or exams yet.").foregroundStyle(.secondary) }
-            } header: {
-                HStack {
-                    Text("Assignments & exams")
-                    Spacer()
-                    Toggle("Show completed", isOn: $showDone).toggleStyle(.checkbox).font(.caption)
-                    Menu("Add") {
-                        Button("Assignment") { newAssignmentKind = "assignment" }
-                        Button("Exam") { newAssignmentKind = "exam" }
-                        Button("Quiz") { newAssignmentKind = "quiz" }
-                        Button("Project") { newAssignmentKind = "project" }
-                    }
-                    .fixedSize()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                header
+                Picker("", selection: $section) { ForEach(Section.allCases) { Text($0.rawValue).tag($0) } }
+                    .pickerStyle(.segmented).labelsHidden()
+                if let error { ErrorBanner(message: error) { self.error = nil } }
+                switch section {
+                case .assignments: assignmentsSection
+                case .materials: MaterialsList(courseId: course.id)
+                case .lectures: LecturesList(courseId: course.id, openNote: openNote)
+                case .notes: ClassNotesList(course: course, openNote: openNote)
+                case .grades: GradeHistoryCard(courseId: course.id)
                 }
             }
-
-            Section("Notes") {
-                ForEach(notes) { n in
-                    Button { openNote(n.id) } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(n.title)
-                            Text(n.preview).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-                if notes.isEmpty { Text("No notes for this course yet. Create them in Notes.").foregroundStyle(.secondary) }
-            }
+            .padding(Layout.page)
+            .frame(maxWidth: 900, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .listStyle(.inset).themedScroll()
         .task(id: "\(course.id)|\(events.dataVersion)") { await load() }
         .sheet(isPresented: $editingCourse) { CourseEditor(course: course) { events.dataChanged() } }
         .sheet(item: Binding(get: { newAssignmentKind.map { IdentifiedString(value: $0) } }, set: { newAssignmentKind = $0?.value })) {
@@ -181,16 +204,72 @@ struct CourseDetailView: View {
         .sheet(item: $editingAssignment) { a in
             AssignmentEditor(assignment: a, courseId: course.id, kind: a.kind) { events.dataChanged() }
         }
+        .confirmDelete($deletingAssignment, title: { "Delete “\($0.title)”?" }) { a in Task { await deleteAssignment(a) } }
+    }
+
+    private var header: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Text(course.name).font(.title2.weight(.semibold))
+                    if course.canvasCourseId != nil { CanvasBadge() }
+                }
+                Text([course.professor, Term(course.semester).raw.isEmpty ? nil : Term(course.semester).label]
+                    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                    .foregroundStyle(.secondary)
+                if let d = course.description, !d.isEmpty { Text(d).font(.callout).foregroundStyle(.secondary).lineLimit(3) }
+                if let meetings = course.schedule, !meetings.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(meetings) {
+                            Label($0.label, systemImage: "clock").font(.caption)
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(Color.secondary.opacity(0.12), in: Capsule())
+                        }
+                    }
+                }
+            }
+            Spacer()
+            Button { editingCourse = true } label: { Image(systemName: "pencil") }.help("Edit class")
+        }
+    }
+
+    @ViewBuilder private var assignmentsSection: some View {
+        HStack {
+            Toggle("Show completed", isOn: $showDone).toggleStyle(.checkbox)
+            Spacer()
+            Menu {
+                Button("Assignment") { newAssignmentKind = "assignment" }
+                Button("Exam") { newAssignmentKind = "exam" }
+                Button("Quiz") { newAssignmentKind = "quiz" }
+                Button("Project") { newAssignmentKind = "project" }
+            } label: { Label("Add", systemImage: "plus") }
+            .fixedSize()
+        }
+        let shown = assignments.filter { showDone || !$0.completed }
+        if shown.isEmpty {
+            EmptyState(icon: "checklist", title: assignments.isEmpty ? "No assignments or exams yet" : "All done here",
+                       message: assignments.isEmpty ? "Add them with Add, or sync from Canvas." : nil)
+        } else {
+            VStack(spacing: 0) {
+                ForEach(shown) { a in
+                    AssignmentRow(assignment: a, showCourse: false)
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) { editingAssignment = a }
+                        .contextMenu {
+                            Button("Edit…") { editingAssignment = a }
+                            Button("Delete…", role: .destructive) { deletingAssignment = a }
+                        }
+                    if a.id != shown.last?.id { Divider() }
+                }
+            }
+        }
     }
 
     private func load() async {
         guard let api else { return }
-        do {
-            async let a: [Assignment] = api.get("/assignments", query: ["course_id": "\(course.id)"])
-            async let n: [NoteSummary] = api.get("/notes", query: ["course_id": "\(course.id)"])
-            (assignments, notes) = try await (a, n)
-        } catch is CancellationError {
-        } catch { self.error = error.localizedDescription }
+        do { assignments = try await api.get("/assignments", query: ["course_id": "\(course.id)"]) }
+        catch is CancellationError {} catch { self.error = error.localizedDescription }
     }
 
     private func deleteAssignment(_ a: Assignment) async {
@@ -269,7 +348,7 @@ struct CourseEditor: View {
             Section {
                 TextField("Name", text: $input.name, prompt: Text("e.g. Accounting 101"))
                 TextField("Professor", text: Binding($input.professor, default: ""), prompt: Text("Optional"))
-                TextField("Semester", text: Binding($input.semester, default: ""), prompt: Text("e.g. Fall 2026"))
+                TermField(value: $input.semester)
                 TextField("Description", text: Binding($input.description, default: ""), prompt: Text("Optional"), axis: .vertical).lineLimit(2...5)
                 if course != nil { Toggle("Archived (hide from lists and schedule)", isOn: $input.archived) }
             }
@@ -439,4 +518,35 @@ struct CanvasBadge: View {
             .foregroundStyle(.red)
             .help("Copied from Canvas and kept up to date. Your edits here stay until Canvas changes that field. Nothing is ever changed in Canvas.")
     }
+}
+
+
+/// Term picker for a class: season + year, stored as e.g. "Fall 2026" (keeps any other text Canvas gave it).
+struct TermField: View {
+    @Binding var value: String?
+
+    var body: some View {
+        let t = Term(value)
+        LabeledContent("Term") {
+            HStack {
+                Picker("Season", selection: Binding(
+                    get: { t.season ?? (t.raw.isEmpty ? "" : "custom") },
+                    set: { s in value = s.isEmpty ? nil : s == "custom" ? t.raw : Term(season: s, year: t.year ?? currentYear).raw })) {
+                    Text("None").tag("")
+                    ForEach(Term.seasons, id: \.self) { Text($0).tag($0) }
+                    if t.season == nil && !t.raw.isEmpty { Text(t.raw).tag("custom") }
+                }
+                .labelsHidden().fixedSize()
+                if t.season != nil {
+                    Stepper(value: Binding(get: { t.year ?? currentYear },
+                                           set: { value = Term(season: t.season, year: $0).raw }), in: 2000...2100) {
+                        Text(String(t.year ?? currentYear)).monospacedDigit()
+                    }
+                    .fixedSize()
+                }
+            }
+        }
+    }
+
+    private var currentYear: Int { AppTime.calendar.component(.year, from: .now) }
 }

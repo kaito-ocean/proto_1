@@ -299,3 +299,39 @@ def _register() -> None:
 
 
 _register()
+
+
+def history(db: Session, course_id: int | None = None) -> dict:
+    """Real grade entries over time, per course, with a running points average. Nothing is estimated.
+
+    Date of each point: the assignment's due date when Canvas has one (when the work was done), otherwise the
+    submission/sync time stored with the grade, otherwise when the grade was entered. The source is reported."""
+    q = select(GradeEntry).where(GradeEntry.points_earned.is_not(None), GradeEntry.excused.is_(False),
+                                 GradeEntry.points_possible > 0)
+    if course_id:
+        q = q.where(GradeEntry.course_id == course_id)
+    rows = list(db.scalars(q))
+    canvas = {ca.id: ca for ca in db.scalars(select(CanvasAssignment).where(
+        CanvasAssignment.id.in_([r.canvas_assignment_id for r in rows if r.canvas_assignment_id])))} if rows else {}
+    names = {c.id: c.name for c in db.scalars(select(Course))}
+    out: dict[int, list] = {}
+    for r in rows:
+        ca = canvas.get(r.canvas_assignment_id)
+        when, src = (ca.due_at, "due date") if ca and ca.due_at else (
+            (r.graded_at, "submitted/synced") if r.graded_at else (r.created_at, "entered"))
+        out.setdefault(r.course_id, []).append({"title": r.title, "date": when, "date_source": src,
+                                                "earned": r.points_earned, "possible": r.points_possible,
+                                                "percent": round(100 * r.points_earned / r.points_possible, 1)})
+    courses = []
+    for cid, pts in out.items():
+        pts.sort(key=lambda p: p["date"])
+        earned = possible = 0.0
+        for p in pts:
+            earned += p["earned"]
+            possible += p["possible"]
+            p["running_percent"] = round(100 * earned / possible, 1)
+        courses.append({"course_id": cid, "course": names.get(cid, "Course"), "points": pts})
+    courses.sort(key=lambda c: c["course"])
+    return {"courses": courses,
+            "note": "Each point is one graded item; the line is the running total of points. Weighting by category "
+                    "isn't applied here. Dates are due dates when known, otherwise submission or sync times."}

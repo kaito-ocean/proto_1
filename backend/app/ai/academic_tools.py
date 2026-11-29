@@ -1154,16 +1154,7 @@ class LectureRefArgs(ToolArgs):
 
 def delete_lecture(ctx: ToolContext, a: LectureRefArgs) -> dict:
     x = lec_mod.find_lecture(ctx.db, a.lecture)
-    title, path, doc_id = x.title, x.audio_path, x.document_id
-    if doc_id:
-        docs.delete_document(ctx.db, doc_id)
-    ctx.db.delete(ctx.db.get(Lecture, x.id))
-    ctx.db.commit()
-    try:
-        __import__("pathlib").Path(path).unlink(missing_ok=True)
-    except OSError:
-        pass
-    return {"deleted_lecture": title}
+    return {"deleted_lecture": lec_mod.delete_lecture(ctx.db, x.id)}
 
 
 def describe_delete_lecture(ctx: ToolContext, a: LectureRefArgs) -> str:

@@ -2,13 +2,16 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Academics: overview, study plan, materials, lectures, flashcards and grades (the Academic Intelligence System).
+/// Academics: everything about school in one place — overview, classes (by term), assignments, study plan,
+/// materials, lectures, flashcards and grades. Notes stay in their own section and also show on each class page.
 struct AcademicsView: View {
     enum Tab: String, CaseIterable, Identifiable {
-        case overview = "Overview", plan = "Study Plan", materials = "Materials", lectures = "Lectures",
-             flashcards = "Flashcards", grades = "Grades"
+        case overview = "Overview", classes = "Classes", assignments = "Assignments", plan = "Study Plan",
+             materials = "Materials", lectures = "Lectures", flashcards = "Flashcards", grades = "Grades"
         var id: String { rawValue }
     }
+    var openNote: (Int) -> Void = { _ in }
+    var startTab: Tab? = nil
     @AppStorage("academicsTab") private var tab: Tab = .overview
 
     var body: some View {
@@ -18,14 +21,15 @@ struct AcademicsView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .padding([.horizontal, .top], 20)
-            .padding(.bottom, 8)
+            .padding(.horizontal, Layout.page).padding(.top, 16).padding(.bottom, 4)
             Group {
                 switch tab {
                 case .overview: AcademicOverviewTab()
+                case .classes: ClassesTab(openNote: openNote)
+                case .assignments: AllAssignmentsTab()
                 case .plan: StudyPlanTab()
-                case .materials: MaterialsTab()
-                case .lectures: LecturesTab()
+                case .materials: ScrollView { MaterialsList().padding(Layout.page) }
+                case .lectures: ScrollView { LecturesList(openNote: openNote).padding(Layout.page) }
                 case .flashcards: FlashcardsTab()
                 case .grades: GradesTab()
                 }
@@ -33,6 +37,7 @@ struct AcademicsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .navigationTitle("Academics")
+        .onAppear { if let startTab { tab = startTab } }
     }
 }
 
@@ -55,6 +60,7 @@ private struct AcademicOverviewTab: View {
                         stat("\(d.status.flashcardsDue)", "cards due")
                         stat(String(format: "%.1f h", d.status.studyHoursThisWeek), "studied this week")
                     }
+                    GradeHistoryCard()
                     Card(title: "Today · \(d.today.date)", icon: "sun.max") {
                         if d.today.schedule.isEmpty && d.today.deadlines.isEmpty && d.today.studySessions.isEmpty {
                             Text("Nothing scheduled or due.").foregroundStyle(.secondary)
@@ -105,7 +111,7 @@ private struct AcademicOverviewTab: View {
                     ProgressView().frame(maxWidth: .infinity)
                 }
             }
-            .padding(20)
+            .padding(Layout.page)
         }
         .task(id: events.dataVersion) { await load() }
     }
@@ -170,7 +176,7 @@ private struct StudyPlanTab: View {
                     }
                 }
             }
-            .padding(20)
+            .padding(Layout.page)
         }
     }
 
@@ -192,198 +198,6 @@ private struct StudyPlanTab: View {
             plan = nil
             events.dataChanged()
         } catch { self.error = error.localizedDescription }
-    }
-}
-
-// MARK: - Materials
-
-private let docCategories = ["lecture_notes", "slides", "textbook", "homework", "study_guide", "exam_review", "paper",
-                             "notes", "syllabus", "other"]
-
-private struct CoursePicker: View {
-    let courses: [Course]
-    @Binding var selection: Int?
-    var body: some View {
-        Picker("Course", selection: $selection) {
-            Text("No course").tag(Int?.none)
-            ForEach(courses) { Text($0.name).tag(Optional($0.id)) }
-        }
-        .fixedSize()
-    }
-}
-
-private struct MaterialsTab: View {
-    @Environment(\.api) private var api
-    @State private var docs: [AcadDocument] = []
-    @State private var courses: [Course] = []
-    @State private var courseId: Int?
-    @State private var category = "lecture_notes"
-    @State private var uploading: String?
-    @State private var error: String?
-    @State private var deleting: AcadDocument?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                CoursePicker(courses: courses, selection: $courseId)
-                Picker("Type", selection: $category) {
-                    ForEach(docCategories, id: \.self) { Text($0.replacingOccurrences(of: "_", with: " ").capitalized).tag($0) }
-                }.fixedSize()
-                Button(uploading.map { "Adding \($0)…" } ?? "Add Files…") { pickFiles() }.disabled(uploading != nil)
-                Spacer()
-            }
-            Text("PDF, Word, PowerPoint, Excel, text, Markdown, and photos or scans of notes (read on this Mac). Ask the assistant about them, or make flashcards and quizzes.")
-                .font(.caption).foregroundStyle(.secondary)
-            if let error { ErrorBanner(message: error) { self.error = nil } }
-            List(docs) { d in
-                HStack {
-                    Image(systemName: icon(d)).foregroundStyle(.secondary)
-                    VStack(alignment: .leading) {
-                        Text(d.title) + Text(d.version.map { $0 > 1 ? "  v\($0)" : "" } ?? "").foregroundColor(.secondary)
-                        Text([d.course ?? "No course", d.category.replacingOccurrences(of: "_", with: " "),
-                              d.pages.map { "\($0) pages" }].compactMap { $0 }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    if d.status != "indexed" {
-                        Text(d.status == "failed" ? (d.error ?? "failed") : "reading…").font(.caption)
-                            .foregroundStyle(d.status == "failed" ? .red : .secondary).lineLimit(2)
-                    }
-                    Button(role: .destructive) { deleting = d } label: { Image(systemName: "trash") }.buttonStyle(.borderless)
-                }
-            }
-        }
-        .padding(20)
-        .task { await load(); await pollWhileProcessing() }
-        .confirmationDialog("Delete “\(deleting?.title ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            Button("Delete", role: .destructive) { Task { await delete() } }
-        } message: { Text("The file and its search index are removed from sudoAI.") }
-    }
-
-    private func icon(_ d: AcadDocument) -> String {
-        switch d.category {
-        case "slides": "rectangle.on.rectangle"
-        case "textbook": "book"
-        case "syllabus": "list.bullet.rectangle"
-        case "transcript": "waveform"
-        default: "doc.text"
-        }
-    }
-
-    private func load() async {
-        courses = (try? await api?.get("/courses")) ?? []
-        do { docs = try await api?.get("/academic/documents") ?? [] } catch { self.error = error.localizedDescription }
-    }
-
-    private func pollWhileProcessing() async {
-        while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(4))
-            if docs.contains(where: { $0.status == "pending" }) { await load() }
-        }
-    }
-
-    private func pickFiles() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
-        panel.allowedContentTypes = [.pdf, .plainText, .image, .presentation, .spreadsheet, .rtf, .html, .data]
-        guard panel.runModal() == .OK else { return }
-        let urls = panel.urls
-        Task {
-            for url in urls {
-                uploading = url.lastPathComponent
-                do {
-                    let data = try Data(contentsOf: url)
-                    let _: AcadDocument = try await api!.upload("/academic/documents", data: data, filename: url.lastPathComponent,
-                                                                query: ["course_id": courseId.map(String.init), "category": category])
-                } catch { self.error = "\(url.lastPathComponent): \(error.localizedDescription)" }
-            }
-            uploading = nil
-            await load()
-        }
-    }
-
-    private func delete() async {
-        guard let d = deleting else { return }
-        struct R: Decodable { let deleted: String }
-        do { let _: R = try await api!.deleting("/academic/documents/\(d.id)") } catch { self.error = error.localizedDescription }
-        deleting = nil
-        await load()
-    }
-}
-
-// MARK: - Lectures
-
-private struct LecturesTab: View {
-    @Environment(\.api) private var api
-    @State private var lectures: [AcadLecture] = []
-    @State private var courses: [Course] = []
-    @State private var courseId: Int?
-    @State private var uploading = false
-    @State private var expanded: Int?
-    @State private var error: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                CoursePicker(courses: courses, selection: $courseId)
-                Button(uploading ? "Adding…" : "Add Recording…") { pick() }.disabled(uploading)
-                Spacer()
-            }
-            Text("Transcribed on this Mac with Whisper (about half the recording's length), then summarised. Only record lectures you're allowed to record.")
-                .font(.caption).foregroundStyle(.secondary)
-            if let error { ErrorBanner(message: error) { self.error = nil } }
-            List(lectures) { l in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Image(systemName: "waveform")
-                        Text(l.title).fontWeight(.medium)
-                        if let len = l.length { Text(len).foregroundStyle(.secondary) }
-                        Spacer()
-                        if l.status == "done" {
-                            Button(expanded == l.id ? "Hide notes" : "Show notes") { expanded = expanded == l.id ? nil : l.id }
-                                .buttonStyle(.borderless)
-                        } else if l.status == "failed" {
-                            Text(l.error ?? "failed").font(.caption).foregroundStyle(.red)
-                        } else {
-                            ProgressView(value: Double(l.progressPercent), total: 100).frame(width: 100)
-                            Text(l.status).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    if expanded == l.id, let s = l.summary { MarkdownView(text: s).padding(.leading, 24) }
-                }
-            }
-        }
-        .padding(20)
-        .task { await load(); await poll() }
-    }
-
-    private func load() async {
-        courses = (try? await api?.get("/courses")) ?? []
-        do { lectures = try await api?.get("/academic/lectures") ?? [] } catch { self.error = error.localizedDescription }
-    }
-
-    private func poll() async {
-        while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(5))
-            if lectures.contains(where: { !["done", "failed"].contains($0.status) }) { await load() }
-        }
-    }
-
-    private func pick() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.audio, .movie, .mpeg4Movie, .mpeg4Audio, .mp3, .wav]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        uploading = true
-        Task {
-            defer { uploading = false }
-            do {
-                let data = try Data(contentsOf: url)
-                let _: AcadLecture = try await api!.upload("/academic/lectures", data: data, filename: url.lastPathComponent,
-                                                           query: ["course_id": courseId.map(String.init),
-                                                                   "title": url.deletingPathExtension().lastPathComponent])
-            } catch { self.error = error.localizedDescription }
-            await load()
-        }
     }
 }
 
@@ -479,6 +293,7 @@ private struct GradesTab: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if let error { ErrorBanner(message: error) { self.error = nil } }
+                GradeHistoryCard()
                 if let d = data {
                     Card(title: "Projected GPA: " + (d.gpa.thisSemester.projectedGpa.map { String(format: "%.2f", $0) } ?? "—"),
                          icon: "graduationcap") {
@@ -536,7 +351,7 @@ private struct GradesTab: View {
                     ProgressView().frame(maxWidth: .infinity)
                 }
             }
-            .padding(20)
+            .padding(Layout.page)
         }
         .task { await load() }
     }

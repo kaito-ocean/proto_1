@@ -289,7 +289,7 @@ struct DashboardView: View {
     }
 
     private var deadlinesCard: some View {
-        Card(title: "Upcoming deadlines", icon: "graduationcap", fillHeight: true, actionTitle: "School", action: { openSection(.school) }) {
+        Card(title: "Upcoming deadlines", icon: "graduationcap", fillHeight: true, actionTitle: "Academics", action: { openSection(.school) }) {
             let items = summary?.assignments ?? []
             if items.isEmpty {
                 CardEmpty(icon: "checkmark.circle", text: "Nothing due in the next two weeks.")

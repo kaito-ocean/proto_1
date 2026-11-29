@@ -4,9 +4,11 @@ Buttons in the app are the confirmation (like the other screens); the AI and Tel
 from __future__ import annotations
 
 from datetime import date
-from urllib.parse import unquote
+from pathlib import Path
+from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -21,7 +23,7 @@ from app.academic import planner as pl
 from app.academic import priority as prio
 from app.academic import settings as acad
 from app.academic import study
-from app.db.models import AcademicDocument, AcademicJob, Flashcard, Lecture
+from app.db.models import AcademicDocument, AcademicJob, DocumentChunk, Flashcard, Lecture
 from app.db.session import get_db
 from app.services.common import user_tz
 
@@ -122,12 +124,87 @@ def delete_document(doc_id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, str(e))
 
 
+def _doc(db: Session, doc_id: int) -> AcademicDocument:
+    d = db.get(AcademicDocument, doc_id)
+    if d is None:
+        raise HTTPException(404, "No such document")
+    return d
+
+
+@router.get("/documents/{doc_id}/file")
+def document_file(doc_id: int, db: Session = Depends(get_db)):
+    """The stored copy, shown inside the app (PDF viewer) or opened in Preview."""
+    d = _doc(db, doc_id)
+    if not d.path or not Path(d.path).is_file():
+        raise HTTPException(404, "This document has no stored file (it was saved as text). Open its text instead.")
+    return FileResponse(d.path, media_type=d.mime or "application/octet-stream",
+                        headers={"Content-Disposition": f'inline; filename="{quote(d.filename or "document")}"'})
+
+
+@router.get("/documents/{doc_id}/text")
+def document_text(doc_id: int, db: Session = Depends(get_db)):
+    """Readable text of any document: the saved text file, or the indexed text, or the lecture transcript."""
+    d = _doc(db, doc_id)
+    text = None
+    if d.path and Path(d.path).suffix.lower() in (".md", ".txt", ".markdown") and Path(d.path).is_file():
+        text = Path(d.path).read_text(errors="replace")
+    if not text:
+        lec = db.scalar(select(Lecture).where(Lecture.document_id == d.id))
+        if lec and lec.segments:
+            text = "\n".join(f"[{lectures.fmt_time(seg.start_s)}] {seg.text}" for seg in lec.segments)
+    if not text:
+        chunks = db.scalars(select(DocumentChunk).where(DocumentChunk.document_id == d.id).order_by(DocumentChunk.id))
+        text = "\n\n".join(c.text for c in chunks)
+    return {"document_id": d.id, "title": d.title, "text": text or ""}
+
+
 # ---------- lectures ----------
 
 @router.get("/lectures")
-def list_lectures(db: Session = Depends(get_db)):
-    rows = db.scalars(select(Lecture).order_by(Lecture.id.desc()))
-    return [{**lectures.lecture_out(x), "course_id": x.course_id, "summary": x.summary} for x in rows]
+def list_lectures(course_id: int | None = None, db: Session = Depends(get_db)):
+    q = select(Lecture).order_by(Lecture.id.desc())
+    if course_id:
+        q = q.where(Lecture.course_id == course_id)
+    return [{**lectures.lecture_out(x), "course_id": x.course_id, "summary": x.summary,
+             "has_audio": bool(x.audio_path and Path(x.audio_path).is_file())} for x in db.scalars(q)]
+
+
+class LectureUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    summary: str | None = Field(default=None, max_length=200_000)
+    course_id: int | None = None
+
+
+@router.patch("/lectures/{lecture_id}")
+def update_lecture(lecture_id: int, data: LectureUpdate, db: Session = Depends(get_db)):
+    from app.db.models import Course
+    x = db.get(Lecture, lecture_id)
+    if x is None:
+        raise HTTPException(404, "No such lecture")
+    patch = data.model_dump(exclude_unset=True)
+    if "course_id" in patch and patch["course_id"] is not None and db.get(Course, patch["course_id"]) is None:
+        raise HTTPException(422, "No such course")
+    for k, v in patch.items():
+        setattr(x, k, v)
+    db.commit()
+    return {**lectures.lecture_out(x), "course_id": x.course_id, "summary": x.summary,
+            "has_audio": bool(x.audio_path and Path(x.audio_path).is_file())}
+
+
+@router.delete("/lectures/{lecture_id}")
+def delete_lecture(lecture_id: int, db: Session = Depends(get_db)):
+    try:
+        return {"deleted": lectures.delete_lecture(db, lecture_id)}
+    except lectures.LectureError as e:
+        raise HTTPException(404, str(e))
+
+
+@router.get("/lectures/{lecture_id}/audio")
+def lecture_audio(lecture_id: int, db: Session = Depends(get_db)):
+    x = db.get(Lecture, lecture_id)
+    if x is None or not x.audio_path or not Path(x.audio_path).is_file():
+        raise HTTPException(404, "The recording file is missing")
+    return FileResponse(x.audio_path, filename=Path(x.audio_path).name)
 
 
 @router.post("/lectures")
@@ -180,6 +257,11 @@ def delete_card(card_id: int, db: Session = Depends(get_db)):
 def grades(db: Session = Depends(get_db)):
     return {"courses": [gr.course_grade(db, c) for c in actx.courses(db)], "gpa": gr.gpa(db),
             "trends": gr.trends(db)}
+
+
+@router.get("/grades/history")
+def grade_history(course_id: int | None = None, db: Session = Depends(get_db)):
+    return gr.history(db, course_id)
 
 
 class RequiredIn(BaseModel):

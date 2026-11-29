@@ -78,7 +78,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
         case .schedule: "calendar"
         case .tasks: "checklist"
         case .school: "graduationcap"
-        case .academics: "brain.head.profile"
+        case .academics: "graduationcap"
         case .notes: "note.text"
         case .habits: "flame"
         case .goals: "target"
@@ -99,7 +99,7 @@ struct MainView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
-                ForEach(SidebarItem.allCases.filter { $0 != .settings }) { item in
+                ForEach(SidebarItem.allCases.filter { $0 != .settings && $0 != .school }) { item in
                     Label(item.title, systemImage: item.icon).tag(item)
                 }
             }
@@ -165,9 +165,9 @@ struct MainView: View {
         case .tasks: TasksView()
         case .settings: SettingsView()
         case .schedule: ScheduleView()
-        case .school: SchoolView(openNote: { selectedNote = $0; selection = .notes })
+        case .school: AcademicsView(openNote: { selectedNote = $0; selection = .notes }, startTab: .classes)
         case .notes: NotesView(selected: $selectedNote)
-        case .academics: AcademicsView()
+        case .academics: AcademicsView(openNote: { selectedNote = $0; selection = .notes })
         case .habits: HabitsView()
         case .goals: GoalsView()
         case .users: UsersView()

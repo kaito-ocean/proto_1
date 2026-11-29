@@ -112,6 +112,9 @@ def delete_document(db: Session, doc_id: int) -> str:
     if doc is None:
         raise DocumentError(f"No document {doc_id}")
     title, path = doc.title, doc.path
+    from app.db.models import Lecture
+    for lec in db.scalars(select(Lecture).where(Lecture.document_id == doc_id)):
+        lec.document_id = None  # a lecture whose transcript is removed keeps its recording and summary
     db.delete(doc)
     db.commit()
     still_used = db.scalar(select(AcademicDocument.id).where(AcademicDocument.path == path))
@@ -338,7 +341,9 @@ def add_text_document(db: Session, text: str, title: str, *, course_id: int | No
 
 def doc_out(d: AcademicDocument) -> dict:
     out = {"document_id": d.id, "title": d.title, "filename": d.filename, "category": d.category,
-           "course": d.course_id and _course_name(d), "status": d.status, "pages": d.pages, "version": d.version,
+           "course": d.course_id and _course_name(d), "course_id": d.course_id, "mime": d.mime,
+           "has_file": bool(d.path and Path(d.path).is_file()),
+           "status": d.status, "pages": d.pages, "version": d.version,
            "source": d.source, "uploaded": d.created_at.date().isoformat() if d.created_at else None,
            "topics": d.topics, "ocr": d.ocr or None, "error": d.error}
     return {k: v for k, v in out.items() if v not in (None, [], "")}

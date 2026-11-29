@@ -97,6 +97,15 @@ final class APIClient: Sendable {
         return try Self.decoder.decode(T.self, from: data)
     }
 
+    /// Raw bytes (document files, lecture audio).
+    func data(_ path: String) async throws -> Data {
+        var req = request("GET", path)
+        req.timeoutInterval = 300
+        let (data, resp) = try await perform(req)
+        try check(data, resp)
+        return data
+    }
+
     /// Upload a file as the raw request body (study materials, lecture recordings). No size limit from Telegram.
     func upload<T: Decodable>(_ path: String, data: Data, filename: String, query: [String: String?] = [:]) async throws -> T {
         var req = request("POST", path, query: query)

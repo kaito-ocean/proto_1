@@ -267,3 +267,23 @@ def correct_segment(db: Session, segment_id: int, text: str) -> TranscriptSegmen
     db.flush()
     build_transcript_document(db, s.lecture)
     return s
+
+
+def delete_lecture(db: Session, lecture_id: int) -> str:
+    """Remove a lecture: its transcript document, segments, the row, and the audio file (no orphans left)."""
+    from app.academic import documents as docs
+    x = db.get(Lecture, lecture_id)
+    if x is None:
+        raise LectureError(f"No lecture {lecture_id}")
+    title, path, doc_id = x.title, x.audio_path, x.document_id
+    if doc_id and db.get(AcademicDocument, doc_id):
+        docs.delete_document(db, doc_id)
+    db.delete(db.get(Lecture, lecture_id))
+    db.commit()
+    still_used = db.scalar(select(Lecture.id).where(Lecture.audio_path == path))
+    if path and not still_used:
+        try:
+            Path(path).unlink(missing_ok=True)
+        except OSError:
+            pass
+    return title
