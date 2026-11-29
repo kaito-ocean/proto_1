@@ -1,5 +1,22 @@
 # Changelog
 
+## v3.1.0 — 2026-11-28
+**Major UI upgrade.**
+- **Academics** is one section (School merged in): Overview · Classes · Assignments · Study Plan · Materials ·
+  Lectures · Flashcards · Grades. Classes are filtered by term (Fall/Winter/Spring/Summer); each class has one
+  page with assignments, syllabus & materials, lectures, notes and its grade graph.
+- **Fixed:** notes can be created from a class; syllabuses and materials open in the app (PDF viewer or text,
+  Open in Preview, Save a Copy); lecture recordings can be played, their notes edited, and they can be deleted.
+- **Grade progression graph** from real grades (dates labelled; empty state when there's too little data).
+- **Task time tracking:** Start / Pause / Resume / Complete with a live timer that survives restarts;
+  estimated vs actual time; statistics (total, average, within estimate, finished on time).
+- **Calendar** toolbar as compact icons with tooltips; **Habits** aligned; **Goals** redesigned with progress
+  rings and on-track / behind status.
+- **Settings** redesigned into categories with a sidebar; **Data & Storage** (export, backups, restore) and
+  **Privacy & Security** pages; several settings fixes.
+- **Dashboard** redesign with six charts; **AI Assistant** chat polish, live confirm cards and real tables.
+- Every delete asks first; the app reopens on the last screen you used.
+
 ## v3.0.1 — 2026-11-27
 **Faster, lighter chats (app and Telegram).** Measured with qwen3.5:9b: reading the prompt was most of the work.
 - The prompt now starts the same way every time (the current time and today's snapshot moved to a note saved with

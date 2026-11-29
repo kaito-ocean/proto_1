@@ -61,3 +61,26 @@ Terms use the existing `semester` field (Canvas fills it). The class editor gets
 - **Grade dates** are submission or sync dates, not the real grading date; the graph will say so.
 - **Navigation change:** School disappears from the sidebar (its content moves into Academics). Old links (notifications, dashboard) will be redirected.
 - **Size:** this is several days of normal development; it will land in ~7 commits so each part can be checked.
+
+
+## 6. Result (implemented 2026-11-28, v3.1.0)
+All steps were done in commits "Major UI upgrade (1/7)…(5/7)" plus this report. Tests: 308 backend, 45 Swift,
+27/27 acceptance on the installed app; every screen was checked on screen.
+
+**Bugs fixed:** class notes (control added), syllabus/material viewing (new file/text endpoints + in-app viewer),
+lecture delete/edit/playback (new endpoints; no orphan files or dangling transcript links), task status
+decoding safety and checkbox losing "In progress", goal delete confirmation / reopen progress / double save,
+settings ranges, reminder days lost without Return, Keychain cleared on failed removal, wrong weekly numbers
+("assignments done", sleep counted on one day, "Google 40h"), chat confirm card not turning green.
+
+**New:** merged Academics with term filter and class pages; grade progression graph; task timer and stats;
+Settings categories; data export, backup and restore; Privacy & Security page; confirmation before every delete;
+reopening on the last screen.
+
+**Live tests on the installed app:** a task timer kept running across quitting and reopening the app (30 s
+counted while closed), pause/resume/complete and stats; a class note created, listed on its class, edited and
+deleted; syllabus text opened (24k characters); lecture list with audio; grade history for 8 classes.
+
+**Remaining / notes:** Canvas syllabuses open as text (the original PDF needs downloading from Canvas — a later
+step); grade dates are due dates or submission/sync times, not Canvas's grading date; three similar time pickers
+in Settings were left as they are (they work; merging them is cosmetic). No new installations are needed.
