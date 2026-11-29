@@ -48,11 +48,19 @@ def week_report(db: Session, offset_weeks: int = 0) -> WeekReport:
 
     tasks = list(db.scalars(select(Task)))
     done = [t for t in tasks if t.completed_at and s <= t.completed_at < e]
-    schedule = schedule_svc.get_schedule(db, s, e, tz)
+    # Busy time only: all-day and "show as free" items don't count, and anything crossing midnight
+    # (e.g. sleep 23:00–06:30) is split between the days it covers instead of counted on its start day.
+    schedule = [it for it in schedule_svc.get_schedule(db, s, e, tz) if not it.all_day and not it.transparent]
+
+    def minutes_within(it, lo, hi) -> int:
+        a, b = max(it.start_at, lo), min(it.end_at, hi)
+        return max(0, int((b - a).total_seconds() // 60))
+
     by_cat: dict[str, int] = {}
     for it in schedule:
-        mins = int((it.end_at - it.start_at).total_seconds() // 60)
-        by_cat[it.category or "other"] = by_cat.get(it.category or "other", 0) + mins
+        # Local items keep their category key (study, gym, …); Google events are grouped by calendar.
+        label = it.calendar_name if it.kind == "google" and it.calendar_name else (it.category or "other")
+        by_cat[label] = by_cat.get(label, 0) + minutes_within(it, s, e)
 
     habits = [h for h in habits_svc.list_habits(db) if h.frequency == HabitFrequency.daily]
     per_habit: dict[str, int] = {}
@@ -69,8 +77,7 @@ def week_report(db: Session, offset_weeks: int = 0) -> WeekReport:
         days.append(DayStat(
             day=d, tasks_completed=sum(1 for t in done if ds <= t.completed_at < de),
             habits_done=done_count if d <= today else 0, habits_total=len(active) if d <= today else 0,
-            scheduled_minutes=sum(int((it.end_at - it.start_at).total_seconds() // 60) for it in schedule
-                                  if ds <= it.start_at < de)))
+            scheduled_minutes=sum(minutes_within(it, ds, de) for it in schedule)))
     total = sum(x.habits_total for x in days)
     ranked = sorted(((per_habit.get(h.name, 0), h.name) for h in habits), reverse=True)
     return WeekReport(
@@ -78,8 +85,9 @@ def week_report(db: Session, offset_weeks: int = 0) -> WeekReport:
         tasks_completed=len(done), tasks_created=sum(1 for t in tasks if s <= t.created_at < e),
         tasks_overdue_now=sum(1 for t in tasks if t.status.value != "completed" and t.due_at and t.due_at < e
                               and t.due_at < day_bounds(today, tz)[0]),
+        # Completed work that was due this week (counting by "last updated" also counted Canvas imports).
         assignments_completed=sum(1 for a in db.scalars(select(Assignment).where(Assignment.completed.is_(True)))
-                                  if s <= a.updated_at < e),
+                                  if a.due_at and s <= a.due_at < e),
         habit_completion_rate=round(sum(x.habits_done for x in days) / total, 3) if total else 0.0,
         best_habit=ranked[0][1] if ranked and ranked[0][0] > 0 else None,
         habit_to_focus_on=ranked[-1][1] if len(ranked) > 1 and ranked[-1][0] < ranked[0][0] else None,

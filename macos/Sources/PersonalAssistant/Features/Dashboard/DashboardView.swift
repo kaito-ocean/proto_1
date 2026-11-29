@@ -8,6 +8,10 @@ struct DashboardView: View {
 
     @State private var summary: TodaySummary?
     @State private var week: WeekReport?
+    @State private var openTasks: [TaskItem] = []
+    @State private var habitDays: [DayCompletion] = []
+    @State private var goals: [Goal] = []
+    @State private var grades: [GradesChart.Row] = []
     @State private var userName: String?
     @State private var aiStatus: AIStatus?
     @State private var ollamaURL: String?
@@ -18,276 +22,346 @@ struct DashboardView: View {
     @State private var error: String?
     @State private var checkingAI = false
     @State private var editingHabit: Habit?
+    @State private var newTask = false
+    @State private var aiHelp = false
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 18) {
                 header
                 if let error { ErrorBanner(message: error) { self.error = nil } }
-                overview
-                HStack(alignment: .top, spacing: 16) {
-                    VStack(spacing: 16) {
-                        scheduleCard
-                        attentionCard
-                    }
-                    VStack(spacing: 16) {
-                        habitsCard
-                        assignmentsCard
-                        aiCard
-                        telegramCard
+                stats
+                row { todayCard.frame(maxWidth: .infinity).layoutPriority(2); focusCard.frame(width: 360) }
+                row { busyCard; tasksDoneCard; tasksDonutCard }
+                row { habitsCard; habitHeatmapCard; goalsCard }
+                if !grades.isEmpty || !(week?.minutesByCategory.isEmpty ?? true) {
+                    row {
+                        if !grades.isEmpty { gradesCard }
+                        if let w = week, !w.minutesByCategory.isEmpty { timeByCalendarCard(w) }
                     }
                 }
-                weekCard
+                row { deadlinesCard; aiCard; telegramCard }
             }
             .padding(28)
-            .frame(maxWidth: 1180, alignment: .leading)
+            .frame(maxWidth: 1240, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Dashboard")
         .sheet(item: $editingHabit) { HabitEditor(habit: $0) { events.dataChanged() } }
+        .sheet(isPresented: $newTask) { TaskEditor(task: nil) { events.tasksChanged() } }
         .task(id: events.dataVersion) { await load() }
         .task { await checkAI() }
     }
 
-    // MARK: Sections
+    /// Cards side by side, all as tall as the tallest one.
+    private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(alignment: .top, spacing: 16) { content() }
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    // MARK: Header & numbers
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(greeting + (userName.map { ", \($0)" } ?? (isLate ? ", night owl" : ""))).font(.largeTitle.weight(.semibold))
-            Text(AppTime.longDate(.now)).foregroundStyle(.secondary)
+        HStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(greeting + (userName.map { ", \($0)" } ?? (isLate ? ", night owl" : "")))
+                    .font(.largeTitle.weight(.semibold))
+                Text(AppTime.longDate(.now)).foregroundStyle(.secondary)
+            }
+            Spacer()
+            HStack(spacing: 8) {
+                Button { newTask = true } label: { Label("New task", systemImage: "plus") }
+                Button { openSection(.schedule) } label: { Label("Calendar", systemImage: "calendar") }
+                Button { openSection(.assistant) } label: { Label("Ask AI", systemImage: "sparkles") }
+                    .buttonStyle(.borderedProminent)
+            }
+            .controlSize(.large)
         }
     }
 
-    private var overview: some View {
+    private var stats: some View {
         let c = summary?.taskCounts
         let habits = summary?.habits ?? []
-        let habitsDone = habits.filter(\.stats.doneToday).count
+        let done = habits.filter(\.stats.doneToday).count
+        let freeMin = freeLeft
+        let overdue = c?.overdue ?? 0
         return HStack(spacing: 12) {
-            stat("Open tasks", "\(c?.open ?? 0)", "tray.full", .blue)
-            stat("Due today", "\(c?.dueToday ?? 0)", "calendar", .purple)
-            stat("Overdue", "\(c?.overdue ?? 0)", "exclamationmark.circle", (c?.overdue ?? 0) == 0 ? .secondary : .orange)
-            stat("Habits today", habits.isEmpty ? "–" : "\(habitsDone)/\(habits.count)", "flame", .green)
-            stat("Done this week", "\(c?.completedThisWeek ?? 0)", "checkmark.circle", .teal)
+            StatTile(value: "\(c?.open ?? 0)", label: "Open tasks", icon: "tray.full", color: .blue)
+            StatTile(value: "\(c?.dueToday ?? 0)", label: "Due today", icon: "calendar.badge.clock", color: .purple)
+            StatTile(value: "\(overdue)", label: "Overdue", icon: "exclamationmark.triangle",
+                     color: overdue == 0 ? .secondary : .orange)
+            StatTile(value: habits.isEmpty ? "–" : "\(done)/\(habits.count)", label: "Habits today", icon: "flame",
+                     color: .green, progress: habits.isEmpty ? nil : Double(done) / Double(habits.count))
+            StatTile(value: hours(freeMin), label: "Free today", icon: "clock", color: .mint)
+            StatTile(value: "\(c?.completedThisWeek ?? 0)", label: "Done this week", icon: "checkmark.circle", color: .teal,
+                     note: week.flatMap { trend($0.tasksCompleted, $0.previousWeekTasksCompleted) })
         }
-        .fixedSize(horizontal: false, vertical: true)  // every card as tall as the tallest
+        .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func stat(_ label: String, _ value: String, _ icon: String, _ color: Color) -> some View {
-        Card(fillHeight: true) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(value).font(.title.weight(.semibold)).monospacedDigit()
-                    Text(label).font(.callout).foregroundStyle(.secondary).lineLimit(2)
-                }
-                Spacer()
-                Image(systemName: icon).font(.title2).foregroundStyle(color)
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
-        }
-    }
+    // MARK: Today
 
-    private var scheduleCard: some View {
-        Card(title: "Today's schedule", icon: "calendar") {
+    private var todayCard: some View {
+        Card(title: "Today", icon: "calendar", fillHeight: true, actionTitle: "Calendar", action: { openSection(.schedule) }) {
             let items = summary?.schedule ?? []
+            DayTimeline(items: items, free: summary?.freeSlots ?? [], day: .now)
+            let upcoming = items.filter { $0.endAt > .now && $0.allDay != true }
+            let earlier = items.count - upcoming.count
             if items.isEmpty {
-                Text("Nothing scheduled today.").foregroundStyle(.secondary)
+                CardEmpty(icon: "sun.max", text: "Nothing scheduled today.")
+            } else if upcoming.isEmpty {
+                CardEmpty(icon: "moon.stars", text: "That's everything for today.")
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(items) { item in
-                        HStack(alignment: .top, spacing: 10) {
-                            Text(AppTime.time(item.startAt))
-                                .font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 72, alignment: .leading)
+                    ForEach(upcoming.prefix(4)) { item in
+                        HStack(spacing: 10) {
+                            RoundedRectangle(cornerRadius: 2).fill(itemColor(item)).frame(width: 4, height: 30)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(item.title).strikethrough(item.completed)
-                                    .foregroundStyle(item.endAt < .now ? .secondary : .primary)
-                                Text([item.isClass ? "Class" : item.category?.capitalized, item.location,
-                                      "until \(AppTime.time(item.endAt))"]
-                                    .compactMap { $0 }.joined(separator: " · "))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                Text(item.title).lineLimit(1)
+                                Text("\(AppTime.time(item.startAt)) – \(AppTime.time(item.endAt))"
+                                     + (item.location.map { " · \($0)" } ?? ""))
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                             Spacer()
-                            if !item.conflictsWith.isEmpty {
-                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).help("Overlaps another item")
+                            if item.startAt <= .now {
+                                Text("Now").font(.caption.weight(.semibold)).foregroundStyle(.red)
+                            } else if !item.conflictsWith.isEmpty {
+                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                                    .help("Overlaps another item")
                             }
                         }
                     }
                 }
             }
-            if let free = summary?.freeSlots, !free.isEmpty {
-                let total = free.reduce(0) { $0 + $1.minutes }
-                Text("Free time left today: \(total / 60)h \(total % 60)m across \(free.count) block\(free.count == 1 ? "" : "s")")
-                    .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                if earlier > 0 { Text("\(earlier) earlier today").font(.caption).foregroundStyle(.secondary) }
+                if upcoming.count > 4 { Text("· \(upcoming.count - 4) more").font(.caption).foregroundStyle(.secondary) }
+                Spacer()
+                if freeLeft > 0 {
+                    Label("\(hours(freeLeft)) free left", systemImage: "circle.fill").font(.caption).foregroundStyle(.green)
+                        .labelStyle(.titleAndIcon)
+                }
             }
-            Button("Open schedule") { openSection(.schedule) }.buttonStyle(.link)
         }
     }
 
-    private var attentionCard: some View {
-        Card(title: "Tasks that need attention", icon: "bolt") {
+    private var focusCard: some View {
+        Card(title: "Needs attention", icon: "bolt", fillHeight: true, actionTitle: "Tasks", action: { openSection(.tasks) }) {
             let items = summary?.attention ?? []
             if items.isEmpty {
-                Text((summary?.taskCounts.open ?? 0) == 0 ? "No open tasks. Add one with ⌘N." : "Nothing urgent. Nice work.")
-                    .foregroundStyle(.secondary)
+                CardEmpty(icon: "checkmark.seal",
+                          text: (summary?.taskCounts.open ?? 0) == 0 ? "No open tasks." : "Nothing urgent. Nice work.")
             } else {
                 VStack(spacing: 6) {
-                    ForEach(items) { task in
+                    ForEach(items.prefix(5)) { task in
                         TaskRow(task: task) { complete(task) }
-                        if task.id != items.last?.id { Divider() }
+                        if task.id != items.prefix(5).last?.id { Divider() }
                     }
                 }
             }
-            Button("View all tasks") { openSection(.tasks) }.buttonStyle(.link)
         }
     }
 
+    // MARK: Charts
+
+    private var busyCard: some View {
+        Card(title: "Busy hours", icon: "chart.bar.fill", fillHeight: true) {
+            if let w = week {
+                let total = w.days.reduce(0) { $0 + $1.scheduledMinutes }
+                Text("\(hours(total)) scheduled this week").font(.caption).foregroundStyle(.secondary)
+                WeekBusyChart(days: w.days).frame(height: 130)
+            } else { ProgressView() }
+        }
+    }
+
+    private var tasksDoneCard: some View {
+        Card(title: "Tasks done", icon: "checkmark.circle", fillHeight: true) {
+            if let w = week {
+                Text("\(w.tasksCompleted) done · \(w.tasksCreated) added this week").font(.caption).foregroundStyle(.secondary)
+                WeekTasksChart(days: w.days).frame(height: 130)
+            } else { ProgressView() }
+        }
+    }
+
+    private var tasksDonutCard: some View {
+        Card(title: "Open tasks", icon: "tray.full", fillHeight: true, actionTitle: "All", action: { openSection(.tasks) }) {
+            if openTasks.isEmpty {
+                CardEmpty(icon: "tray", text: "No open tasks.")
+            } else {
+                let order: [(Priority, String, Color)] = [(.urgent, "Urgent", .red), (.high, "High", .orange),
+                                                          (.medium, "Medium", .blue), (.low, "Low", .gray)]
+                let slices = order.compactMap { p, name, color -> DonutChart.Slice? in
+                    let n = openTasks.filter { $0.priority == p }.count
+                    return n == 0 ? nil : DonutChart.Slice(label: name, value: Double(n), color: color)
+                }
+                DonutChart(slices: slices, center: "\(openTasks.count)", centerLabel: "open")
+                let withDate = openTasks.filter { $0.dueAt != nil }.count
+                Text("\(withDate) with a due date · \(openTasks.count - withDate) without")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var habitHeatmapCard: some View {
+        Card(title: "Habit streaks", icon: "square.grid.3x3.fill", fillHeight: true, actionTitle: "Habits", action: { openSection(.habits) }) {
+            if habitDays.allSatisfy({ $0.total == 0 }) {
+                CardEmpty(icon: "flame", text: "Check off habits to fill this in.")
+            } else {
+                let active = habitDays.filter { $0.total > 0 }
+                let rate = active.isEmpty ? 0 : Double(active.reduce(0) { $0 + $1.completed }) / Double(active.reduce(0) { $0 + $1.total })
+                Text("\(Int(rate * 100))% of habits done over the last 5 weeks").font(.caption).foregroundStyle(.secondary)
+                HabitHeatmap(days: habitDays)
+            }
+        }
+    }
+
+    private var gradesCard: some View {
+        Card(title: "Course grades", icon: "graduationcap", fillHeight: true, actionTitle: "Academics", action: { openSection(.academics) }) {
+            GradesChart(rows: grades)
+        }
+    }
+
+    private func timeByCalendarCard(_ w: WeekReport) -> some View {
+        let palette: [Color] = [.blue, .purple, .orange, .teal, .pink, .yellow, .green, .gray]
+        let sorted = w.minutesByCategory.sorted { $0.value > $1.value }
+        let top = Array(sorted.prefix(6))
+        let rest = sorted.dropFirst(6).reduce(0) { $0 + $1.value }
+        var slices = top.enumerated().map { i, kv in
+            DonutChart.Slice(label: kv.key.contains("@") || kv.key.first?.isUppercase == true ? kv.key : kv.key.capitalized,
+                             value: Double(kv.value), color: palette[i % palette.count])
+        }
+        if rest > 0 { slices.append(.init(label: "Other", value: Double(rest), color: .gray)) }
+        let total = sorted.reduce(0) { $0 + $1.value }
+        return Card(title: "Where your time goes", icon: "chart.pie", fillHeight: true) {
+            DonutChart(slices: slices, center: hours(total), centerLabel: "this week",
+                       format: { hours(Int($0)) })
+            Text("Busy time from your calendars (all-day and “free” events not counted).")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: Lists
+
     private var habitsCard: some View {
-        Card(title: "Habits", icon: "flame") {
+        Card(title: "Habits today", icon: "flame", fillHeight: true) {
             let today = summary?.habits ?? []
             if today.isEmpty {
-                Text("No habits yet.").foregroundStyle(.secondary)
+                CardEmpty(icon: "flame", text: "No habits yet.")
             } else {
                 let done = today.filter(\.stats.doneToday).count
                 ProgressView(value: Double(done), total: Double(today.count)) {
-                    Text("\(done) of \(today.count) done today").font(.caption)
+                    Text("\(done) of \(today.count) done").font(.caption).foregroundStyle(.secondary)
                 }
+                .tint(.green)
                 VStack(spacing: 6) {
                     ForEach(today) { h in
                         HabitCheckRow(habit: h.asHabit, onEdit: { editingHabit = h.asHabit })
                     }
                 }
             }
-            Button("Open habits") { openSection(.habits) }.buttonStyle(.link)
         }
     }
 
-    private var assignmentsCard: some View {
-        Card(title: "Upcoming assignments", icon: "graduationcap") {
-            let items = summary?.assignments ?? []
-            if items.isEmpty {
-                Text("Nothing due in the next two weeks.").foregroundStyle(.secondary)
+    private var goalsCard: some View {
+        Card(title: "Goals", icon: "target", fillHeight: true, actionTitle: "Goals", action: { openSection(.goals) }) {
+            let active = goals.filter { !$0.completed }
+            if active.isEmpty {
+                CardEmpty(icon: "target", text: goals.isEmpty ? "No goals yet." : "All goals reached!")
             } else {
-                VStack(spacing: 4) { ForEach(items) { AssignmentRow(assignment: $0, showCourse: true) } }
-            }
-            Button("Open school") { openSection(.school) }.buttonStyle(.link)
-        }
-    }
-
-    private var weekCard: some View {
-        Card(title: "Insights · this week", icon: "chart.bar") {
-            if let w = week {
-                HStack(spacing: 18) {
-                    insight("\(w.tasksCompleted)", "tasks done", trend(w.tasksCompleted, w.previousWeekTasksCompleted))
-                    insight("\(Int(w.habitCompletionRate * 100))%", "habit days", nil)
-                    insight(hours(w.minutesByCategory["study"] ?? 0), "studying", nil)
-                    insight("\(w.assignmentsCompleted)", "assignments done", nil)
-                }
-                Chart {
-                    ForEach(w.days, id: \.day) { d in
-                        BarMark(x: .value("Day", DayString.date(d.day) ?? .now, unit: .day),
-                                y: .value("Tasks", d.tasksCompleted))
-                            .foregroundStyle(by: .value("Series", "Tasks done"))
-                        if d.habitsTotal > 0 {
-                            LineMark(x: .value("Day", DayString.date(d.day) ?? .now, unit: .day),
-                                     y: .value("Habits", Double(d.habitsDone)))
-                                .foregroundStyle(by: .value("Series", "Habits done"))
-                                .symbol(.circle)
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(active.prefix(4)) { g in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(g.title).lineLimit(1)
+                                Spacer()
+                                Text("\(Int(g.progress))%").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                            ProgressView(value: min(100, max(0, g.progress)), total: 100).tint(.indigo)
+                            if let d = g.targetDate.flatMap(DayString.date) {
+                                Text("by \(AppTime.style(.dateTime.month(.abbreviated).day()).format(d))")
+                                    .font(.caption2).foregroundStyle(.tertiary)
+                            }
                         }
                     }
                 }
-                .chartForegroundStyleScale(["Tasks done": Color.accentColor, "Habits done": Color.green])
-                .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: AppTime.style(.dateTime.weekday(.abbreviated))) } }
-                .frame(height: 130)
-                if !w.minutesByCategory.isEmpty {
-                    Text("Scheduled: " + w.minutesByCategory.sorted { $0.value > $1.value }
-                        .map { "\($0.key.capitalized) \(hours($0.value))" }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                if let best = w.bestHabit {
-                    Text("Most consistent habit: \(best)" + (w.habitToFocusOn.map { ". Could use some love: \($0)." } ?? "."))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Button("Ask for a weekly report") { openSection(.assistant) }.buttonStyle(.link)
+            }
+        }
+    }
+
+    private var deadlinesCard: some View {
+        Card(title: "Upcoming deadlines", icon: "graduationcap", fillHeight: true, actionTitle: "School", action: { openSection(.school) }) {
+            let items = summary?.assignments ?? []
+            if items.isEmpty {
+                CardEmpty(icon: "checkmark.circle", text: "Nothing due in the next two weeks.")
             } else {
-                ProgressView()
+                VStack(spacing: 4) { ForEach(items.prefix(5)) { AssignmentRow(assignment: $0, showCourse: true) } }
             }
         }
     }
 
-    private func insight(_ value: String, _ label: String, _ trend: String?) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value).font(.title3.weight(.semibold)).monospacedDigit()
-                if let trend { Text(trend).font(.caption).foregroundStyle(.secondary) }
-            }
-            Text(label).font(.caption).foregroundStyle(.secondary)
-        }
-    }
-
-    private func trend(_ now: Int, _ before: Int) -> String? {
-        guard before > 0 || now > 0 else { return nil }
-        return now == before ? "= last wk" : now > before ? "↑ from \(before)" : "↓ from \(before)"
-    }
-
-    private func hours(_ minutes: Int) -> String {
-        minutes < 60 ? "\(minutes)m" : String(format: "%.1fh", Double(minutes) / 60)
-    }
+    // MARK: System
 
     private var aiCard: some View {
-        Card(title: "AI assistant", icon: "sparkles") {
+        Card(title: "AI assistant", icon: "sparkles", fillHeight: true) {
             if let s = aiStatus {
                 HStack(spacing: 8) {
                     StatusDot(ok: s.reachable && s.modelAvailable)
-                    Text(s.reachable ? (s.modelAvailable ? "Running · \(s.model)" : "Running · model “\(s.model)” missing")
-                                     : "Not running")
-                        .font(.headline)
+                    Text(s.reachable ? (s.modelAvailable ? "Running" : "Model missing") : "Not running").font(.headline)
                 }
+                Text(s.reachable ? s.model + (s.modelAvailable ? "" : " isn't installed in Ollama")
+                                 : "Start Ollama to chat with the assistant.")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 if let err = s.error, s.reachable { Text(err).font(.caption).foregroundStyle(.secondary) }
             } else {
                 HStack { ProgressView().controlSize(.small); Text("Checking Ollama…").foregroundStyle(.secondary) }
             }
             if let aiError { ErrorBanner(message: aiError) { self.aiError = nil } }
+            Spacer(minLength: 0)
             HStack(spacing: 8) {
-                Button("Open chat") { openSection(.assistant) }
+                powerButton
                 Button(checkingAI ? "Checking…" : "Recheck") { Task { await checkAI() } }
                     .disabled(checkingAI || ollamaAction != nil)
-                powerButton
+                Spacer()
+                Button { aiHelp.toggle() } label: { Image(systemName: "questionmark.circle") }
+                    .buttonStyle(.borderless).help("How to start the AI manually")
+                    .popover(isPresented: $aiHelp, arrowEdge: .bottom) { aiHelpText }
             }
-            DisclosureGroup("How to start the AI manually") {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("sudoAI's AI runs in **Ollama**, a separate app on your Mac.")
-                    Text("**1.** Open **Ollama** from Applications (or Spotlight: ⌘ Space, type “Ollama”). A llama icon appears in the menu bar.")
-                    Text("**2.** Or in Terminal run `ollama serve` and leave that window open.")
-                    Text("**3.** Back here, click **Recheck**. The first answer can take a little longer while the model loads.")
-                    Text("**Model missing?** In Terminal: `ollama list` shows installed models; choose one in Settings → AI, or download yours with `ollama pull \(aiStatus?.model ?? "qwen3.5:9b")` (large download).")
-                    Text("**Not installed?** Download it from ollama.com/download.")
-                    Text("To stop it: click **Kill**, or quit Ollama from its menu-bar icon.")
-                }
-                .font(.callout).foregroundStyle(.secondary)
-                .textSelection(.enabled)
-                .padding(.top, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .font(.callout)
         }
+    }
+
+    private var aiHelpText: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("How to start the AI manually").font(.headline)
+            Text("sudoAI's AI runs in **Ollama**, a separate app on your Mac.")
+            Text("**1.** Open **Ollama** from Applications (or Spotlight: ⌘ Space, type “Ollama”). A llama icon appears in the menu bar.")
+            Text("**2.** Or in Terminal run `ollama serve` and leave that window open.")
+            Text("**3.** Back here, click **Recheck**. The first answer can take a little longer while the model loads.")
+            Text("**Model missing?** In Terminal: `ollama list` shows installed models; choose one in Settings → AI, or download yours with `ollama pull \(aiStatus?.model ?? "qwen3.5:9b")` (large download).")
+            Text("**Not installed?** Download it from ollama.com/download.")
+        }
+        .font(.callout)
+        .textSelection(.enabled)
+        .padding(16)
+        .frame(width: 380, alignment: .leading)
     }
 
     /// The Telegram bot in its own box: disconnecting it leaves the assistant in the app untouched.
     private var telegramCard: some View {
-        Card(title: "Telegram bot", icon: "paperplane") {
+        Card(title: "Telegram bot", icon: "paperplane", fillHeight: true) {
             if let t = telegram {
                 HStack(spacing: 8) {
                     StatusDot(ok: t.configured && t.running && t.error == nil)
-                    Text(!t.configured ? "Not set up" : t.running ? "Connected · @\(t.botUsername ?? "bot")" : "Disconnected")
-                        .font(.headline)
+                    Text(!t.configured ? "Not set up" : t.running ? "Connected" : "Disconnected").font(.headline)
                 }
                 Text(!t.configured ? "Add your bot token in Settings → Telegram."
-                     : t.running ? (t.paused ? "Paused: only you get answers." : "Answers in Telegram while sudoAI is open.")
-                     : "Nobody gets answers in Telegram. The assistant in this app still works.")
-                    .font(.caption).foregroundStyle(.secondary)
-                if let e = t.error, t.configured { Text(e).font(.caption).foregroundStyle(.orange) }
+                     : t.running ? "@\(t.botUsername ?? "bot")" + (t.paused ? " · paused: only you get answers" : " answers in Telegram")
+                     : "Nobody gets answers in Telegram. The assistant here still works.")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                if let e = t.error, t.configured { Text(e).font(.caption).foregroundStyle(.orange).lineLimit(2) }
+                Spacer(minLength: 0)
                 HStack(spacing: 8) {
                     if !t.configured {
-                        Button("Open Settings") { openSection(.settings) }
+                        Button("Set up") { openSection(.settings) }
                     } else if t.running {
                         Button(telegramBusy ? "Disconnecting…" : "Disconnect", role: .destructive) {
                             Task { await setTelegram(false) }
@@ -313,6 +387,31 @@ struct DashboardView: View {
         defer { telegramBusy = false }
         do { telegram = try await api?.put("/telegram/enabled", Body(enabled: on)) }
         catch { self.error = error.localizedDescription }
+    }
+
+    // MARK: Helpers
+
+    /// Free time still ahead today (the backend's free blocks include hours that have already passed).
+    private var freeLeft: Int {
+        (summary?.freeSlots ?? []).reduce(0) { sum, f in
+            guard let a = f.start, let b = f.end else { return sum }
+            return sum + max(0, Int(b.timeIntervalSince(max(a, .now)) / 60))
+        }
+    }
+
+    private func itemColor(_ item: ScheduleItem) -> Color {
+        item.isGoogle ? Color(hex: item.color) : item.isClass ? .blue : .orange
+    }
+
+    private func trend(_ now: Int, _ before: Int) -> String? {
+        guard before > 0 || now > 0 else { return nil }
+        return now == before ? "same as last week" : now > before ? "↑ from \(before) last week" : "↓ from \(before) last week"
+    }
+
+    private func hours(_ minutes: Int) -> String {
+        if minutes < 60 { return "\(minutes)m" }
+        let h = minutes / 60, m = minutes % 60
+        return m == 0 ? "\(h)h" : "\(h)h \(m)m"
     }
 
     @ViewBuilder private var powerButton: some View {
@@ -376,6 +475,19 @@ struct DashboardView: View {
             userName = settings?.general.userName
             ollamaURL = settings?.ai.ollamaUrl
             error = nil
+            // Extra charts: each is optional, so one failing never blanks the dashboard.
+            async let t: [TaskItem] = api.get("/tasks")
+            async let hc: [DayCompletion] = api.get("/habits/completion", query: ["days": "35"])
+            async let g: [Goal] = api.get("/goals")
+            async let gr: AcadGrades = api.get("/academic/grades")
+            openTasks = ((try? await t) ?? []).filter { $0.status != .completed }
+            habitDays = (try? await hc) ?? []
+            goals = (try? await g) ?? []
+            grades = ((try? await gr)?.courses ?? []).compactMap { c in
+                guard let pct = c.currentPercent ?? c.canvasCurrentScore?.percent ?? c.pointsPercent else { return nil }
+                return GradesChart.Row(course: GradesChart.shortName(c.course), percent: pct,
+                                       letter: c.currentLetter ?? c.canvasCurrentScore?.grade)
+            }
         } catch is CancellationError {
         } catch { self.error = error.localizedDescription }
     }

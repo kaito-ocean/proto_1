@@ -5,15 +5,33 @@ struct Card<Content: View>: View {
     var title: String?
     var icon: String?
     var fillHeight = false  // stretch to the row's height (e.g. a row of equal stat cards)
+    var actionTitle: String? = nil  // a small button at the right of the title, e.g. "Open"
+    var action: (() -> Void)? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let title {
-                Label {
-                    Text(title).font(.headline)
-                } icon: {
-                    if let icon { Image(systemName: icon).foregroundStyle(.secondary) }
+            if title != nil || actionTitle != nil {
+                HStack(alignment: .firstTextBaseline) {
+                    if let title {
+                        Label {
+                            Text(title).font(.headline)
+                        } icon: {
+                            if let icon { Image(systemName: icon).foregroundStyle(.secondary) }
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    if let actionTitle, let action {
+                        Button(action: action) {
+                            HStack(spacing: 2) {
+                                Text(actionTitle)
+                                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                            }
+                            .font(.callout)
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(Color.accentColor)
+                    }
                 }
             }
             content
