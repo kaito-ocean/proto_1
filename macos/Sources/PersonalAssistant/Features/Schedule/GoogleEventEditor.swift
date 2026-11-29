@@ -73,6 +73,7 @@ struct GoogleEventEditor: View {
     @State private var confirmDelete = false
     @State private var saving = false
     @State private var error: String?
+    @State private var prefilled = false  // don't treat the initial fill as the user moving the start
 
     private var isEdit: Bool { detail != nil }
     private var isRecurring: Bool { detail?.recurringEventId != nil }
@@ -101,6 +102,20 @@ struct GoogleEventEditor: View {
                 } else {
                     DatePicker("Starts", selection: $startAt)
                     DatePicker("Ends", selection: $endAt, in: startAt.addingTimeInterval(60)...)
+                    LabeledContent("Duration") {
+                        Picker("Duration", selection: Binding(
+                            get: { Int(endAt.timeIntervalSince(startAt) / 60) },
+                            set: { endAt = startAt.addingTimeInterval(Double($0 * 60)) })) {
+                            let current = Int(endAt.timeIntervalSince(startAt) / 60)
+                            if ![15, 30, 45, 60, 90, 120, 180, 240].contains(current) {
+                                Text(DurationText.text(seconds: current * 60)).tag(current)
+                            }
+                            ForEach([15, 30, 45, 60, 90, 120, 180, 240], id: \.self) { m in
+                                Text(DurationText.text(seconds: m * 60)).tag(m)
+                            }
+                        }
+                        .labelsHidden().fixedSize()
+                    }
                 }
                 if !conflicts.isEmpty {
                     Label("Overlaps: " + conflicts.joined(separator: ", "), systemImage: "exclamationmark.triangle")
@@ -151,7 +166,8 @@ struct GoogleEventEditor: View {
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
-        .frame(width: 500)
+        .frame(width: 580)
+        .frame(minHeight: 620, idealHeight: 720)
         .sheetTitle(isEdit ? "Edit Event" : "New Event")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -180,7 +196,10 @@ struct GoogleEventEditor: View {
             }
         } message: { Text("It's removed from Google Calendar\(detail?.attendees.isEmpty == false ? " and guests are notified" : "").") }
         .onAppear(perform: prefill)
-        .onChange(of: startAt) { old, new in endAt = new.addingTimeInterval(endAt.timeIntervalSince(old)) }
+        .onChange(of: startAt) { old, new in
+            // Moving the start keeps the duration (but not while the sheet fills itself in).
+            if prefilled { endAt = new.addingTimeInterval(max(60, endAt.timeIntervalSince(old))) }
+        }
         .onChange(of: startDay) { _, new in if endDay < new { endDay = new } }
         .task(id: "\(startAt)|\(endAt)|\(allDay)") { await checkConflicts() }
     }
@@ -188,6 +207,7 @@ struct GoogleEventEditor: View {
     // MARK: Setup
 
     private func prefill() {
+        defer { Task { @MainActor in prefilled = true } }
         let cal = AppTime.calendar
         calendarId = calendars.first(where: { $0.primary && $0.writable })?.id ?? calendars.first(where: \.writable)?.id ?? Self.localCalendar
         guard let d = detail else {

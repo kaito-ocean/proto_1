@@ -436,6 +436,7 @@ struct EventEditor: View {
     @State private var courses: [Course] = []
     @State private var error: String?
     @State private var confirmDelete = false
+    @State private var prefilled = false
 
     static let categories = ["study", "class", "workout", "work", "personal", "other"]
 
@@ -458,7 +459,8 @@ struct EventEditor: View {
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
+        .frame(width: 560)
+        .frame(minHeight: 520, idealHeight: 580)
         .sheetTitle(event == nil ? "New Event" : "Edit Event")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -476,8 +478,8 @@ struct EventEditor: View {
             Button("Delete", role: .destructive) { if let event { Task { await delete(event) } } }
         } message: { Text("This can't be undone.") }
         .onChange(of: input.startAt) { old, new in
-            // Moving the start keeps the duration.
-            input.endAt = new.addingTimeInterval(input.endAt.timeIntervalSince(old))
+            // Moving the start keeps the duration (not while the sheet fills itself in).
+            if prefilled { input.endAt = new.addingTimeInterval(max(60, input.endAt.timeIntervalSince(old))) }
         }
         .task {
             courses = (try? await api?.get("/courses")) ?? []
@@ -488,6 +490,8 @@ struct EventEditor: View {
                 input.startAt = start
                 input.endAt = start.addingTimeInterval(3600)
             }
+            try? await Task.sleep(for: .milliseconds(50))
+            prefilled = true
         }
     }
 
