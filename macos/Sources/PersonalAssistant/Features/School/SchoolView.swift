@@ -202,7 +202,6 @@ struct ClassPage: View {
                 }
             }
             .padding(Layout.page)
-            .frame(maxWidth: 900, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .task(id: "\(course.id)|\(events.dataVersion)") { await load() }
@@ -217,16 +216,31 @@ struct ClassPage: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Text(course.name).font(.title2.weight(.semibold))
-                    if course.canvasCourseId != nil { CanvasBadge() }
+        let open = assignments.filter { !$0.completed }
+        let next = open.compactMap(\.dueAt).filter { $0 > .now }.min()
+        let overdue = open.filter(\.isOverdue).count
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(course.name).font(.title2.weight(.semibold))
+                        if course.canvasCourseId != nil { CanvasBadge() }
+                    }
+                    Text([course.professor, Term(course.semester).raw.isEmpty ? nil : Term(course.semester).label]
+                        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                        .foregroundStyle(.secondary)
+                    if let d = course.description, !d.isEmpty { Text(d).font(.callout).foregroundStyle(.secondary).lineLimit(3) }
                 }
-                Text([course.professor, Term(course.semester).raw.isEmpty ? nil : Term(course.semester).label]
-                    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                    .foregroundStyle(.secondary)
-                if let d = course.description, !d.isEmpty { Text(d).font(.callout).foregroundStyle(.secondary).lineLimit(3) }
+                Spacer()
+                Button { editingCourse = true } label: { Label("Edit", systemImage: "pencil") }
+                    .help("Edit class: name, professor, term, class times")
+            }
+            HStack(spacing: 28) {
+                stat("\(open.count)", "open")
+                stat("\(assignments.count - open.count)", "completed")
+                stat("\(overdue)", "overdue", color: overdue > 0 ? .red : .primary)
+                stat(next.map { $0.relativeDue } ?? "—", "next due")
+                Spacer()
                 if let meetings = course.schedule, !meetings.isEmpty {
                     HStack(spacing: 6) {
                         ForEach(meetings) {
@@ -237,8 +251,16 @@ struct ClassPage: View {
                     }
                 }
             }
-            Spacer()
-            Button { editingCourse = true } label: { Image(systemName: "pencil") }.help("Edit class")
+        }
+        .padding(16)
+        .background(Theme.background, in: RoundedRectangle(cornerRadius: Layout.radius))
+        .overlay(RoundedRectangle(cornerRadius: Layout.radius).strokeBorder(Theme.line))
+    }
+
+    private func stat(_ value: String, _ label: String, color: Color = .primary) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(value).font(.headline.monospacedDigit()).foregroundStyle(color).lineLimit(1)
+            Text(label).font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -256,8 +278,15 @@ struct ClassPage: View {
         }
         let shown = assignments.filter { showDone || !$0.completed }
         if shown.isEmpty {
-            EmptyState(icon: "checklist", title: assignments.isEmpty ? "No assignments or exams yet" : "All done here",
-                       message: assignments.isEmpty ? "Add them with Add, or sync from Canvas." : nil)
+            if assignments.isEmpty {
+                EmptyState(icon: "checklist", title: "No assignments or exams yet",
+                           message: "Add them with Add, or sync them from Canvas in Settings → Academics & Canvas.")
+            } else {
+                let done = assignments.filter(\.completed).count
+                EmptyState(icon: "checkmark.seal", title: "Nothing open — you're all caught up",
+                           message: "\(done) completed assignment\(done == 1 ? "" : "s") in this class.",
+                           actionTitle: "Show completed") { showDone = true }
+            }
         } else {
             VStack(spacing: 0) {
                 ForEach(shown) { a in
@@ -519,12 +548,15 @@ struct AssignmentEditor: View {
 /// Marks School items copied from Canvas. Canvas keeps them up to date; your own edits are kept until Canvas
 /// changes that field.
 struct CanvasBadge: View {
+    @Environment(\.backgroundProminence) private var prominence  // .increased on a selected list row
+
     var body: some View {
+        let selected = prominence == .increased
         Text("Canvas")
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 5).padding(.vertical, 1)
-            .background(Color.red.opacity(0.15), in: Capsule())
-            .foregroundStyle(.red)
+            .background(selected ? Color.white.opacity(0.25) : Color.red.opacity(0.15), in: Capsule())
+            .foregroundStyle(selected ? Color.white : Color.red)
             .help("Copied from Canvas and kept up to date. Your edits here stay until Canvas changes that field. Nothing is ever changed in Canvas.")
     }
 }
