@@ -45,13 +45,21 @@ enum OllamaControl {
         }
     }
 
+    /// Quit Ollama for real. The Ollama app ignores a normal Quit request (it answers "User canceled") and, while
+    /// it keeps running, restarts its server whenever anything checks on it — which made the AI "turn itself on"
+    /// when sudoAI opened or the AI Assistant tab checked its status. So: ask nicely, then force-quit the app,
+    /// then stop any server left over (also one started from Terminal).
     static func stop() async {
-        for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID) {
-            app.terminate()
+        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+        for app in apps { app.terminate() }
+        for _ in 0..<15 where apps.contains(where: { !$0.isTerminated }) {
+            try? await Task.sleep(for: .milliseconds(100))
         }
-        try? await Task.sleep(for: .seconds(1.5))
-        // Started from Terminal (`ollama serve`)? Stop that too.
+        for app in apps where !app.isTerminated { app.forceTerminate() }
+        try? await Task.sleep(for: .milliseconds(500))
         for pid in serverPIDs() { kill(pid, SIGTERM) }
+        try? await Task.sleep(for: .seconds(1))
+        for pid in serverPIDs() { kill(pid, SIGKILL) }  // still there after a second: make sure it's gone
     }
 
     /// PIDs of `ollama serve` processes owned by this user.
