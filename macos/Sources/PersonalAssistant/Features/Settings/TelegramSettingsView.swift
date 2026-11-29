@@ -178,8 +178,10 @@ struct TelegramSettingsSection: View {
     }
 
     private func removeToken() async {
-        do { try await api?.delete("/telegram/token") } catch { self.error = error.localizedDescription }
-        KeychainStore.delete(.telegramBotToken)
+        do {
+            try await api?.delete("/telegram/token")
+            KeychainStore.delete(.telegramBotToken)  // only after the backend let go of it, so both stay in step
+        } catch { self.error = error.localizedDescription }
         await load()
     }
 

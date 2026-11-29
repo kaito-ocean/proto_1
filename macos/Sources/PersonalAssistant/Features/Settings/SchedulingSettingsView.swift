@@ -103,7 +103,7 @@ struct SchedulingSettingsSection: View {
                         }
                     }
                 }
-                Stepper("Default event length: \(b.wrappedValue.defaultDurationMin) min", value: b.defaultDurationMin, in: 15...480, step: 15)
+                Stepper("Default event length: \(b.wrappedValue.defaultDurationMin) min", value: b.defaultDurationMin, in: 5...720, step: 5)
                 Stepper("Buffer between activities: \(b.wrappedValue.bufferMin) min", value: b.bufferMin, in: 0...60, step: 5)
                 Stepper("Shortest useful free block: \(b.wrappedValue.minFreeMin) min", value: b.minFreeMin, in: 10...240, step: 5)
                 Toggle("Ask before the assistant creates events", isOn: b.confirmBeforeCreating)

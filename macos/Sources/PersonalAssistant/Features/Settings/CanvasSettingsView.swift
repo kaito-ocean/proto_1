@@ -170,8 +170,8 @@ struct CanvasSettingsSection: View {
         do {
             let s: CanvasStatus? = try await api?.deleting("/canvas/credentials", query: ["forget_data": forget ? "true" : "false"])
             status = s
+            KeychainStore.delete(.canvasCredentials)  // only after the backend removed them
         } catch { self.error = error.localizedDescription }
-        KeychainStore.delete(.canvasCredentials)
         tokenField = ""
         info = nil
         await refresh(live: false)

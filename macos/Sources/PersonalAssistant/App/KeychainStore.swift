@@ -15,6 +15,18 @@ enum KeychainStore {
         case canvasCredentials = "canvas-credentials"        // {"base_url", "token"} for Canvas LMS
     }
 
+    /// Whether a secret is saved, without reading it (Settings → Privacy shows only this).
+    static func exists(_ account: Account) -> Bool {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account.rawValue,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
+    }
+
     static func read(_ account: Account) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,

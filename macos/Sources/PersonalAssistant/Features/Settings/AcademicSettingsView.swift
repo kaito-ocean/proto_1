@@ -19,6 +19,13 @@ struct AcademicSettingsSection: View {
                     Text("Remind me about deadlines and exams")
                     TextField("days before", text: $reminderText, prompt: Text("7, 3, 1, 0"))
                         .frame(width: 110).onSubmit { saveReminderDays() }
+                        .onChange(of: reminderText) {  // also saves when you click away (no Return needed)
+                            let text = reminderText
+                            Task {
+                                try? await Task.sleep(for: .milliseconds(900))
+                                if text == reminderText { saveReminderDays() }
+                            }
+                        }
                     Text("days before").foregroundStyle(.secondary)
                 }
                 Toggle("Remind about overdue assignment steps", isOn: bind(\.remindMilestones))

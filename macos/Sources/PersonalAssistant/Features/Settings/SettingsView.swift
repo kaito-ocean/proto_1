@@ -1,17 +1,172 @@
 import AppKit
 import SwiftUI
 
+/// Settings, by category: a sidebar of pages, each a short grouped form. Every control keeps its own backend
+/// call and saves on its own (only the AI connection has an explicit Save, so a typo can't break chat).
 struct SettingsView: View {
-    @Environment(\.api) private var api
-    @Environment(BackendManager.self) private var backend
-    @AppStorage("appearance") private var appearance = Appearance.dark.rawValue
+    enum Page: String, CaseIterable, Identifiable {
+        case general = "General", ai = "AI Assistant", assistant = "Daily Assistant", notifications = "Notifications",
+             calendar = "Calendar & Scheduling", academics = "Academics & Canvas", notion = "Notion", telegram = "Telegram",
+             programs = "Programs", data = "Data & Storage", privacy = "Privacy & Security", about = "About"
+        var id: String { rawValue }
+        var icon: String {
+            switch self {
+            case .general: "gearshape"
+            case .ai: "sparkles"
+            case .assistant: "sun.max"
+            case .notifications: "bell"
+            case .calendar: "calendar"
+            case .academics: "graduationcap"
+            case .notion: "doc.text"
+            case .telegram: "paperplane"
+            case .programs: "app.badge.checkmark"
+            case .data: "externaldrive"
+            case .privacy: "lock.shield"
+            case .about: "info.circle"
+            }
+        }
+        static let groups: [(String, [Page])] = [
+            ("App", [.general, .ai, .assistant, .notifications]),
+            ("Integrations", [.calendar, .academics, .notion, .telegram]),
+            ("System", [.programs, .data, .privacy, .about]),
+        ]
+    }
 
-    @State private var ai: AISettings?
-    @State private var savedAI: AISettings?
+    @AppStorage("settingsPage") private var page: Page = .general
+
+    var body: some View {
+        HSplitView {
+            List(selection: Binding(get: { page }, set: { if let p = $0 { page = p } })) {
+                ForEach(Page.groups, id: \.0) { title, pages in
+                    Section(title) {
+                        ForEach(pages) { p in Label(p.rawValue, systemImage: p.icon).tag(p) }
+                    }
+                }
+            }
+            .listStyle(.sidebar).themedScroll()
+            .frame(minWidth: 200, idealWidth: 220, maxWidth: 260)
+
+            Form {
+                switch page {
+                case .general: GeneralSettingsPage()
+                case .ai:
+                    AISettingsSection()
+                    MemorySettingsSection()
+                case .assistant: AssistantSettingsSection()
+                case .notifications: NotificationSettingsSection()
+                case .calendar:
+                    GoogleSettingsSection()
+                    SchedulingSettingsSection()
+                case .academics:
+                    CanvasSettingsSection()
+                    AcademicSettingsSection()
+                case .notion: NotionSettingsSection()
+                case .telegram: TelegramSettingsSection()
+                case .programs: ProgramsSettingsSection()
+                case .data: DataSettingsSection()
+                case .privacy: PrivacySettingsSection()
+                case .about: AboutSettingsSection()
+                }
+            }
+            .formStyle(.grouped)
+            .themedScroll()
+            .id(page)  // each page loads fresh
+            .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .navigationTitle("Settings")
+    }
+}
+
+/// A small "Saved" / error line shown next to the controls that changed.
+struct SaveStatus: View {
+    let message: String?
+    let error: String?
+    var body: some View {
+        if let error { ErrorBanner(message: error) }
+        else if let message { Label(message, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green) }
+    }
+}
+
+// MARK: - General
+
+private struct GeneralSettingsPage: View {
+    @Environment(\.api) private var api
+    @Environment(DataEvents.self) private var events
+    @AppStorage("appearance") private var appearance = Appearance.dark.rawValue
     @State private var general: GeneralSettings?
     @State private var savedGeneral: GeneralSettings?
-    @State private var backendVersion: String?
-    @Environment(DataEvents.self) private var events
+    @State private var message: String?
+    @State private var error: String?
+
+    var body: some View {
+        Section {
+            if let binding = Binding($general) {
+                TextField("Your name", text: Binding(get: { binding.wrappedValue.userName ?? "" },
+                                                     set: { binding.wrappedValue.userName = $0 }),
+                          prompt: Text("What should the assistant call you?"))
+                Picker("Time zone", selection: binding.timezone) {
+                    ForEach(TimeZone.knownTimeZoneIdentifiers.sorted(), id: \.self) { Text($0).tag($0) }
+                }
+                Picker("Date format", selection: binding.dateFormat) {
+                    ForEach(AppTime.Order.allCases, id: \.self) { Text(AppTime.example($0)).tag($0.rawValue) }
+                }
+                Picker("Week starts on", selection: binding.weekStart) {
+                    Text("Monday").tag("monday")
+                    Text("Sunday").tag("sunday")
+                }
+                SaveStatus(message: message, error: error)
+            } else {
+                ProgressView()
+            }
+        } header: {
+            Text("General")
+        } footer: {
+            Text("The assistant calls you by your name. Time zone, date format and week start apply to every screen. Changes save automatically.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .task {
+            do {
+                let s: AllSettings = try await api!.get("/settings")
+                general = s.general
+                savedGeneral = s.general
+            } catch { self.error = error.localizedDescription }
+        }
+        .task(id: general) {
+            guard let g = general, let saved = savedGeneral, g != saved else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            if Task.isCancelled { return }
+            await save(g)
+        }
+        Section("Appearance") {
+            Picker("Theme", selection: $appearance) {
+                ForEach(Appearance.allCases) { Text($0.label).tag($0.rawValue) }
+            }
+            .pickerStyle(.segmented)
+        }
+    }
+
+    private func save(_ g: GeneralSettings) async {
+        do {
+            var body = g
+            body.userName = g.userName ?? ""  // always send it, so clearing the field clears the name
+            let saved: GeneralSettings = try await api!.patch("/settings/general", body)
+            savedGeneral = saved
+            if general == g { general = saved }
+            events.applyTime(saved)
+            error = nil
+            message = "Saved"
+            try? await Task.sleep(for: .seconds(2))
+            if message == "Saved" { message = nil }
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+// MARK: - AI
+
+private struct AISettingsSection: View {
+    @Environment(\.api) private var api
+    @State private var ai: AISettings?
+    @State private var savedAI: AISettings?
     @State private var models: [OllamaModel] = []
     @State private var status: AIStatus?
     @State private var testing = false
@@ -19,39 +174,7 @@ struct SettingsView: View {
     @State private var error: String?
 
     var body: some View {
-        Form {
-            if let error { ErrorBanner(message: error) { self.error = nil } }
-            if let message { Text(message).foregroundStyle(.green) }
-            aiSection
-            generalSection
-            Section("Appearance") {
-                Picker("Theme", selection: $appearance) {
-                    ForEach(Appearance.allCases) { Text($0.label).tag($0.rawValue) }
-                }
-                .pickerStyle(.segmented)
-            }
-            AssistantSettingsSection()
-            AcademicSettingsSection()
-            NotificationSettingsSection()
-            MemorySettingsSection()
-            GoogleSettingsSection()
-            SchedulingSettingsSection()
-            CanvasSettingsSection()
-            NotionSettingsSection()
-            TelegramSettingsSection()
-            ProgramsSettingsSection()
-            backendSection
-        }
-        .formStyle(.grouped)
-        .themedScroll()
-        .navigationTitle("Settings")
-        .task { await load() }
-    }
-
-    // MARK: AI
-
-    @ViewBuilder private var aiSection: some View {
-        Section("AI (Ollama)") {
+        Section {
             if let binding = Binding($ai) {
                 TextField("Ollama server URL", text: binding.ollamaUrl)
                 Picker("Model", selection: binding.model) {
@@ -64,29 +187,37 @@ struct SettingsView: View {
                 }
                 LabeledContent("Temperature") {
                     HStack {
-                        Slider(value: binding.temperature, in: 0...1.5, step: 0.1)
+                        Slider(value: binding.temperature, in: 0...2, step: 0.1)
                         Text(String(format: "%.1f", binding.wrappedValue.temperature)).monospacedDigit().frame(width: 32)
                     }
                 }
                 Stepper("Max response length: \(binding.wrappedValue.maxTokens) tokens",
-                        value: binding.maxTokens, in: 256...8192, step: 256)
+                        value: binding.maxTokens, in: 64...16384, step: 256)
                 Picker("Context window", selection: binding.contextLength) {
+                    if ![4096, 8192, 16384, 32768].contains(binding.wrappedValue.contextLength) {
+                        Text("\(binding.wrappedValue.contextLength) tokens").tag(binding.wrappedValue.contextLength)
+                    }
                     ForEach([4096, 8192, 16384, 32768], id: \.self) { Text("\($0 / 1024)K tokens").tag($0) }
                 }
                 Toggle("Thinking mode (slower, better for hard problems)", isOn: binding.think)
-                Text("The assistant's tools and your notes need room: 16K is recommended. Larger windows use more memory; on a 16 GB Mac, stay at 16K or below.")
-                    .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     connectionStatus
                     Spacer()
                     Button(testing ? "Testing…" : "Test Connection") { Task { await test() } }.disabled(testing)
-                    Button("Save") { Task { await saveAI() } }
+                    Button("Save") { Task { await save() } }
                         .keyboardShortcut("s").disabled(ai == savedAI)
                 }
+                SaveStatus(message: message, error: error)
             } else {
-                ProgressView()
+                if let error { ErrorBanner(message: error) } else { ProgressView() }
             }
+        } header: {
+            Text("AI model (Ollama)")
+        } footer: {
+            Text("The assistant runs in Ollama on this Mac. 16K context is recommended (tools and notes need room); larger windows use more memory.")
+                .font(.caption).foregroundStyle(.secondary)
         }
+        .task { await load() }
     }
 
     @ViewBuilder private var connectionStatus: some View {
@@ -99,78 +230,12 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: General
-
-    @ViewBuilder private var generalSection: some View {
-        Section("General") {
-            if let binding = Binding($general) {
-                TextField("Your name", text: Binding(get: { binding.wrappedValue.userName ?? "" },
-                                                     set: { binding.wrappedValue.userName = $0 }),
-                          prompt: Text("What should the assistant call you?"))
-                Text("The assistant calls you by this name. Changes apply from your next message.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Picker("Time zone", selection: binding.timezone) {
-                    ForEach(TimeZone.knownTimeZoneIdentifiers.sorted(), id: \.self) { Text($0).tag($0) }
-                }
-                Picker("Date format", selection: binding.dateFormat) {
-                    ForEach(AppTime.Order.allCases, id: \.self) { Text(AppTime.example($0)).tag($0.rawValue) }
-                }
-                Picker("Week starts on", selection: binding.weekStart) {
-                    Text("Monday").tag("monday")
-                    Text("Sunday").tag("sunday")
-                }
-            }
-        }
-        .task(id: general) {
-            // Save shortly after you stop typing (not on every keystroke).
-            guard let g = general, let saved = savedGeneral, g != saved else { return }
-            try? await Task.sleep(for: .milliseconds(600))
-            if Task.isCancelled { return }
-            await saveGeneral(g)
-        }
-    }
-
-    // MARK: About
-
-    private var backendSection: some View {
-        Section("About sudoAI") {
-            LabeledContent("App version", value: appVersion)
-            LabeledContent("Backend version", value: backendVersion ?? "…")
-            LabeledContent("AI model", value: savedAI.map { "\($0.model) via Ollama" } ?? "…")
-            LabeledContent("Mode", value: backend.launch.isDevelopment ? "Development (from source, hot reload)" : "Installed app")
-            LabeledContent("Data folder") {
-                Button(backend.launch.dataDir.path) { NSWorkspace.shared.open(backend.launch.dataDir) }
-                    .buttonStyle(.link).lineLimit(1).truncationMode(.middle)
-            }
-            LabeledContent("Logs") {
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([backend.logFile]) }
-                    .buttonStyle(.link)
-            }
-            Text("Everything runs on this Mac: your data stays in the data folder, and the AI runs in Ollama.")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        .task {
-            struct Health: Decodable { let version: String }
-            guard let url = api?.baseURL.appending(path: "health"),
-                  let (data, _) = try? await URLSession.shared.data(from: url) else { return }
-            backendVersion = (try? JSONDecoder().decode(Health.self, from: data))?.version
-        }
-    }
-
-    private var appVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "development build"
-    }
-
-    // MARK: Actions
-
     private func load() async {
         guard let api else { return }
         do {
             let s: AllSettings = try await api.get("/settings")
             ai = s.ai
             savedAI = s.ai
-            general = s.general
-            savedGeneral = s.general
         } catch { self.error = error.localizedDescription }
         await test()
     }
@@ -183,34 +248,51 @@ struct SettingsView: View {
         models = (try? await api.get("/ai/models")) ?? []
     }
 
-    private func saveAI() async {
+    private func save() async {
         guard let api, let ai else { return }
         do {
             let saved: AISettings = try await api.patch("/settings/ai", ai)
             self.ai = saved
             savedAI = saved
-            flash("AI settings saved")
+            error = nil
+            message = "AI settings saved"
             await test()
         } catch { self.error = error.localizedDescription }
     }
+}
 
-    private func saveGeneral(_ g: GeneralSettings) async {
-        do {
-            var body = g
-            body.userName = g.userName ?? ""  // always send it, so clearing the field clears the name
-            let saved: GeneralSettings = try await api!.patch("/settings/general", body)
-            savedGeneral = saved
-            if general == g { general = saved }  // show the cleaned-up name (extra spaces removed)
-            events.applyTime(saved)
-            flash("Saved")
-        } catch { self.error = error.localizedDescription }
+// MARK: - About
+
+private struct AboutSettingsSection: View {
+    @Environment(\.api) private var api
+    @Environment(BackendManager.self) private var backend
+    @State private var backendVersion: String?
+    @State private var model: String?
+
+    var body: some View {
+        Section("About sudoAI") {
+            LabeledContent("App version", value: appVersion)
+            LabeledContent("Backend version", value: backendVersion ?? "…")
+            LabeledContent("AI model", value: model.map { "\($0) via Ollama" } ?? "…")
+            LabeledContent("Mode", value: backend.launch.isDevelopment ? "Development (from source, hot reload)" : "Installed app")
+            LabeledContent("macOS", value: ProcessInfo.processInfo.operatingSystemVersionString)
+            LabeledContent("Logs") {
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([backend.logFile]) }
+                    .buttonStyle(.link)
+            }
+            Text("Everything runs on this Mac: your data stays in the data folder, and the AI runs in Ollama.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .task {
+            struct Health: Decodable { let version: String }
+            if let url = api?.baseURL.appending(path: "health"), let (data, _) = try? await URLSession.shared.data(from: url) {
+                backendVersion = (try? JSONDecoder().decode(Health.self, from: data))?.version
+            }
+            model = ((try? await api?.get("/settings")) as AllSettings?)?.ai.model
+        }
     }
 
-    private func flash(_ text: String) {
-        message = text
-        Task {
-            try? await Task.sleep(for: .seconds(2))
-            if message == text { message = nil }
-        }
+    private var appVersion: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "development build"
     }
 }

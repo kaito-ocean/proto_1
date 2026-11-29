@@ -227,13 +227,13 @@ struct NotificationSettingsSection: View {
                 Toggle("Overdue tasks", isOn: b.overdueTasks)
                 Toggle("Upcoming events and classes", isOn: b.events)
                 if b.wrappedValue.events {
-                    Stepper("Remind \(b.wrappedValue.eventMinutesBefore) minutes before", value: b.eventMinutesBefore, in: 5...120, step: 5)
+                    Stepper("Remind \(b.wrappedValue.eventMinutesBefore) minutes before", value: b.eventMinutesBefore, in: 1...240, step: 5)
                 }
                 Toggle("Habits not done yet", isOn: b.habits)
                 if b.wrappedValue.habits { timeRow("Habit reminder at", b.habitReminderTime) }
                 Toggle("Daily planning reminder", isOn: b.dailyPlan)
                 if b.wrappedValue.dailyPlan { timeRow("Planning reminder at", b.dailyPlanTime) }
-                Text("Reminders appear under the bell in the toolbar. Desktop notifications can be added later.")
+                Text("Reminders appear under the bell in the toolbar. Mac notifications, Telegram delivery and quiet hours are in Settings → Daily Assistant.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let error { ErrorBanner(message: error) { self.error = nil } }
