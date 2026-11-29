@@ -5,7 +5,7 @@ import SwiftUI
 /// call and saves on its own (only the AI connection has an explicit Save, so a typo can't break chat).
 struct SettingsView: View {
     enum Page: String, CaseIterable, Identifiable {
-        case general = "General", ai = "AI Assistant", assistant = "Daily Assistant", notifications = "Notifications",
+        case general = "General", ai = "AI Assistant", assistant = "Daily Assistant & Check-ins", notifications = "Notifications",
              calendar = "Calendar & Scheduling", academics = "Academics & Canvas", notion = "Notion", telegram = "Telegram",
              programs = "Programs", data = "Data & Storage", privacy = "Privacy & Security", about = "About"
         var id: String { rawValue }

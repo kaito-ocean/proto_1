@@ -45,16 +45,31 @@ struct AssistantSettingsSection: View {
         // Check-ins
         Toggle("Check-ins during the day", isOn: bind(\.checkinOn))
         if s.checkinOn {
-            Stepper(value: bind(\.checkinHours), in: 0.5...12, step: 0.5) {
-                Text("Every \(hoursText(s.checkinHours))")
-                    + Text(" · \(state?.status.checkinsPerDay ?? 0) per day").foregroundColor(.secondary)
+            Picker("How often", selection: bind(\.checkinHours)) {
+                if !Self.frequencies.contains(where: { $0.0 == s.checkinHours }) {
+                    Text("Every \(hoursText(s.checkinHours))").tag(s.checkinHours)
+                }
+                ForEach(Self.frequencies, id: \.0) { Text($0.1).tag($0.0) }
             }
+            .padding(.leading, 20)
             HStack {
                 Text("Between")
                 TimeField(label: "Check-ins from", value: bind(\.checkinStart))
                 Text("and")
                 TimeField(label: "Check-ins until", value: bind(\.checkinEnd))
             }
+            .padding(.leading, 20)
+            let times = checkinTimes(s)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(times.isEmpty ? "No check-ins fit between those times — widen the window or check in more often."
+                     : "\(times.count) a day, at " + times.joined(separator: ", "))
+                    .foregroundStyle(times.isEmpty ? .orange : .secondary)
+                if times.count > s.maxPerDay {
+                    Text("Your daily limit (\(s.maxPerDay) suggestions and check-ins) will skip some of these — raise it under Limits below.")
+                        .foregroundStyle(.orange)
+                }
+            }
+            .font(.caption)
             .padding(.leading, 20)
         }
 
@@ -108,6 +123,29 @@ struct AssistantSettingsSection: View {
         }
         .disabled(working != nil)
         if let info { Text(info).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+    }
+
+    static let frequencies: [(Double, String)] = [
+        (0.5, "Every 30 minutes"), (1, "Every hour"), (1.5, "Every 1½ hours"), (2, "Every 2 hours"),
+        (3, "Every 3 hours"), (4, "Every 4 hours"), (6, "Every 6 hours"), (8, "Every 8 hours"),
+    ]
+
+    /// When check-ins happen in a day (same rule as the backend: every N hours after the start, up to the end).
+    private func checkinTimes(_ s: AssistantSettings) -> [String] {
+        func minutes(_ t: String) -> Int? {
+            let p = t.split(separator: ":").compactMap { Int($0) }
+            return p.count == 2 ? p[0] * 60 + p[1] : nil
+        }
+        guard let a = minutes(s.checkinStart), let b = minutes(s.checkinEnd), s.checkinHours > 0 else { return [] }
+        let step = Int(s.checkinHours * 60)
+        var out: [String] = []
+        var t = a + step
+        while t <= b && out.count < 48 {
+            let d = AppTime.calendar.date(bySettingHour: t / 60, minute: t % 60, second: 0, of: .now) ?? .now
+            out.append(AppTime.time(d))
+            t += step
+        }
+        return out
     }
 
     private func hoursText(_ h: Double) -> String {
