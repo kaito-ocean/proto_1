@@ -164,6 +164,46 @@ final class ChatModel {
         return actions.filter { $0.messageId == turn }
     }
 
+    /// One user message, or everything the assistant said in one turn (merged into one block, one Copy button)
+    /// followed by the changes it proposed.
+    struct Row: Identifiable {
+        enum Kind { case user(DisplayMessage), assistant(text: String, actionIds: [Int]) }
+        let id: String
+        let kind: Kind
+    }
+
+    var rows: [Row] {
+        var out: [Row] = []
+        var i = 0
+        while i < messages.count {
+            let m = messages[i]
+            if m.role == "user" {
+                out.append(Row(id: m.id, kind: .user(m)))
+                i += 1
+                // A turn where the assistant only proposed changes (no text) still shows its cards.
+                let next = i < messages.count ? messages[i] : nil
+                if let turn = m.turn, next == nil || next?.role == "user", !(isStreaming && turn == streamingTurn) {
+                    let ids = actions.filter { $0.messageId == turn }.map(\.id)
+                    if !ids.isEmpty { out.append(Row(id: "a-\(m.id)", kind: .assistant(text: "", actionIds: ids))) }
+                }
+                continue
+            }
+            var parts: [String] = []
+            let turn = m.turn
+            let first = m.id
+            while i < messages.count, messages[i].role != "user", messages[i].turn == turn {
+                let t = messages[i].content.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !t.isEmpty { parts.append(t) }
+                i += 1
+            }
+            let ids = (turn == nil || (isStreaming && turn == streamingTurn)) ? [] : actions.filter { $0.messageId == turn }.map(\.id)
+            out.append(Row(id: first, kind: .assistant(text: parts.joined(separator: "\n\n"), actionIds: ids)))
+        }
+        return out
+    }
+
+    func action(_ id: Int) -> ActionItem? { actions.first { $0.id == id } }
+
     var liveActions: [ActionItem] {
         guard isStreaming, let t = streamingTurn else { return [] }
         return actions.filter { $0.messageId == t }
@@ -176,10 +216,12 @@ struct ChatView: View {
     @State private var model = ChatModel()
     @State private var renaming: Conversation?
     @State private var renameText = ""
+    @State private var search = ""
+    @State private var hovered: Int?
 
     var body: some View {
         HSplitView {
-            conversationList.frame(minWidth: 200, idealWidth: 240, maxWidth: 320)
+            conversationList.frame(minWidth: 220, idealWidth: 260, maxWidth: 340)
             ChatPane(model: model).frame(minWidth: 480)
         }
         .navigationTitle("AI Assistant")
@@ -196,18 +238,55 @@ struct ChatView: View {
         }
     }
 
+    private var filtered: [Conversation] {
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        return q.isEmpty ? model.conversations : model.conversations.filter { $0.title.lowercased().contains(q) }
+    }
+
+    /// Today / Yesterday / Previous 7 days / Older.
+    private var groups: [(String, [Conversation])] {
+        let cal = AppTime.calendar
+        let weekAgo = cal.date(byAdding: .day, value: -7, to: cal.startOfDay(for: .now))!
+        var buckets: [(String, [Conversation])] = [("Today", []), ("Yesterday", []), ("Previous 7 days", []), ("Older", [])]
+        for c in filtered {
+            let k = cal.isDateInToday(c.updatedAt) ? 0 : cal.isDateInYesterday(c.updatedAt) ? 1 : c.updatedAt >= weekAgo ? 2 : 3
+            buckets[k].1.append(c)
+        }
+        return buckets.filter { !$0.1.isEmpty }
+    }
+
     private var conversationList: some View {
         VStack(spacing: 0) {
+            SearchField(prompt: "Search chats", text: $search)
+                .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 4)
             List(selection: Binding(get: { model.selectedId }, set: { id in Task { await model.select(id) } })) {
-                ForEach(model.conversations) { conv in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(conv.title).lineLimit(1)
-                        Text(conv.updatedAt.relativeDue).font(.caption).foregroundStyle(.secondary)
-                    }
-                    .tag(conv.id)
-                    .contextMenu {
-                        Button("Rename…") { renameText = conv.title; renaming = conv }
-                        Button("Delete", role: .destructive) { Task { await model.delete(conv) } }
+                if filtered.isEmpty {
+                    Text(search.isEmpty ? "No chats yet." : "No matching chats.").foregroundStyle(.secondary)
+                }
+                ForEach(groups, id: \.0) { title, convs in
+                    Section(title) {
+                        ForEach(convs) { conv in
+                            HStack(spacing: 6) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(conv.title).lineLimit(1)
+                                    Text(AppTime.time(conv.updatedAt)).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 0)
+                                if hovered == conv.id {
+                                    Menu {
+                                        Button("Rename…") { renameText = conv.title; renaming = conv }
+                                        Button("Delete", role: .destructive) { Task { await model.delete(conv) } }
+                                    } label: { Image(systemName: "ellipsis") }
+                                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                                }
+                            }
+                            .tag(conv.id)
+                            .onHover { hovered = $0 ? conv.id : (hovered == conv.id ? nil : hovered) }
+                            .contextMenu {
+                                Button("Rename…") { renameText = conv.title; renaming = conv }
+                                Button("Delete", role: .destructive) { Task { await model.delete(conv) } }
+                            }
+                        }
                     }
                 }
             }
@@ -234,17 +313,19 @@ private struct ChatPane: View {
             }
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 22) {
                         if model.messages.isEmpty && !model.isStreaming { emptyState }
-                        ForEach(Array(model.messages.enumerated()), id: \.element.id) { i, m in
-                            MessageBubble(message: m)
-                            ForEach(model.actions(after: i)) { a in ActionCard(action: a, model: model) }
+                        ForEach(model.rows) { row in
+                            switch row.kind {
+                            case .user(let m): UserBubble(text: m.content)
+                            case .assistant(let text, let ids): AssistantBlock(text: text, actionIds: ids, model: model)
+                            }
                         }
                         if model.isStreaming { live }
                         Color.clear.frame(height: 1).id("bottom")
                     }
-                    .padding(20)
-                    .frame(maxWidth: 820)
+                    .padding(.horizontal, 28).padding(.vertical, 24)
+                    .frame(maxWidth: 860)
                     .frame(maxWidth: .infinity)
                 }
                 .onChange(of: model.streamingText) { proxy.scrollTo("bottom") }
@@ -260,40 +341,63 @@ private struct ChatPane: View {
     }
 
     @ViewBuilder private var live: some View {
-        if !model.activity.isEmpty {
-            VStack(alignment: .leading, spacing: 3) {
-                ForEach(Array(model.activity.enumerated()), id: \.offset) { _, a in
-                    Label(a.label, systemImage: a.ok ? "magnifyingglass" : "exclamationmark.circle")
-                        .font(.caption).foregroundStyle(a.ok ? Color.secondary : Color.orange)
+        HStack(alignment: .top, spacing: 12) {
+            AssistantAvatar()
+            VStack(alignment: .leading, spacing: 8) {
+                if !model.activity.isEmpty {
+                    FlowChips(items: model.activity.map { ($0.label, $0.ok) })
                 }
+                if model.streamingText.isEmpty {
+                    HStack(spacing: 8) {
+                        TypingDots()
+                        Text(model.isThinking ? "Thinking…" : model.activity.isEmpty ? "Waiting for the model…" : "Working…")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    .padding(.top, 4)
+                } else {
+                    MarkdownView(text: model.streamingText)
+                }
+                ForEach(model.liveActions) { a in ActionCard(actionId: a.id, model: model) }
             }
+            Spacer(minLength: 0)
         }
-        if model.streamingText.isEmpty {
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text(model.isThinking ? "Thinking…" : model.activity.isEmpty ? "Waiting for the model…" : "Working…")
-                    .foregroundStyle(.secondary)
-            }
-        } else {
-            MessageBubble(message: DisplayMessage(id: "streaming", role: "assistant", content: model.streamingText, turn: nil))
-        }
-        ForEach(model.liveActions) { a in ActionCard(action: a, model: model) }
     }
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("How can I help?").font(.title2.weight(.semibold))
-            Text("I can look up your tasks, schedule, courses, notes and habits, and propose changes. Nothing changes until you press Confirm.")
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(["What's on my plate today?", "Remind me to study finance tomorrow at 10 AM",
-                         "I went to the gym and studied for two hours", "Summarize my latest notes and make 10 flashcards"], id: \.self) { s in
-                    Button { model.send(s) } label: { Label(s, systemImage: "text.bubble") }
-                        .buttonStyle(.link)
-                }
+        VStack(spacing: 18) {
+            Image(systemName: "sparkles").font(.system(size: 34)).foregroundStyle(Color.accentColor)
+                .frame(width: 64, height: 64).background(Color.accentColor.opacity(0.12), in: Circle())
+            VStack(spacing: 6) {
+                Text("How can I help?").font(.title2.weight(.semibold))
+                Text("I can look up your tasks, calendar, courses, notes and habits, and propose changes. Nothing changes until you press Confirm.")
+                    .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
             }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                suggestion("What's on my plate today?", "sun.max")
+                suggestion("When am I free this week for 2 hours?", "clock")
+                suggestion("I went to the gym and studied for two hours", "flame")
+                suggestion("Summarize my latest notes and make 10 flashcards", "rectangle.stack")
+            }
+            .frame(maxWidth: 560)
         }
-        .padding(.top, 50)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 70)
+    }
+
+    private func suggestion(_ text: String, _ icon: String) -> some View {
+        Button { model.send(text) } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: icon).foregroundStyle(Color.accentColor).frame(width: 18)
+                Text(text).multilineTextAlignment(.leading).foregroundStyle(.primary)
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 58, alignment: .topLeading)
+            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line))
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
     }
 
     private var inputBar: some View {
@@ -309,16 +413,14 @@ private struct ChatPane: View {
     }
 
     private var inputRow: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            TextField("Message sudoAI…  (⏎ to send, ⌥⏎ for a new line)", text: $draft, axis: .vertical)
+        HStack(alignment: .bottom, spacing: 6) {
+            TextField("Message sudoAI…", text: $draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .lineLimit(1...8)
                 .focused($inputFocused)
                 .onSubmit(send)
-                .padding(.horizontal, 12).padding(.vertical, 10)
+                .padding(.leading, 14).padding(.vertical, 10)
                 .frame(minHeight: inputHeight)
-                .background(Theme.background, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line))
             if model.isStreaming {
                 Button { model.stop() } label: { sendIcon("stop.circle.fill") }
                     .buttonStyle(.borderless).help("Stop generating")
@@ -326,17 +428,18 @@ private struct ChatPane: View {
                 Button(action: send) { sendIcon("arrow.up.circle.fill") }
                     .buttonStyle(.borderless)
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .help("Send (⏎)")
+                    .help("Send (⏎) · new line: ⌥⏎")
             }
         }
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 19))
+        .overlay(RoundedRectangle(cornerRadius: 19).strokeBorder(inputFocused ? Color.accentColor.opacity(0.6) : Theme.line))
     }
 
-    /// Same height as a one-line message box, so the button lines up with it (and with the last line when it grows).
     private func sendIcon(_ name: String) -> some View {
         Image(systemName: name)
             .resizable().scaledToFit()
-            .frame(width: 30, height: 30)
-            .frame(width: 38, height: inputHeight)
+            .frame(width: 26, height: 26)
+            .frame(width: 36, height: inputHeight)
     }
 
     private let inputHeight: CGFloat = 38
@@ -349,91 +452,166 @@ private struct ChatPane: View {
     }
 }
 
-/// A change the assistant proposed. Nothing happens until Confirm.
-private struct ActionCard: View {
-    let action: ActionItem
-    let model: ChatModel
-    @State private var working = false
+private struct AssistantAvatar: View {
+    var body: some View {
+        Image(systemName: "sparkles").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+            .frame(width: 26, height: 26)
+            .background(LinearGradient(colors: [Color.accentColor, .purple], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: Circle())
+    }
+}
+
+private struct UserBubble: View {
+    let text: String
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon).font(.title3).foregroundStyle(color)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(action.summary).fixedSize(horizontal: false, vertical: true)
-                switch action.status {
-                case "pending":
-                    HStack {
-                        Button(action.destructive ? "Delete" : "Confirm") { run(true) }
-                            .buttonStyle(.borderedProminent)
-                            .tint(action.destructive ? .red : .accentColor)
-                            .disabled(working)
-                        Button("Cancel") { run(false) }.disabled(working)
-                        if working { ProgressView().controlSize(.small) }
-                    }
-                case "executed": Text("Done").font(.caption).foregroundStyle(.green)
-                case "rejected": Text("Cancelled — nothing was changed").font(.caption).foregroundStyle(.secondary)
-                default: Text("Failed: \(action.error ?? "unknown error")").font(.caption).foregroundStyle(.red)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(12)
-        .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(color.opacity(action.status == "pending" ? 0.5 : 0.2)))
-    }
-
-    private var color: Color {
-        switch action.status {
-        case "executed": .green
-        case "failed": .red
-        case "rejected": .gray
-        default: action.destructive ? .red : .accentColor
-        }
-    }
-
-    private var icon: String {
-        switch action.status {
-        case "executed": "checkmark.circle.fill"
-        case "failed": "xmark.octagon.fill"
-        case "rejected": "minus.circle"
-        default: action.destructive ? "trash" : "hand.raised"
-        }
-    }
-
-    private func run(_ confirm: Bool) {
-        working = true
-        Task {
-            await model.resolve(action, confirm: confirm)
-            working = false
+        HStack {
+            Spacer(minLength: 120)
+            Text(text)
+                .textSelection(.enabled)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14).padding(.vertical, 9)
+                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
     }
 }
 
-private struct MessageBubble: View {
-    let message: DisplayMessage
+/// Everything the assistant said in one turn, with one Copy button, then its proposed changes.
+private struct AssistantBlock: View {
+    let text: String
+    let actionIds: [Int]
+    let model: ChatModel
     @State private var copied = false
+    @State private var hovering = false
 
     var body: some View {
-        if message.role == "user" {
-            HStack {
-                Spacer(minLength: 80)
-                Text(message.content)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(Color.accentColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 6) {
-                MarkdownView(text: message.content)
-                if message.id != "streaming" {
-                    Button(copied ? "Copied" : "Copy") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(message.content, forType: .string)
-                        copied = true
+        HStack(alignment: .top, spacing: 12) {
+            AssistantAvatar()
+            VStack(alignment: .leading, spacing: 10) {
+                if !text.isEmpty {
+                    MarkdownView(text: text)
+                    HStack(spacing: 12) {
+                        Button {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(text, forType: .string)
+                            copied = true
+                            Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
+                        } label: {
+                            Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        }
+                        .buttonStyle(.borderless)
+                        .font(.caption).foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.borderless).font(.caption).foregroundStyle(.secondary)
+                    .opacity(hovering || copied ? 1 : 0.0)
+                }
+                ForEach(actionIds, id: \.self) { ActionCard(actionId: $0, model: model) }
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+    }
+}
+
+/// What the assistant looked up while answering.
+private struct FlowChips: View {
+    let items: [(String, Bool)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, it in
+                Label(it.0, systemImage: it.1 ? "checkmark.circle" : "exclamationmark.circle")
+                    .font(.caption)
+                    .foregroundStyle(it.1 ? Color.secondary : Color.orange)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Color.secondary.opacity(0.1), in: Capsule())
+            }
+        }
+    }
+}
+
+private struct TypingDots: View {
+    @State private var phase = 0
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<3) { i in
+                Circle().fill(Color.secondary).frame(width: 6, height: 6)
+                    .opacity(phase == i ? 1 : 0.3)
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(350))
+                phase = (phase + 1) % 3
+            }
+        }
+    }
+}
+
+/// A change the assistant proposed. Nothing happens until Confirm. Reads its status from the model,
+/// so it turns green (or grey) the moment the change is done.
+private struct ActionCard: View {
+    let actionId: Int
+    let model: ChatModel
+    @State private var working = false
+
+    var body: some View {
+        if let action = model.action(actionId) {
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: icon(action)).font(.title3).foregroundStyle(color(action))
+                    .contentTransition(.symbolEffect(.replace))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(action.summary).fixedSize(horizontal: false, vertical: true)
+                        .strikethrough(action.status == "rejected", color: .secondary)
+                    switch action.status {
+                    case "pending": Text(action.destructive ? "Needs your OK · can't be undone" : "Needs your OK")
+                            .font(.caption).foregroundStyle(.secondary)
+                    case "executed": Text("Done").font(.caption.weight(.semibold)).foregroundStyle(.green)
+                    case "rejected": Text("Cancelled — nothing was changed").font(.caption).foregroundStyle(.secondary)
+                    default: Text("Failed: \(action.error ?? "unknown error")").font(.caption).foregroundStyle(.red)
+                    }
+                }
+                Spacer(minLength: 8)
+                if action.status == "pending" {
+                    if working { ProgressView().controlSize(.small) }
+                    Button("Cancel") { run(action, false) }.disabled(working)
+                    Button(action.destructive ? "Delete" : "Confirm") { run(action, true) }
+                        .buttonStyle(.borderedProminent)
+                        .tint(action.destructive ? .red : .accentColor)
+                        .disabled(working)
                 }
             }
+            .padding(12)
+            .background(color(action).opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(color(action).opacity(action.status == "pending" ? 0.55 : 0.3)))
+            .animation(.easeInOut(duration: 0.25), value: action.status)
+        }
+    }
+
+    private func color(_ a: ActionItem) -> Color {
+        switch a.status {
+        case "executed": .green
+        case "failed": .red
+        case "rejected": .gray
+        default: a.destructive ? .red : .accentColor
+        }
+    }
+
+    private func icon(_ a: ActionItem) -> String {
+        switch a.status {
+        case "executed": "checkmark.circle.fill"
+        case "failed": "xmark.octagon.fill"
+        case "rejected": "minus.circle"
+        default: a.destructive ? "trash" : "hand.raised"
+        }
+    }
+
+    private func run(_ action: ActionItem, _ confirm: Bool) {
+        working = true
+        Task {
+            await model.resolve(action, confirm: confirm)
+            working = false
         }
     }
 }

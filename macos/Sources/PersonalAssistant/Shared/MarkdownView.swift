@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Renders the Markdown the AI produces: headings, paragraphs, bullet/numbered lists,
-/// quotes, fenced code blocks (with copy), tables (as monospaced text), and inline styles
+/// quotes, fenced code blocks (with copy), tables (as a grid), and inline styles
 /// (bold, italic, `code`, links) via Foundation's built-in inline Markdown parser.
 struct MarkdownView: View {
     let text: String
@@ -40,7 +40,8 @@ struct MarkdownView: View {
         case .code(let lang, let code):
             CodeBlock(language: lang, code: code)
         case .table(let raw):
-            ScrollView(.horizontal) { Text(raw).font(.callout.monospaced()) }
+            if let t = MarkdownTable(raw) { TableView(table: t, inline: inline) }
+            else { ScrollView(.horizontal) { Text(raw).font(.callout.monospaced()) } }
         case .rule:
             Divider()
         }
@@ -172,5 +173,65 @@ enum MarkdownBlock: Equatable {
             return ListItem(marker: "\(digits).", text: String(line.dropFirst(digits.count + 2)), indent: indent)
         }
         return nil
+    }
+}
+
+/// A Markdown table split into header and rows ("| a | b |" lines, separator line skipped).
+struct MarkdownTable: Equatable {
+    var header: [String]
+    var rows: [[String]]
+
+    init?(_ raw: String) {
+        let lines = raw.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        func cells(_ line: String) -> [String] {
+            var l = line
+            if l.hasPrefix("|") { l.removeFirst() }
+            if l.hasSuffix("|") { l.removeLast() }
+            return l.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+        }
+        let isSeparator: (String) -> Bool = { line in
+            !cells(line).isEmpty && cells(line).allSatisfy { c in !c.isEmpty && c.allSatisfy { "-: ".contains($0) } }
+        }
+        guard lines.count >= 2 else { return nil }
+        header = cells(lines[0])
+        rows = lines.dropFirst().filter { !isSeparator($0) }.map(cells)
+        let width = header.count
+        guard width > 0 else { return nil }
+        rows = rows.map { r in r.count >= width ? Array(r.prefix(width)) : r + Array(repeating: "", count: width - r.count) }
+    }
+}
+
+/// Tables as a real grid: bold header, row lines, wrapped cells, sideways scrolling only when very wide.
+private struct TableView: View {
+    let table: MarkdownTable
+    let inline: (String) -> AttributedString
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: true) {
+            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+                GridRow {
+                    ForEach(Array(table.header.enumerated()), id: \.offset) { _, h in
+                        cell(h).font(.callout.weight(.semibold))
+                    }
+                }
+                .background(Color.secondary.opacity(0.14))
+                ForEach(Array(table.rows.enumerated()), id: \.offset) { i, row in
+                    Divider().gridCellUnsizedAxes(.horizontal)
+                    GridRow {
+                        ForEach(Array(row.enumerated()), id: \.offset) { _, c in cell(c).font(.callout) }
+                    }
+                    .background(i % 2 == 1 ? Color.secondary.opacity(0.05) : .clear)
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+    }
+
+    private func cell(_ s: String) -> some View {
+        Text(inline(s))
+            .frame(minWidth: 40, maxWidth: 260, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 10).padding(.vertical, 7)
     }
 }
