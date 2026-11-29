@@ -269,8 +269,8 @@ struct TimelineGrid: View {
                     .frame(maxWidth: .infinity)
                 }
             }
-            .padding(.bottom, 6)
-            if items.contains(where: \.isAllDay) { allDayRow }
+            .padding(.bottom, 6).padding(.trailing, 10)
+            if items.contains(where: \.isAllDay) { allDayRow.padding(.trailing, 10) }
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
@@ -279,6 +279,8 @@ struct TimelineGrid: View {
                         ForEach(days, id: \.self) { day in dayColumn(day) }
                     }
                     .frame(height: CGFloat(endHour - startHour) * hourHeight)
+                    .padding(.top, 8)        // room for the first hour's label
+                    .padding(.trailing, 10)  // the last day's events don't touch the window edge
                 }
                 .onAppear { proxy.scrollTo("hour-8", anchor: .top) }
             }
@@ -340,13 +342,16 @@ struct TimelineGrid: View {
                             .onTapGesture(count: 2) { onCreate(cal.date(bySettingHour: h, minute: 0, second: 0, of: day)!) }
                     }
                 }
-                if cal.isDateInToday(day) { nowLine(width: geo.size.width) }
+                if cal.isDateInToday(day), (startHour..<endHour).contains(cal.component(.hour, from: .now)) {
+                    nowLine(width: geo.size.width)
+                }
                 ForEach(dayItems) { item in
                     let (lane, count) = lanes[item.id] ?? (0, 1)
                     let w = geo.size.width / CGFloat(count)
-                    block(item)
-                        .frame(width: max(w - 3, 10), height: max(height(item), 20))
-                        .offset(x: CGFloat(lane) * w + 1, y: y(item.startAt))
+                    let h = max(height(item) - 2, 18)   // a 2-pt gap keeps back-to-back events apart
+                    block(item, height: h)
+                        .frame(width: max(w - 3, 10), height: h)
+                        .offset(x: CGFloat(lane) * w + 1, y: y(item.startAt) + 1)
                 }
             }
         }
@@ -358,15 +363,28 @@ struct TimelineGrid: View {
         Rectangle().fill(.red).frame(width: width, height: 1.5).offset(y: y(.now))
     }
 
-    private func block(_ item: ScheduleItem) -> some View {
+    private func block(_ item: ScheduleItem, height: CGFloat) -> some View {
         let color = EventColor.of(item)
-        return VStack(alignment: .leading, spacing: 1) {
-            Text(item.title).font(.caption.weight(.semibold)).lineLimit(2).strikethrough(item.completed)
-            Text("\(AppTime.time(item.startAt))\(item.location.map { " · \($0)" } ?? "")")
-                .font(.caption2).foregroundStyle(.primary.opacity(0.75)).lineLimit(1)
+        let time = "\(AppTime.time(item.startAt))\(item.location.map { " · \($0)" } ?? "")"
+        let compact = height < 36   // about 40 minutes or less: one line, so nothing spills into the next event
+        return Group {
+            if compact {
+                (Text(item.title).font(.caption.weight(.semibold)).strikethrough(item.completed)
+                 + Text("  " + AppTime.time(item.startAt)).font(.caption2).foregroundStyle(.primary.opacity(0.75)))
+                    .lineLimit(1)
+                    .padding(.leading, 6).padding(.trailing, 4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: height < 24 ? .leading : .topLeading)
+                    .padding(.top, height < 24 ? 0 : 3)
+            } else {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.title).font(.caption.weight(.semibold)).lineLimit(height < 52 ? 1 : 2).strikethrough(item.completed)
+                    Text(time).font(.caption2).foregroundStyle(.primary.opacity(0.75)).lineLimit(1)
+                }
+                .padding(.leading, 6).padding([.top, .trailing, .bottom], 4)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
         }
-        .padding(.leading, 6).padding([.top, .trailing, .bottom], 4)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
         .background(color.opacity(item.completed ? 0.12 : 0.34), in: RoundedRectangle(cornerRadius: 6))
         .overlay(alignment: .leading) { Rectangle().fill(color).frame(width: 3).clipShape(RoundedRectangle(cornerRadius: 2)) }
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(item.conflictsWith.isEmpty ? .clear : .orange, lineWidth: 1.5))
