@@ -370,6 +370,7 @@ struct DashboardView: View {
                                  : "Start Ollama to chat with the assistant.")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 if let err = s.error, s.reachable { Text(err).font(.caption).foregroundStyle(.secondary) }
+                if s.reachable { ModelSwitcher().padding(.top, 2) }
             } else {
                 HStack { ProgressView().controlSize(.small); Text("Checking Ollama…").foregroundStyle(.secondary) }
             }
@@ -385,6 +386,7 @@ struct DashboardView: View {
                     .popover(isPresented: $aiHelp, arrowEdge: .bottom) { aiHelpText }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .aiModelChanged)) { _ in Task { await checkAI() } }
     }
 
     private var aiHelpText: some View {

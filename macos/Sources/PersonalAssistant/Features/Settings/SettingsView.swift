@@ -169,7 +169,6 @@ private struct AISettingsSection: View {
     @Environment(\.api) private var api
     @State private var ai: AISettings?
     @State private var savedAI: AISettings?
-    @State private var models: [OllamaModel] = []
     @State private var status: AIStatus?
     @State private var testing = false
     @State private var message: String?
@@ -179,13 +178,11 @@ private struct AISettingsSection: View {
         Section {
             if let binding = Binding($ai) {
                 TextField("Ollama server URL", text: binding.ollamaUrl)
-                Picker("Model", selection: binding.model) {
-                    if !models.contains(where: { $0.name == binding.wrappedValue.model }) {
-                        Text("\(binding.wrappedValue.model) (not installed)").tag(binding.wrappedValue.model)
-                    }
-                    ForEach(models) { m in
-                        Text([m.name, m.parameterSize].compactMap { $0 }.joined(separator: " · ")).tag(m.name)
-                    }
+                ModelSwitcher(showsLabel: true) { name in
+                    // Saved immediately (no Save needed); keep this form in step.
+                    ai?.model = name
+                    savedAI?.model = name
+                    Task { await test() }
                 }
                 LabeledContent("Temperature") {
                     HStack {
@@ -247,7 +244,6 @@ private struct AISettingsSection: View {
         testing = true
         defer { testing = false }
         status = try? await api.get("/ai/status")
-        models = (try? await api.get("/ai/models")) ?? []
     }
 
     private func save() async {

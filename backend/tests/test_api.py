@@ -75,7 +75,11 @@ def test_settings_roundtrip_and_no_secrets(client):
 
 def test_ai_status(client):
     assert client.get("/api/ai/status").json()["model_available"] is True
+    assert not hasattr(client.app.state.llm, "unloaded")
+    client.patch("/api/settings/ai", json={"temperature": 0.3})          # same model: nothing unloaded
+    assert not hasattr(client.app.state.llm, "unloaded")
     client.patch("/api/settings/ai", json={"model": "missing:1b"})
+    assert client.app.state.llm.unloaded == "qwen3.5:9b"                 # the old model is freed
     st = client.get("/api/ai/status").json()
     assert st["reachable"] and not st["model_available"] and "isn't installed" in st["error"]
     client.app.state.llm.fail = "Ollama isn't reachable"

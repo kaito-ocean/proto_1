@@ -172,6 +172,7 @@ struct OllamaModel: Codable, Identifiable, Hashable, Sendable {
     var name: String
     var sizeBytes: Int?
     var parameterSize: String?
+    var chat: Bool?          // false for embedding models (note search), which can't chat
     var id: String { name }
 }
 

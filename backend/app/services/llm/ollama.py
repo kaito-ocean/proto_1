@@ -22,11 +22,23 @@ class OllamaProvider:
 
     async def list_models(self, base_url: str) -> list[dict]:
         r = await self._get(base_url, "/api/tags")
-        return [
-            {"name": m["name"], "size_bytes": m.get("size"),
-             "parameter_size": m.get("details", {}).get("parameter_size")}
-            for m in r.json().get("models", [])
-        ]
+        out = []
+        for m in r.json().get("models", []):
+            d = m.get("details") or {}
+            fams = [f.lower() for f in (d.get("families") or [d.get("family") or ""])]
+            # Embedding models (used for note search) can't chat, so the model switchers hide them.
+            embedding = "embed" in m["name"].lower() or any(f.endswith("bert") for f in fams)
+            out.append({"name": m["name"], "size_bytes": m.get("size"),
+                        "parameter_size": d.get("parameter_size") or None, "chat": not embedding})
+        return out
+
+    async def unload(self, base_url: str, model: str) -> None:
+        """Ask Ollama to drop a model from memory now (best effort; used when switching models)."""
+        try:
+            await self._client.post(f"{base_url.rstrip('/')}/api/generate",
+                                    json={"model": model, "keep_alive": 0}, timeout=10.0)
+        except httpx.HTTPError:
+            pass
 
     async def stream_chat(self, messages: list[dict], opts: ModelOptions,
                           tools: list[dict] | None = None) -> AsyncIterator[ChatChunk]:

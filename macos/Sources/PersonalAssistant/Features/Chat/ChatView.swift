@@ -327,6 +327,11 @@ private struct ChatPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                ModelSwitcher { _ in Task { await model.checkAI() } }
+            }
+            .padding(.horizontal, 14).padding(.top, 8)
             if let status = model.aiStatus, !status.reachable || !status.modelAvailable {
                 ErrorBanner(message: status.error ?? "AI unavailable") { Task { await model.checkAI() } }
                     .padding([.horizontal, .top])

@@ -21,11 +21,18 @@ def get_settings(request: Request, db: Session = Depends(get_db)):
 
 
 @router.patch("/ai")
-def patch_ai(patch: AISettingsPatch, request: Request, db: Session = Depends(get_db)):
+async def patch_ai(patch: AISettingsPatch, request: Request, db: Session = Depends(get_db)):
+    cfg = request.app.state.config
+    before = svc.get_ai(db, cfg)
     try:
-        return svc.update_ai(db, request.app.state.config, patch.model_dump(exclude_unset=True))
+        after = svc.update_ai(db, cfg, patch.model_dump(exclude_unset=True))
     except ValidationError as e:
         raise HTTPException(422, e.errors(include_url=False, include_context=False))
+    # Switching models: free the old one's memory right away instead of keeping both loaded.
+    unload = getattr(request.app.state.llm, "unload", None)
+    if after.model != before.model and unload is not None:
+        await unload(before.ollama_url, before.model)
+    return after
 
 
 @router.patch("/general")

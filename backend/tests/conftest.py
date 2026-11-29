@@ -44,7 +44,10 @@ class FakeLLM:
     async def list_models(self, base_url):
         if self.fail:
             raise LLMError(self.fail)
-        return [{"name": "qwen3.5:9b", "size_bytes": 1, "parameter_size": "9.7B"}]
+        return [{"name": "qwen3.5:9b", "size_bytes": 1, "parameter_size": "9.7B", "chat": True}]
+
+    async def unload(self, base_url, model):
+        self.unloaded = model
 
     async def version(self, base_url):
         if self.fail:
