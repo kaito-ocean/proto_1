@@ -6,6 +6,17 @@ struct DisplayMessage: Identifiable, Equatable {
     var role: String
     var content: String
     var turn: Int?  // id of the user message that started this turn
+    var createdAt: Date = .now
+}
+
+/// "10:42 PM" today, "Yesterday 10:42 PM", otherwise "Nov 27, 10:42 PM".
+enum ChatTime {
+    static func text(_ d: Date) -> String {
+        let cal = AppTime.calendar
+        if cal.isDateInToday(d) { return AppTime.time(d) }
+        if cal.isDateInYesterday(d) { return "Yesterday " + AppTime.time(d) }
+        return AppTime.date(d, year: !cal.isDate(d, equalTo: .now, toGranularity: .year)) + ", " + AppTime.time(d)
+    }
 }
 
 @MainActor
@@ -47,9 +58,14 @@ final class ChatModel {
             var turn: Int?
             // Proposals the background assistant made on its own are attached to its own message (no user turn).
             let ownTurns = Set((detail.actions ?? []).compactMap(\.messageId))
+            var last: Date?
             messages = detail.messages.map { m in
-                if m.role == "user" || (m.role == "assistant" && ownTurns.contains(m.id)) { turn = m.id }
-                return DisplayMessage(id: "\(m.id)", role: m.role, content: m.content, turn: turn)
+                // A new block starts at your message, at an assistant proposal, or when the assistant writes on its
+                // own later on (check-ins, briefings), so each gets its own time.
+                let gap = last.map { m.createdAt.timeIntervalSince($0) > 600 } ?? true
+                if m.role == "user" || (m.role == "assistant" && (ownTurns.contains(m.id) || gap)) { turn = m.id }
+                last = m.createdAt
+                return DisplayMessage(id: "\(m.id)", role: m.role, content: m.content, turn: turn, createdAt: m.createdAt)
             }
             actions = detail.actions ?? []
         } catch { self.error = error.localizedDescription }
@@ -170,6 +186,7 @@ final class ChatModel {
         enum Kind { case user(DisplayMessage), assistant(text: String, actionIds: [Int]) }
         let id: String
         let kind: Kind
+        var date: Date? = nil
     }
 
     var rows: [Row] {
@@ -178,7 +195,7 @@ final class ChatModel {
         while i < messages.count {
             let m = messages[i]
             if m.role == "user" {
-                out.append(Row(id: m.id, kind: .user(m)))
+                out.append(Row(id: m.id, kind: .user(m), date: m.createdAt))
                 i += 1
                 // A turn where the assistant only proposed changes (no text) still shows its cards.
                 let next = i < messages.count ? messages[i] : nil
@@ -197,7 +214,7 @@ final class ChatModel {
                 i += 1
             }
             let ids = (turn == nil || (isStreaming && turn == streamingTurn)) ? [] : actions.filter { $0.messageId == turn }.map(\.id)
-            out.append(Row(id: first, kind: .assistant(text: parts.joined(separator: "\n\n"), actionIds: ids)))
+            out.append(Row(id: first, kind: .assistant(text: parts.joined(separator: "\n\n"), actionIds: ids), date: m.createdAt))
         }
         return out
     }
@@ -320,8 +337,8 @@ private struct ChatPane: View {
                         if model.messages.isEmpty && !model.isStreaming { emptyState }
                         ForEach(model.rows) { row in
                             switch row.kind {
-                            case .user(let m): UserBubble(text: m.content)
-                            case .assistant(let text, let ids): AssistantBlock(text: text, actionIds: ids, model: model)
+                            case .user(let m): UserBubble(text: m.content, date: m.createdAt)
+                            case .assistant(let text, let ids): AssistantBlock(text: text, actionIds: ids, model: model, date: row.date)
                             }
                         }
                         if model.isStreaming { live }
@@ -466,15 +483,19 @@ private struct AssistantAvatar: View {
 
 private struct UserBubble: View {
     let text: String
+    var date: Date? = nil
 
     var body: some View {
-        HStack {
-            Spacer(minLength: 120)
-            Text(text)
-                .textSelection(.enabled)
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14).padding(.vertical, 9)
-                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        VStack(alignment: .trailing, spacing: 3) {
+            HStack {
+                Spacer(minLength: 120)
+                Text(text)
+                    .textSelection(.enabled)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            if let date { Text(ChatTime.text(date)).font(.caption2).foregroundStyle(.tertiary).padding(.trailing, 6) }
         }
     }
 }
@@ -484,6 +505,7 @@ private struct AssistantBlock: View {
     let text: String
     let actionIds: [Int]
     let model: ChatModel
+    var date: Date? = nil
     @State private var copied = false
     @State private var hovering = false
 
@@ -491,6 +513,11 @@ private struct AssistantBlock: View {
         HStack(alignment: .top, spacing: 12) {
             AssistantAvatar()
             VStack(alignment: .leading, spacing: 10) {
+                if let date {
+                    Text(ChatTime.text(date)).font(.caption2).foregroundStyle(.tertiary)
+                        .help(date.formatted(date: .complete, time: .shortened))
+                        .padding(.bottom, -6)
+                }
                 if !text.isEmpty {
                     MarkdownView(text: text)
                     HStack(spacing: 12) {
