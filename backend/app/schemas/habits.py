@@ -1,9 +1,10 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
-from app.db.models import HabitFrequency
+from app.db.models import HabitFrequency, utcnow
+from app.schemas.common import AwareDatetime
 
 
 class HabitCreate(BaseModel):
@@ -40,6 +41,21 @@ class HabitStats(BaseModel):
     total_completions: int
 
 
+class SessionStats(BaseModel):
+    """Totals from recorded (completed) timer sessions. Today / week / month use the user's time zone and week start."""
+    sessions: int
+    total_seconds: int
+    total_progress: float
+    average_seconds: int | None
+    today_seconds: int
+    today_progress: float
+    week_seconds: int
+    week_progress: float
+    month_seconds: int
+    month_progress: float
+    last_session_at: datetime | None
+
+
 class HabitOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -53,6 +69,7 @@ class HabitOut(BaseModel):
     active: bool
     created_at: datetime
     stats: HabitStats | None = None
+    session_stats: SessionStats | None = None
 
 
 class HabitLogIn(BaseModel):
@@ -66,6 +83,54 @@ class HabitLogOut(BaseModel):
     value: float | None
     note: str | None
     done: bool = True
+
+
+SessionStatus = Literal["running", "paused", "stopped", "completed"]
+
+
+class HabitSessionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    habit_id: int
+    habit_name: str | None = None
+    status: SessionStatus
+    started_at: datetime
+    ended_at: datetime | None
+    timer_started_at: datetime | None
+    tracked_seconds: int
+    duration_seconds: int | None
+    progress: float | None
+    unit: str | None
+    note: str | None
+
+    @computed_field
+    @property
+    def elapsed_seconds(self) -> int:
+        """Time on the clock: the saved duration once recorded, otherwise worked time so far (pauses excluded)."""
+        if self.duration_seconds is not None:
+            return self.duration_seconds
+        running = int((utcnow() - self.timer_started_at).total_seconds()) if self.timer_started_at else 0
+        return self.tracked_seconds + max(0, running)
+
+
+class ActiveSession(BaseModel):
+    session: HabitSessionOut | None
+
+
+class SessionRecord(BaseModel):
+    """Save a stopped session (or edit a recorded one)."""
+    duration_seconds: int | None = Field(default=None, ge=0, le=24 * 3600)
+    progress: float | None = Field(default=None, ge=0, le=1_000_000)
+    note: str | None = Field(default=None, max_length=5000)
+    started_at: AwareDatetime | None = None
+    add_to_today: bool = False  # also add the progress to that day's habit log (only for habits with a target)
+
+
+class SessionDay(BaseModel):
+    day: date
+    sessions: int
+    seconds: int
+    progress: float
 
 
 class DayCompletion(BaseModel):

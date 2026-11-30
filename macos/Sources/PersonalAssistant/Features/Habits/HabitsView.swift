@@ -4,6 +4,7 @@ import SwiftUI
 struct HabitsView: View {
     @Environment(\.api) private var api
     @Environment(DataEvents.self) private var events
+    @Environment(HabitTimerStore.self) private var timer
 
     @State private var habits: [Habit] = []
     @State private var completion: [DayCompletion] = []
@@ -20,6 +21,8 @@ struct HabitsView: View {
                     Button { sheet = .new } label: { Label("New habit", systemImage: "plus") }
                 }
                 if let error { ErrorBanner(message: error) { self.error = nil } }
+                if let e = timer.error { ErrorBanner(message: e) { timer.error = nil } }
+                if let s = timer.session { HabitTimerBanner(session: s) }
                 if habits.isEmpty {
                     ContentUnavailableView {
                         Label("No habits yet", systemImage: "flame")
@@ -41,12 +44,14 @@ struct HabitsView: View {
                             HabitCard(habit: h, onEdit: { sheet = .edit(h) })
                         }
                     }
+                    HabitProgressLog(habits: habits)
                 }
             }
             .padding(Layout.page)
         }
         .navigationTitle("Habits")
         .task(id: "\(showInactive)|\(events.dataVersion)") { await load() }
+        .task(id: events.dataVersion) { await timer.refresh(api) }
         .sheet(item: $sheet) { s in
             switch s {
             case .new: HabitEditor(habit: nil) { events.dataChanged() }
@@ -92,6 +97,37 @@ struct HabitsView: View {
     }
 }
 
+/// ▶ for a habit: starts its timer. While its session is open it shows the state instead; other habits'
+/// buttons are disabled, since only one session runs at a time.
+struct HabitTimerButton: View {
+    @Environment(\.api) private var api
+    @Environment(HabitTimerStore.self) private var timer
+    let habit: Habit
+
+    var body: some View {
+        let mine = timer.session?.habitId == habit.id
+        let other = timer.session != nil && !mine
+        Button {
+            Task {
+                if !mine { await timer.start(habit, api: api) }
+                else if timer.session?.isRunning == true { await timer.pause(api: api) }
+                else if timer.session?.status == "paused" { await timer.resume(api: api) }
+                else { timer.recording = timer.session }
+            }
+        } label: {
+            Image(systemName: !mine ? "play.circle" : timer.session?.isRunning == true ? "pause.circle.fill"
+                  : timer.session?.status == "paused" ? "play.circle.fill" : "square.and.pencil")
+                .foregroundStyle(mine ? Color.accentColor : .secondary)
+        }
+        .buttonStyle(.borderless)
+        .disabled(other || timer.busy)
+        .help(other ? "Finish the \(timer.session?.habitName ?? "other") session first"
+              : !mine ? "Start a timer for \(habit.name)"
+              : timer.session?.isRunning == true ? "Pause the timer" : timer.session?.status == "paused" ? "Resume the timer"
+              : "Record this session")
+    }
+}
+
 /// Which habit form is open (one sheet for both, so it always opens reliably).
 enum HabitSheet: Identifiable {
     case new
@@ -106,6 +142,7 @@ struct HabitCheckRow: View {
     @Environment(DataEvents.self) private var events
     let habit: Habit
     var onEdit: (() -> Void)? = nil
+    var showsTimer = true
     @State private var askValue = false
     @State private var value = ""
 
@@ -136,6 +173,7 @@ struct HabitCheckRow: View {
                 }
             }
             .frame(width: 44, alignment: .trailing)
+            if showsTimer { HabitTimerButton(habit: habit).frame(width: 20) }
             if let onEdit {
                 Button(action: onEdit) { Image(systemName: "pencil") }
                     .buttonStyle(.borderless).foregroundStyle(.secondary)
@@ -212,6 +250,7 @@ private struct HabitCard: View {
                 .help("Edit this habit")
                 Spacer()
                 if !habit.active { Text("Paused").font(.caption).foregroundStyle(.secondary) }
+                if habit.active { HabitTimerButton(habit: habit) }
                 Button(action: onEdit) { Image(systemName: "pencil") }
                     .buttonStyle(.borderless).foregroundStyle(.secondary)
                     .help("Edit this habit")
@@ -224,6 +263,14 @@ private struct HabitCard: View {
                     metric(st.map { "\(Int($0.completionRateWeek * 100))%" } ?? "–", "7 days")
                     metric(st.map { "\(Int($0.completionRateMonth * 100))%" } ?? "–", "30 days")
                 }
+            }
+            if let ss = habit.sessionStats, ss.sessions > 0 {
+                Label("\(ss.sessions) session\(ss.sessions == 1 ? "" : "s") · \(SessionTime.short(ss.totalSeconds))"
+                      + (ss.totalProgress > 0 ? " · \(fmtAmount(ss.totalProgress)) \(habit.unit ?? "")" : "")
+                      + (ss.weekSeconds > 0 ? " · \(SessionTime.short(ss.weekSeconds)) this week" : ""),
+                      systemImage: "timer")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .help("Recorded timer sessions: count, total time, total progress")
             }
             Spacer(minLength: 0)
             HabitCalendar(logs: logs) { day in Task { await toggle(day) } }

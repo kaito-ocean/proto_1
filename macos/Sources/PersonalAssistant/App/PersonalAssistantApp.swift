@@ -11,6 +11,7 @@ struct PersonalAssistantApp: App {
             RootView()
                 .environment(delegate.backend)
                 .environment(delegate.events)
+                .environment(delegate.habitTimer)
                 .modifier(AppTimeEnvironment(version: delegate.events.timeVersion))
                 .preferredColorScheme(Appearance(rawValue: appearance)?.colorScheme)
                 .frame(minWidth: 960, minHeight: 620)
@@ -24,6 +25,7 @@ struct PersonalAssistantApp: App {
             MenuBarContent()
                 .environment(delegate.backend)
                 .environment(delegate.events)
+                .environment(delegate.habitTimer)
         }
     }
 }
@@ -60,6 +62,7 @@ private struct MenuBarContent: View {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let backend = BackendManager()
     let events = DataEvents()
+    let habitTimer = HabitTimerStore()
     let notifier = DesktopNotifier()
 
     func applicationDidFinishLaunching(_ notification: Notification) {

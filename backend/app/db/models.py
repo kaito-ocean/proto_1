@@ -244,6 +244,7 @@ class Habit(TimestampMixin, Base):
     unit: Mapped[str | None] = mapped_column(String(20))  # minutes, glasses, pages ...
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     logs: Mapped[list[HabitLog]] = relationship(back_populates="habit", cascade="all, delete-orphan")
+    sessions: Mapped[list[HabitSession]] = relationship(back_populates="habit", cascade="all, delete-orphan")
 
 
 class HabitLog(Base):
@@ -257,6 +258,26 @@ class HabitLog(Base):
     note: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     habit: Mapped[Habit] = relationship(back_populates="logs")
+
+
+class HabitSession(TimestampMixin, Base):
+    """One timed session of work on a habit, with what was achieved. Separate from HabitLog (the daily check-off):
+    a session never marks a habit done by itself. Timestamps are stored, so the timer is right after a restart
+    (elapsed = tracked_seconds + now - timer_started_at). Status: running | paused | stopped (waiting to be
+    recorded) | completed. A discarded session is deleted, so it never touches statistics."""
+    __tablename__ = "habit_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    habit_id: Mapped[int] = mapped_column(ForeignKey("habits.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(12), default="running", index=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    timer_started_at: Mapped[datetime | None] = mapped_column(UTCDateTime())  # set while running
+    tracked_seconds: Mapped[int] = mapped_column(Integer, default=0)          # finished stretches (pauses excluded)
+    duration_seconds: Mapped[int | None] = mapped_column(Integer)             # final, editable when recording
+    progress: Mapped[float | None] = mapped_column(Float)
+    unit: Mapped[str | None] = mapped_column(String(20))                       # the habit's unit at the time
+    note: Mapped[str | None] = mapped_column(Text)
+    habit: Mapped[Habit] = relationship(back_populates="sessions")
 
 
 class Goal(TimestampMixin, Base):

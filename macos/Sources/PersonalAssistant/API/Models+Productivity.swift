@@ -203,6 +203,77 @@ struct Habit: Codable, Identifiable, Hashable, Sendable {
     var unit: String?
     var active: Bool
     var stats: HabitStats?
+    var sessionStats: SessionStats?
+}
+
+/// Totals from recorded timer sessions (today / week / month in your time zone).
+struct SessionStats: Codable, Hashable, Sendable {
+    var sessions: Int
+    var totalSeconds: Int
+    var totalProgress: Double
+    var averageSeconds: Int?
+    var todaySeconds: Int
+    var todayProgress: Double
+    var weekSeconds: Int
+    var weekProgress: Double
+    var monthSeconds: Int
+    var monthProgress: Double
+    var lastSessionAt: Date?
+}
+
+/// One timed session on a habit. status: running | paused | stopped (waiting to be recorded) | completed.
+struct HabitSession: Codable, Identifiable, Hashable, Sendable {
+    var id: Int
+    var habitId: Int
+    var habitName: String?
+    var status: String
+    var startedAt: Date
+    var endedAt: Date?
+    var timerStartedAt: Date?
+    var trackedSeconds: Int
+    var durationSeconds: Int?
+    var progress: Double?
+    var unit: String?
+    var note: String?
+    var elapsedSeconds: Int
+
+    var isRunning: Bool { status == "running" }
+    var isOpen: Bool { status != "completed" }
+
+    /// Worked time right now, from the stored timestamps (so it's right after a restart, and ticks locally).
+    func elapsed(at now: Date = .now) -> Int {
+        if let d = durationSeconds { return d }
+        guard let t = timerStartedAt else { return trackedSeconds }
+        return trackedSeconds + max(0, Int(now.timeIntervalSince(t)))
+    }
+}
+
+struct ActiveHabitSession: Codable, Sendable { var session: HabitSession? }
+
+struct SessionRecordInput: Encodable, Sendable {
+    var durationSeconds: Int?
+    var progress: Double?
+    var note: String?
+    var startedAt: Date?
+    var addToToday = false
+
+    enum CodingKeys: String, CodingKey { case durationSeconds, progress, note, startedAt, addToToday }
+
+    func encode(to encoder: Encoder) throws {  // always send progress and note, so clearing them clears them
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(durationSeconds, forKey: .durationSeconds)
+        try c.encode(progress, forKey: .progress)
+        try c.encode(note, forKey: .note)
+        try c.encodeIfPresent(startedAt, forKey: .startedAt)
+        try c.encode(addToToday, forKey: .addToToday)
+    }
+}
+
+struct SessionDay: Codable, Hashable, Sendable {
+    var day: String
+    var sessions: Int
+    var seconds: Int
+    var progress: Double
 }
 
 struct HabitInput: Codable, Sendable {

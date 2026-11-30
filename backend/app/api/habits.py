@@ -1,12 +1,14 @@
 from datetime import date, timedelta
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from app.db.models import Habit
 from app.db.session import get_db
-from app.schemas.habits import (DayCompletion, GoalCreate, GoalOut, GoalUpdate, HabitCreate, HabitLogIn, HabitLogOut,
-                                HabitOut, HabitUpdate)
+from app.schemas.habits import (ActiveSession, DayCompletion, GoalCreate, GoalOut, GoalUpdate, HabitCreate, HabitLogIn,
+                                HabitLogOut, HabitOut, HabitSessionOut, HabitUpdate, SessionDay, SessionRecord)
+from app.services import habit_sessions as sessions
 from app.services import habits as svc
 from app.services import settings as settings_svc
 from app.services.common import get_or_404, local_today, user_tz
@@ -18,6 +20,7 @@ def _with_stats(db: Session, habit: Habit, today: date, week_start: str) -> Habi
     logs = svc.logs_between(db, habit.id, today - timedelta(days=400), today)
     out = HabitOut.model_validate(habit)
     out.stats = svc.compute_stats(habit, logs, today, week_start)
+    out.session_stats = sessions.stats(db, habit.id, user_tz(db), today, week_start)
     return out
 
 
@@ -80,6 +83,59 @@ def log_day(habit_id: int, day: date, data: HabitLogIn, db: Session = Depends(ge
 def unlog_day(habit_id: int, day: date, db: Session = Depends(get_db)):
     svc.unlog_day(db, habit_id, day)
     return Response(status_code=204)
+
+
+# ---- timed sessions ----
+
+@router.get("/habit-sessions/active", response_model=ActiveSession)
+def active_session(db: Session = Depends(get_db)):
+    s = sessions.active(db)
+    return ActiveSession(session=sessions.out(s) if s else None)
+
+
+@router.post("/habits/{habit_id}/sessions", response_model=HabitSessionOut, status_code=201)
+def start_session(habit_id: int, db: Session = Depends(get_db)):
+    """Start a timer for this habit (or return its running one). 409 if another habit's session is open."""
+    try:
+        return sessions.out(sessions.start(db, habit_id))
+    except sessions.SessionConflict as e:
+        raise HTTPException(409, str(e))
+
+
+@router.post("/habit-sessions/{session_id}/{action}", response_model=HabitSessionOut)
+def session_action(session_id: int, action: Literal["pause", "resume", "stop"], db: Session = Depends(get_db)):
+    fn = {"pause": sessions.pause, "resume": sessions.resume, "stop": sessions.stop}[action]
+    return sessions.out(fn(db, session_id))
+
+
+@router.put("/habit-sessions/{session_id}", response_model=HabitSessionOut)
+def record_session(session_id: int, data: SessionRecord, db: Session = Depends(get_db)):
+    """Record a stopped session, or edit a recorded one."""
+    tz = user_tz(db)
+    return sessions.out(sessions.record(db, session_id, data, tz, local_today(tz)))
+
+
+@router.delete("/habit-sessions/{session_id}", status_code=204)
+def discard_session(session_id: int, db: Session = Depends(get_db)):
+    sessions.discard(db, session_id)
+    return Response(status_code=204)
+
+
+@router.get("/habits/{habit_id}/sessions", response_model=list[HabitSessionOut])
+def session_log(habit_id: int, limit: int = 50, before_id: int | None = None, db: Session = Depends(get_db)):
+    """Recorded sessions, newest first. Page with before_id (the last id you have)."""
+    if not 1 <= limit <= 500:
+        raise HTTPException(422, "limit must be 1..500")
+    return [sessions.out(s) for s in sessions.history(db, habit_id, limit, before_id)]
+
+
+@router.get("/habits/{habit_id}/sessions/daily", response_model=list[SessionDay])
+def session_daily(habit_id: int, days: int = 30, db: Session = Depends(get_db)):
+    if not 1 <= days <= 366:
+        raise HTTPException(422, "days must be 1..366")
+    tz = user_tz(db)
+    today = local_today(tz)
+    return sessions.daily(db, habit_id, tz, today - timedelta(days=days - 1), today)
 
 
 # ---- goals ----

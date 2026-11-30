@@ -91,6 +91,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
 struct MainView: View {
     @Environment(\.api) private var api
     @Environment(DataEvents.self) private var events
+    @Environment(HabitTimerStore.self) private var habitTimer
     @State private var selection: SidebarItem? = SidebarItem(rawValue: UserDefaults.standard.string(forKey: "lastSection") ?? "")
         .flatMap { $0 == .school ? .academics : $0 } ?? .dashboard  // reopen where you left off
     @State private var showQuickAdd = false
@@ -137,6 +138,9 @@ struct MainView: View {
                         ToolbarSpacer(.flexible)  // pushes the bell to the right edge
                     }
                     ToolbarItem(placement: .primaryAction) {
+                        HabitTimerPill { selection = .habits }
+                    }
+                    ToolbarItem(placement: .primaryAction) {
                         NotificationBell(panelOpen: $remindersOpen)
                     }
                 }
@@ -146,6 +150,8 @@ struct MainView: View {
             ReminderPanel(isOpen: remindersOpen, open: { selection = $0 }, close: { remindersOpen = false })
                 .inspectorColumnWidth(min: 280, ideal: 340, max: 520)
         }
+        .sheet(item: Binding(get: { habitTimer.recording }, set: { habitTimer.recording = $0 })) { s in RecordSessionSheet(session: s) }
+        .task { await habitTimer.refresh(api) }  // a session left open before a restart comes back
         .sheet(isPresented: $showQuickAdd) {
             QuickAddSheet(openNote: { selectedNote = $0; selection = .notes })
         }
