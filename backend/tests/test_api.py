@@ -73,6 +73,28 @@ def test_settings_roundtrip_and_no_secrets(client):
     assert client.patch("/api/settings/general", json={"timezone": "America/New_York"}).json()["timezone"] == "America/New_York"
 
 
+
+def test_timezone_follows_the_mac_until_picked_by_hand(client, monkeypatch):
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    g = client.get("/api/settings").json()["general"]
+    assert g["auto_timezone"] is True and g["timezone"] == "Asia/Tokyo"
+    monkeypatch.setenv("TZ", "Europe/Paris")                      # the Mac moved: follows without a save
+    assert client.get("/api/settings").json()["general"]["timezone"] == "Europe/Paris"
+    from app.services.common import user_tz
+    from app.db.session import SessionLocal
+    with SessionLocal() as db:
+        assert str(user_tz(db)) == "Europe/Paris"
+    client.patch("/api/settings/general", json={"user_name": "Aru"})      # other changes keep it automatic
+    assert client.get("/api/settings").json()["general"]["auto_timezone"] is True
+    g = client.patch("/api/settings/general", json={"timezone": "America/Denver"}).json()
+    assert g["auto_timezone"] is False and g["timezone"] == "America/Denver"
+    monkeypatch.setenv("TZ", "Asia/Tokyo")                        # manual zone stays put
+    assert client.get("/api/settings").json()["general"]["timezone"] == "America/Denver"
+    g = client.patch("/api/settings/general", json={"auto_timezone": True}).json()
+    assert g["auto_timezone"] is True and g["timezone"] == "Asia/Tokyo"
+    g = client.patch("/api/settings/general", json={"timezone": "America/Denver", "auto_timezone": True}).json()
+    assert g["timezone"] == "Asia/Tokyo"                          # automatic wins when both are sent
+
 def test_ai_status(client):
     assert client.get("/api/ai/status").json()["model_available"] is True
     assert not hasattr(client.app.state.llm, "unloaded")

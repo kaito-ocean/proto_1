@@ -106,9 +106,16 @@ private struct GeneralSettingsPage: View {
                 TextField("Your name", text: Binding(get: { binding.wrappedValue.userName ?? "" },
                                                      set: { binding.wrappedValue.userName = $0 }),
                           prompt: Text("What should the assistant call you?"))
+                Toggle("Set time zone automatically", isOn: Binding(
+                    get: { binding.wrappedValue.autoTimezone ?? true },
+                    set: { on in
+                        binding.wrappedValue.autoTimezone = on
+                        if on { binding.wrappedValue.timezone = TimeZone.current.identifier }
+                    }))
                 Picker("Time zone", selection: binding.timezone) {
                     ForEach(TimeZone.knownTimeZoneIdentifiers.sorted(), id: \.self) { Text($0).tag($0) }
                 }
+                .disabled(binding.wrappedValue.autoTimezone ?? true)
                 Picker("Date format", selection: binding.dateFormat) {
                     ForEach(AppTime.Order.allCases, id: \.self) { Text(AppTime.example($0)).tag($0.rawValue) }
                 }
@@ -123,7 +130,7 @@ private struct GeneralSettingsPage: View {
         } header: {
             Text("General")
         } footer: {
-            Text("The assistant calls you by your name. Time zone, date format and week start apply to every screen. Changes save automatically.")
+            Text("The assistant calls you by your name. Time zone, date format and week start apply to every screen. With the time zone set automatically, sudoAI follows your Mac's time zone, so when you travel your calendar, reminders and briefings switch to local time on their own. Changes save automatically.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .task {
@@ -132,6 +139,12 @@ private struct GeneralSettingsPage: View {
                 general = s.general
                 savedGeneral = s.general
             } catch { self.error = error.localizedDescription }
+        }
+        .onChange(of: events.timeVersion) {  // the Mac's time zone changed while this page is open
+            guard general == savedGeneral else { return }
+            Task {
+                if let s: AllSettings = try? await api?.get("/settings") { general = s.general; savedGeneral = s.general }
+            }
         }
         .task(id: general) {
             guard let g = general, let saved = savedGeneral, g != saved else { return }

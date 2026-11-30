@@ -45,7 +45,11 @@ def update_ai(db: Session, config: Config, patch: dict) -> AISettings:
 
 
 def get_general(db: Session) -> GeneralSettings:
+    """With automatic time zone on (the default), the zone is read from the Mac on every call, so a change
+    (travel, or the Mac's own "set time zone automatically") applies at once to reminders, briefings and AI."""
     stored = _load(db, "general")
+    if stored.get("auto_timezone", True):
+        stored = {**stored, "timezone": _system_timezone()}
     try:
         return GeneralSettings(**{"timezone": _system_timezone(), **stored})
     except ValueError:
@@ -53,9 +57,11 @@ def get_general(db: Session) -> GeneralSettings:
 
 
 def update_general(db: Session, patch: dict) -> GeneralSettings:
+    if "timezone" in patch and "auto_timezone" not in patch:
+        patch = {**patch, "auto_timezone": False}  # picking a zone by hand turns automatic off
     merged = GeneralSettings(**{**get_general(db).model_dump(), **patch})
     _save(db, "general", merged.model_dump())
-    return merged
+    return get_general(db)
 
 
 def get_scheduling(db: Session) -> SchedulingPreferences:

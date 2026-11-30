@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             notifier.start(api: api)
             WeatherLocation.shared.start(api: api)  // the Mac's location for weather, if allowed
             if let s: AllSettings = try? await api.get("/settings") { events.applyTime(s.general) }
+            TimeZoneWatcher.start(api: api, events: events)
         }
         Task { await backend.start() }
     }
@@ -138,6 +139,35 @@ final class DataEvents {
         AppTime.apply(timeZone: g.timezone, weekStart: g.weekStart, dateFormat: g.dateFormat)
         timeVersion += 1
         dataVersion += 1
+    }
+}
+
+/// Follows the Mac's time zone (Settings → General → "Set time zone automatically"). The backend reads the
+/// Mac's zone itself; this just refreshes every screen the moment it changes (travel, or after waking up).
+@MainActor
+enum TimeZoneWatcher {
+    private static var tokens: [NSObjectProtocol] = []
+    private static var lastZone = TimeZone.current.identifier
+
+    static func start(api: APIClient, events: DataEvents) {
+        guard tokens.isEmpty else { return }
+        let check = {
+            Task { @MainActor in
+                NSTimeZone.resetSystemTimeZone()
+                let zone = TimeZone.current.identifier
+                guard let s: AllSettings = try? await api.get("/settings") else { return }
+                if zone != lastZone || s.general.timezone != AppTime.timeZone.identifier {
+                    lastZone = zone
+                    events.applyTime(s.general)
+                }
+            }
+        }
+        tokens.append(NotificationCenter.default.addObserver(
+            forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { _ in check() })
+        tokens.append(NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in check() })
+        tokens.append(NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in check() })
     }
 }
 

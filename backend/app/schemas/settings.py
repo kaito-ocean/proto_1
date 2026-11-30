@@ -33,6 +33,7 @@ def _clean_name(v: str | None) -> str | None:
 class GeneralSettings(BaseModel):
     user_name: str | None = None  # what the assistant calls the user
     timezone: str = "UTC"
+    auto_timezone: bool = True  # follow the Mac's time zone (it changes when you travel)
     date_format: Literal["MDY", "DMY", "YMD"] = "MDY"
     week_start: Literal["monday", "sunday"] = "monday"
 
@@ -58,6 +59,7 @@ class AISettingsPatch(BaseModel):
 class GeneralSettingsPatch(BaseModel):
     user_name: str | None = None
     timezone: str | None = None
+    auto_timezone: bool | None = None
     date_format: Literal["MDY", "DMY", "YMD"] | None = None
     week_start: Literal["monday", "sunday"] | None = None
 
