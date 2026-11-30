@@ -105,8 +105,9 @@ struct MainView: View {
         NavigationSplitView {
             List(selection: $selection) {
                 ForEach(SidebarItem.allCases.filter { $0 != .settings && $0 != .school }) { item in
-                    Label(item.title, systemImage: item.icon).tag(item)
+                    Label(item.title, systemImage: item.icon)
                         .badge(item == .agent ? agentApprovals : 0)
+                        .tag(item)  // the tag must come last, or clicking a row doesn't select it
                 }
             }
             .themedScroll()
