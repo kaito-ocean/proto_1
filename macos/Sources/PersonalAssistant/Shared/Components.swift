@@ -1,45 +1,290 @@
 import SwiftUI
 
-/// Rounded card with a subtle border — the basic building block of the dashboard.
+// The design system's shared building blocks. Screens use these instead of styling things themselves.
+// Documentation: docs/DESIGN_SYSTEM.md. Colours live in Theme.swift.
+
+// MARK: - Tokens
+
+/// Spacing scale (points). Use these instead of arbitrary numbers.
+enum Space {
+    static let xxs: CGFloat = 2
+    static let xs: CGFloat = 4
+    static let sm: CGFloat = 8
+    static let md: CGFloat = 12
+    static let lg: CGFloat = 16
+    static let xl: CGFloat = 24
+    static let xxl: CGFloat = 32
+}
+
+/// Corner radii.
+enum Radius {
+    static let sm: CGFloat = 6     // chips, small buttons, inner tiles
+    static let md: CGFloat = 8     // banners, inputs, rows, list selection
+    static let lg: CGFloat = 12    // cards and panels
+}
+
+/// Icon sizes (SF Symbols point sizes) and icon-button hit area.
+enum IconSize {
+    static let small: CGFloat = 11     // inside badges, captions
+    static let regular: CGFloat = 14   // in rows and buttons
+    static let large: CGFloat = 20     // tile icons
+    static let empty: CGFloat = 30     // empty states
+    static let button: CGFloat = 26    // icon-only button frame
+}
+
+/// Page-level layout shared by every screen.
+enum Layout {
+    static let page: CGFloat = Space.xl         // padding around a page's content
+    static let gap: CGFloat = Space.lg          // between cards
+    static let cardPadding: CGFloat = Space.lg  // inside cards
+    static let radius: CGFloat = Radius.lg      // cards and panels
+    static let smallRadius: CGFloat = Radius.md // banners, inputs, chips
+    static let maxContent: CGFloat = 1280       // overview pages don't stretch wider than this
+    static let listColumn: CGFloat = 300        // the list in list + detail pages
+    static let actionsHeight: CGFloat = 52      // the actions row at the top of a page
+}
+
+/// Sheet (dialog) widths: forms use one of these so dialogs don't vary randomly.
+enum SheetWidth {
+    static let form: CGFloat = 480      // standard editor (task, habit, goal, memory…)
+    static let wide: CGFloat = 560      // editors with long text (notes, events, agent tasks)
+}
+
+/// Typography: one style per role. (System font; sizes follow macOS text styles so Dynamic Type works.)
+extension Font {
+    static let heroTitle = Font.largeTitle.weight(.semibold)  // one per app: the Dashboard greeting
+    static let pageTitle = Font.title2.weight(.semibold)       // big heading inside a page (e.g. "Hello, sudo")
+    static let sectionTitle = Font.headline                    // card and section titles
+    static let cardTitle = Font.headline
+    static let rowTitle = Font.body.weight(.medium)            // the main line of a list row
+    static let bodyText = Font.body
+    static let secondaryText = Font.callout                    // supporting sentences (use with .secondary)
+    static let captionText = Font.caption                      // metadata, timestamps (use with .secondary)
+    static let label = Font.subheadline.weight(.medium)        // form labels, small headings
+    static let overline = Font.caption.weight(.semibold)       // UPPERCASE section labels inside panels
+    static let metric = Font.title2.weight(.semibold).monospacedDigit()   // big numbers
+    static let metricSmall = Font.headline.monospacedDigit()   // numbers in rows
+    static let badge = Font.caption2.weight(.semibold)         // status badges and pills
+}
+
+// MARK: - Containers
+
+/// Rounded card: surface colour, thin border, standard padding. Optional title row with icon and a link.
 struct Card<Content: View>: View {
     var title: String?
     var icon: String?
     var fillHeight = false  // stretch to the row's height (e.g. a row of equal stat cards)
-    var actionTitle: String? = nil  // a small button at the right of the title, e.g. "Open"
+    var actionTitle: String? = nil  // a small link at the right of the title, e.g. "Open"
     var action: (() -> Void)? = nil
+    var padding: CGFloat = Layout.cardPadding
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.md) {
             if title != nil || actionTitle != nil {
                 HStack(alignment: .firstTextBaseline) {
                     if let title {
                         Label {
-                            Text(title).font(.headline)
+                            Text(title).font(.cardTitle)
                         } icon: {
                             if let icon { Image(systemName: icon).foregroundStyle(.secondary) }
                         }
                     }
-                    Spacer(minLength: 8)
-                    if let actionTitle, let action {
-                        Button(action: action) {
-                            HStack(spacing: 2) {
-                                Text(actionTitle)
-                                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
-                            }
-                            .font(.callout)
-                        }
-                        .buttonStyle(.borderless)
-                        .foregroundStyle(Color.accentColor)
-                    }
+                    Spacer(minLength: Space.sm)
+                    if let actionTitle, let action { LinkButton(title: actionTitle, action: action) }
                 }
             }
             content
         }
-        .padding(16)
+        .padding(padding)
         .frame(maxWidth: .infinity, maxHeight: fillHeight ? .infinity : nil, alignment: .topLeading)
-        .background(Theme.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.line))
+        .cardBackground()
+    }
+}
+
+extension View {
+    /// The card look (surface + border + radius) for custom containers.
+    func cardBackground(radius: CGFloat = Layout.radius) -> some View {
+        background(Theme.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.border))
+    }
+
+    /// A tile inside a card (rows, chips, nested panels).
+    func insetBackground(radius: CGFloat = Radius.md) -> some View {
+        background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+
+    /// Tinted panel for highlighted content (alerts, the active timer…).
+    func tintedPanel(_ tint: Color, radius: CGFloat = Layout.radius) -> some View {
+        background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(tint.opacity(0.35)))
+    }
+}
+
+/// A scrolling page under a PageActions row: content aligned with the row (same side margins), standard gaps.
+struct PageScroll<Content: View>: View {
+    var spacing: CGFloat = Layout.gap
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: spacing) { content }
+                .padding(.horizontal, Layout.page)
+                .padding(.top, Space.xs)
+                .padding(.bottom, Layout.page)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// The row at the top of a page: filters/segments on the left, actions on the right. Same height and padding on
+/// every page (the page title stays in the window toolbar).
+struct PageActions<Leading: View, Trailing: View>: View {
+    @ViewBuilder var leading: Leading
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: Space.md) {
+            leading
+            Spacer(minLength: Space.sm)
+            trailing
+        }
+        .controlSize(.regular)
+        .padding(.horizontal, Layout.page)
+        .frame(minHeight: Layout.actionsHeight)
+    }
+}
+
+extension PageActions where Trailing == EmptyView {
+    init(@ViewBuilder leading: () -> Leading) {
+        self.leading = leading()
+        self.trailing = EmptyView()
+    }
+}
+
+/// Tabs inside a page (Academics, Agent…): a segmented control sized to its content.
+struct PageTabs<T: Hashable & Identifiable & RawRepresentable>: View where T.RawValue == String {
+    @Binding var selection: T
+    let tabs: [T]
+
+    var body: some View {
+        Picker("", selection: $selection) {
+            ForEach(tabs) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+    }
+}
+
+/// Section heading inside a page or panel: title, optional subtitle, optional trailing content.
+struct SectionHeader<Trailing: View>: View {
+    let title: String
+    var subtitle: String? = nil
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                Text(title).font(.sectionTitle)
+                if let subtitle { Text(subtitle).font(.captionText).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: Space.sm)
+            trailing
+        }
+    }
+}
+
+extension SectionHeader where Trailing == EmptyView {
+    init(_ title: String, subtitle: String? = nil) {
+        self.title = title
+        self.subtitle = subtitle
+        self.trailing = EmptyView()
+    }
+}
+
+/// Small uppercase label for parts of a detail view ("FINDINGS", "SOURCES").
+struct Overline: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.overline).foregroundStyle(.secondary).textCase(.uppercase)
+    }
+}
+
+// MARK: - Data display
+
+/// A number with a label; optional icon (or progress ring), tint and note. The one stat tile for every page.
+struct StatTile: View {
+    let value: String
+    let label: String
+    var icon: String? = nil
+    var color: Color = Theme.accent
+    var note: String? = nil
+    var progress: Double? = nil  // 0...1: draws a ring instead of the icon
+    var valueColor: Color? = nil
+
+    init(value: String, label: String, icon: String? = nil, color: Color = Theme.accent, note: String? = nil,
+         progress: Double? = nil, valueColor: Color? = nil) {
+        self.value = value; self.label = label; self.icon = icon; self.color = color; self.note = note
+        self.progress = progress; self.valueColor = valueColor
+    }
+
+    var body: some View {
+        Card(fillHeight: true, padding: Space.md + 2) {
+            HStack(alignment: .top, spacing: Space.sm) {
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    Text(value).font(.metric).foregroundStyle(valueColor ?? .primary).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(label).font(.secondaryText).foregroundStyle(.secondary).lineLimit(1)
+                    if let note { Text(note).font(.captionText).foregroundStyle(Theme.textMuted).lineLimit(1) }
+                }
+                Spacer(minLength: 0)
+                if let progress {
+                    ZStack {
+                        Circle().stroke(color.opacity(0.2), lineWidth: 4)
+                        Circle().trim(from: 0, to: max(0.001, min(1, progress)))
+                            .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                    }
+                    .frame(width: 26, height: 26)
+                } else if let icon {
+                    Image(systemName: icon)
+                        .font(.system(size: IconSize.regular, weight: .semibold))
+                        .foregroundStyle(color)
+                        .frame(width: 30, height: 30)
+                        .background(color.opacity(0.15), in: Circle())
+                }
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+        }
+    }
+}
+
+/// A row of equal stat tiles.
+struct StatRow<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        HStack(alignment: .top, spacing: Layout.gap) { content }
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Pill with a meaning colour: statuses, priorities, tags.
+struct StatusBadge: View {
+    let text: String
+    var color: Color = Theme.textSecondary
+    var icon: String? = nil
+
+    var body: some View {
+        HStack(spacing: 3) {
+            if let icon { Image(systemName: icon).font(.system(size: 9, weight: .bold)) }
+            Text(text)
+        }
+        .font(.badge)
+        .lineLimit(1)
+        .padding(.horizontal, 7).padding(.vertical, 2)
+        .foregroundStyle(color)
+        .background(color.opacity(0.15), in: Capsule())
     }
 }
 
@@ -48,47 +293,212 @@ struct PriorityBadge: View {
 
     var color: Color {
         switch priority {
-        case .low: .gray
-        case .medium: .blue
-        case .high: .orange
-        case .urgent: .red
+        case .low: Theme.textSecondary
+        case .medium: Theme.info
+        case .high: Theme.warning
+        case .urgent: Theme.danger
         }
     }
 
-    var body: some View {
-        Text(priority.label)
-            .font(.caption2.weight(.semibold))
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .foregroundStyle(color)
-            .background(color.opacity(0.14), in: Capsule())
-    }
+    var body: some View { StatusBadge(text: priority.label, color: color) }
 }
 
 struct StatusDot: View {
     let ok: Bool
     var body: some View {
-        Circle().fill(ok ? Color.green : Color.red).frame(width: 8, height: 8)
+        Circle().fill(ok ? Theme.success : Theme.danger).frame(width: 8, height: 8)
     }
 }
 
-/// Small inline error banner with an optional dismiss.
+// MARK: - Buttons
+
+/// Accent link with a chevron ("All ›", "Calendar ›").
+struct LinkButton: View {
+    let title: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 2) {
+                Text(title)
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+            }
+            .font(.callout)
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(Theme.accent)
+    }
+}
+
+/// Icon-only button: fixed square hit area, secondary colour, hover highlight, tooltip required.
+struct IconButton: View {
+    let icon: String
+    let help: String
+    var role: ButtonRole? = nil
+    var tint: Color? = nil
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(role: role, action: action) {
+            Image(systemName: icon)
+                .font(.system(size: IconSize.regular, weight: .medium))
+                .foregroundStyle(tint ?? (role == .destructive ? Theme.danger : Color.secondary))
+                .frame(width: IconSize.button, height: IconSize.button)
+                .background(hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Radius.sm))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(help)
+        .accessibilityLabel(help)
+    }
+}
+
+extension View {
+    /// Primary action of a page or sheet (one per area): filled accent button.
+    func primaryAction() -> some View { buttonStyle(.borderedProminent) }
+    /// Secondary actions: standard bordered button.
+    func secondaryAction() -> some View { buttonStyle(.bordered) }
+    /// Tertiary actions: plain text button in the accent colour.
+    func tertiaryAction() -> some View { buttonStyle(.borderless).foregroundStyle(Theme.accent) }
+}
+
+/// Button content that swaps to a spinner while working.
+struct LoadingLabel: View {
+    let title: String
+    var icon: String? = nil
+    let loading: Bool
+    var body: some View {
+        HStack(spacing: 6) {
+            if loading { ProgressView().controlSize(.small) } else if let icon { Image(systemName: icon) }
+            Text(title)
+        }
+    }
+}
+
+// MARK: - Feedback
+
+/// Inline error banner with an optional dismiss.
 struct ErrorBanner: View {
     let message: String
     var onDismiss: (() -> Void)?
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
-            Text(message).font(.callout).textSelection(.enabled)
-            Spacer()
-            if let onDismiss {
-                Button { onDismiss() } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
-            }
-        }
-        .padding(10)
-        .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        Banner(message: message, icon: "exclamationmark.circle.fill", color: Theme.warning, onDismiss: onDismiss)
     }
 }
+
+/// Inline banner: icon, message, optional dismiss. Use the meaning colours.
+struct Banner: View {
+    let message: String
+    var icon: String = "info.circle.fill"
+    var color: Color = Theme.info
+    var onDismiss: (() -> Void)? = nil
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Space.sm) {
+            Image(systemName: icon).foregroundStyle(color)
+            Text(message).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if let onDismiss { IconButton(icon: "xmark", help: "Dismiss", action: onDismiss).padding(-4) }
+        }
+        .padding(Space.sm + 2)
+        .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.md))
+    }
+}
+
+/// Empty state for pages and lists: an icon, a title, one sentence and an optional action.
+struct EmptyState: View {
+    let icon: String
+    let title: String
+    var message: String? = nil
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(spacing: Space.sm) {
+            Image(systemName: icon).font(.system(size: IconSize.empty, weight: .light)).foregroundStyle(Theme.textMuted)
+            Text(title).font(.sectionTitle)
+            if let message {
+                Text(message).font(.secondaryText).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center).frame(maxWidth: 380)
+            }
+            if let actionTitle, let action { Button(actionTitle, action: action).primaryAction().padding(.top, Space.xs) }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Space.xxl)
+    }
+}
+
+/// Small empty state inside a card ("Nothing due").
+struct CardEmpty: View {
+    let icon: String
+    let text: String
+
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: icon).foregroundStyle(Theme.textMuted)
+            Text(text).font(.secondaryText).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 60)
+    }
+}
+
+/// Centered spinner with a short label, for whole areas that are loading.
+struct LoadingState: View {
+    var text: String = "Loading…"
+    var body: some View {
+        VStack(spacing: Space.sm) {
+            ProgressView().controlSize(.regular)
+            Text(text).font(.captionText).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 120)
+    }
+}
+
+// MARK: - Inputs
+
+/// Search box that lives in the page (not the window's top bar).
+struct SearchField: View {
+    let prompt: String
+    @Binding var text: String
+    var onSubmit: (() -> Void)? = nil
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
+            TextField(prompt, text: $text, prompt: Text(prompt)).textFieldStyle(.plain).labelsHidden()
+                .onSubmit { onSubmit?() }
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                    .buttonStyle(.plain).help("Clear")
+            }
+        }
+        .padding(.horizontal, Space.sm).padding(.vertical, 5)
+        .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: Radius.md))
+        .overlay(RoundedRectangle(cornerRadius: Radius.md).strokeBorder(Theme.border))
+    }
+}
+
+/// The list column of a list + detail page (Notes, AI Assistant, Users, Agent notes/reports): standard width,
+/// a header area (search, filters, add button) and the list below.
+struct ListColumn<Header: View, Content: View>: View {
+    var width: CGFloat = Layout.listColumn
+    @ViewBuilder var header: Header
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: Space.sm) { header }
+                .padding(.horizontal, Space.md).padding(.top, Space.md).padding(.bottom, Space.sm)
+            content
+        }
+        .frame(width: width)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+// MARK: - Misc shared patterns
 
 extension Date {
     /// "Today 3:00 PM", "Tomorrow 9:00 AM", "Mon, Dec 1"…
@@ -117,6 +527,7 @@ struct BottomBarButton: View {
     var selected = false
     var shortcut: KeyboardShortcut?
     var help: String?
+    var background: Color = Theme.background
     var action: () -> Void
     @State private var hovering = false
 
@@ -127,9 +538,9 @@ struct BottomBarButton: View {
                 Label(title, systemImage: icon)
                     .foregroundStyle(selected ? Color.white : Color.primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 8).padding(.vertical, 6)
-                    .background(selected ? Color.accentColor : hovering ? Color.primary.opacity(0.08) : .clear,
-                                in: RoundedRectangle(cornerRadius: 6))
+                    .padding(.horizontal, Space.sm).padding(.vertical, 6)
+                    .background(selected ? Theme.accent : hovering ? Theme.hover : .clear,
+                                in: RoundedRectangle(cornerRadius: Radius.sm))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -139,7 +550,7 @@ struct BottomBarButton: View {
             .padding(.horizontal, 10)
             .frame(height: BottomBar.height - 1)  // minus the divider
         }
-        .background(Theme.background)
+        .background(background)
     }
 }
 
@@ -165,7 +576,7 @@ private struct SheetTitle: ViewModifier {
             if !hidden {
                 Text(title).font(.title3.weight(.semibold))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 2)
+                    .padding(.horizontal, Space.xl - 4).padding(.top, 18).padding(.bottom, Space.xxs)
             }
         }
     }
@@ -174,32 +585,7 @@ private struct SheetTitle: ViewModifier {
 extension View {
     /// Title at the top of an editor sheet ("New Habit", "Edit Task"…).
     func sheetTitle(_ title: String) -> some View { modifier(SheetTitle(title: title)) }
-}
 
-/// Search box that lives in the page (not the window's top bar).
-struct SearchField: View {
-    let prompt: String
-    @Binding var text: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(prompt, text: $text, prompt: Text(prompt)).textFieldStyle(.plain).labelsHidden()
-            if !text.isEmpty {
-                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                    .buttonStyle(.plain).help("Clear")
-            }
-        }
-        .padding(.horizontal, 8).padding(.vertical, 5)
-        .background(Theme.background, in: RoundedRectangle(cornerRadius: 7))
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.line))
-    }
-}
-
-
-// MARK: - Shared patterns (used on every screen so they behave the same)
-
-extension View {
     /// Ask before deleting. `item` non-nil shows the dialog; the title names the thing being deleted.
     func confirmDelete<T>(_ item: Binding<T?>, title: @escaping (T) -> String,
                           message: String = "This can't be undone.", perform: @escaping (T) -> Void) -> some View {
@@ -212,41 +598,12 @@ extension View {
     }
 }
 
-/// Empty state used inside lists and pages: an icon, one sentence and an optional action.
-struct EmptyState: View {
-    let icon: String
-    let title: String
-    var message: String? = nil
-    var actionTitle: String? = nil
-    var action: (() -> Void)? = nil
-
-    var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: icon).font(.system(size: 28)).foregroundStyle(.tertiary)
-            Text(title).font(.headline)
-            if let message { Text(message).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380) }
-            if let actionTitle, let action { Button(actionTitle, action: action).padding(.top, 4) }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 28)
-    }
-}
-
-/// Spacing and shapes shared by every screen.
-enum Layout {
-    static let page: CGFloat = 24        // padding around a page's content
-    static let gap: CGFloat = 16         // between cards
-    static let radius: CGFloat = 12      // cards and panels
-    static let smallRadius: CGFloat = 8  // banners, inputs, chips
-}
-
-
 /// The app's switch: label on the left, switch at the far right edge (same as Settings rows), everywhere.
 struct TrailingSwitchStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.sm) {
             configuration.label
-            Spacer(minLength: 8)
+            Spacer(minLength: Space.sm)
             Toggle("", isOn: configuration.$isOn).labelsHidden().toggleStyle(.switch)
         }
     }

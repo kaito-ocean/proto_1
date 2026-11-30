@@ -10,11 +10,11 @@ struct NotificationBell: View {
         Button { panelOpen.toggle() } label: {
             Image(systemName: unread > 0 ? "bell.badge.fill" : "bell")
                 .symbolRenderingMode(unread > 0 ? .palette : .monochrome)
-                .foregroundStyle(unread > 0 ? Color.red : Color.primary, Color.primary)
+                .foregroundStyle(unread > 0 ? Theme.danger : Color.primary, Color.primary)
                 .overlay(alignment: .topTrailing) {
                     if unread > 0 {
                         Text("\(min(unread, 99))").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-                            .padding(.horizontal, 3).background(.red, in: Capsule()).offset(x: 8, y: -6)
+                            .padding(.horizontal, 3).background(Theme.danger, in: Capsule()).offset(x: 8, y: -6)
                     }
                 }
         }
@@ -41,13 +41,11 @@ struct ReminderPanel: View {
             if !loaded {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if shown.isEmpty {
-                ContentUnavailableView(unreadOnly ? "All caught up" : "No reminders yet",
-                                       systemImage: unreadOnly ? "checkmark.circle" : "bell",
-                                       description: Text(unreadOnly
+                EmptyState(icon: unreadOnly ? "checkmark.circle" : "bell", title: unreadOnly ? "All caught up" : "No reminders yet", message: unreadOnly
                                            ? "Nothing unread. Switch to All to see earlier reminders."
-                                           : "Upcoming assignments, overdue tasks, events, habits and a daily planning nudge show up here."))
+                                           : "Upcoming assignments, overdue tasks, events, habits and a daily planning nudge show up here.")
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .padding(.top, 24)
+                .padding(.top, Space.xl)
             } else {
                 List {
                     ForEach(groups, id: \.title) { group in
@@ -92,9 +90,7 @@ struct ReminderPanel: View {
                         } label: { Image(systemName: "ellipsis.circle") }
                         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                         .help("More")
-                        Button(action: close) { Image(systemName: "xmark") }
-                            .buttonStyle(.borderless)
-                            .help("Close (⌥⌘R)")
+                        IconButton(icon: "xmark", help: "Close (⌥⌘R)", action: close)
                     }
                     .frame(width: max(panelWidth - 32, 200))
                 }
@@ -180,7 +176,7 @@ private struct ReminderRow: View {
                 .buttonStyle(.plain).help("Mark as read")
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, Space.xs)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
         .onHover { hovering = $0 }
@@ -203,9 +199,9 @@ private struct ReminderRow: View {
 
     private var color: Color {
         switch n.kind {
-        case "task_overdue": .orange
+        case "task_overdue": Theme.warning
         case "assignment_due": .purple
-        case "habit": .green
+        case "habit": Theme.success
         default: .accentColor
         }
     }

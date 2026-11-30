@@ -119,7 +119,7 @@ struct GoogleEventEditor: View {
                 }
                 if !conflicts.isEmpty {
                     Label("Overlaps: " + conflicts.joined(separator: ", "), systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange).font(.callout)
+                        .foregroundStyle(Theme.warning).font(.callout)
                 }
             }
             if calendarId != Self.localCalendar {
@@ -166,7 +166,7 @@ struct GoogleEventEditor: View {
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
-        .frame(width: 580)
+        .frame(width: SheetWidth.wide)
         .frame(minHeight: 620, idealHeight: 720)
         .sheetTitle(isEdit ? "Edit Event" : "New Event")
         .toolbar {

@@ -22,7 +22,7 @@ struct DashboardView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: Layout.gap) {
                 header
                 if let error { ErrorBanner(message: error) { self.error = nil } }
                 stats
@@ -36,9 +36,8 @@ struct DashboardView: View {
                 timeCard
                 row { deadlinesCard; AIAssistantCard(); telegramCard }
             }
-            .padding(28)
-            .frame(maxWidth: 1240, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .padding(Layout.page)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .navigationTitle("Dashboard")
         .sheet(item: $editingHabit) { HabitEditor(habit: $0) { events.dataChanged() } }
@@ -49,7 +48,7 @@ struct DashboardView: View {
 
     /// Cards side by side, all as tall as the tallest one.
     private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        HStack(alignment: .top, spacing: 16) { content() }
+        HStack(alignment: .top, spacing: Space.lg) { content() }
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -57,19 +56,17 @@ struct DashboardView: View {
 
     private var header: some View {
         HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 Text(greeting + (userName.map { ", \($0)" } ?? (isLate ? ", night owl" : "")))
-                    .font(.largeTitle.weight(.semibold))
+                    .font(.heroTitle)
                 Text(AppTime.longDate(.now)).foregroundStyle(.secondary)
             }
             Spacer()
-            HStack(spacing: 8) {
-                Button { newTask = true } label: { Label("New task", systemImage: "plus") }
-                Button { openSection(.schedule) } label: { Label("Calendar", systemImage: "calendar") }
-                Button { openSection(.assistant) } label: { Label("Ask AI", systemImage: "sparkles") }
-                    .buttonStyle(.borderedProminent)
+            HStack(spacing: Space.sm) {
+                Button { newTask = true } label: { Label("New Task", systemImage: "plus") }.secondaryAction()
+                Button { openSection(.schedule) } label: { Label("Calendar", systemImage: "calendar") }.secondaryAction()
+                Button { openSection(.assistant) } label: { Label("Ask AI", systemImage: "sparkles") }.primaryAction()
             }
-            .controlSize(.large)
         }
     }
 
@@ -79,13 +76,13 @@ struct DashboardView: View {
         let done = habits.filter(\.stats.doneToday).count
         let freeMin = freeLeft
         let overdue = c?.overdue ?? 0
-        return HStack(spacing: 12) {
+        return HStack(spacing: Space.md) {
             StatTile(value: "\(c?.open ?? 0)", label: "Open tasks", icon: "tray.full", color: .blue)
             StatTile(value: "\(c?.dueToday ?? 0)", label: "Due today", icon: "calendar.badge.clock", color: .purple)
             StatTile(value: "\(overdue)", label: "Overdue", icon: "exclamationmark.triangle",
-                     color: overdue == 0 ? .secondary : .orange)
+                     color: overdue == 0 ? .secondary : Theme.warning)
             StatTile(value: habits.isEmpty ? "–" : "\(done)/\(habits.count)", label: "Habits today", icon: "flame",
-                     color: .green, progress: habits.isEmpty ? nil : Double(done) / Double(habits.count))
+                     color: Theme.success, progress: habits.isEmpty ? nil : Double(done) / Double(habits.count))
             StatTile(value: hours(freeMin), label: "Free today", icon: "clock", color: .mint)
             StatTile(value: "\(c?.completedThisWeek ?? 0)", label: "Done this week", icon: "checkmark.circle", color: .teal,
                      note: week.flatMap { trend($0.tasksCompleted, $0.previousWeekTasksCompleted) })
@@ -106,7 +103,7 @@ struct DashboardView: View {
             } else if upcoming.isEmpty {
                 CardEmpty(icon: "moon.stars", text: "That's everything for today.")
             } else {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Space.sm) {
                     ForEach(upcoming.prefix(4)) { item in
                         HStack(spacing: 10) {
                             RoundedRectangle(cornerRadius: 2).fill(itemColor(item)).frame(width: 4, height: 30)
@@ -118,9 +115,9 @@ struct DashboardView: View {
                             }
                             Spacer()
                             if item.startAt <= .now {
-                                Text("Now").font(.caption.weight(.semibold)).foregroundStyle(.red)
+                                Text("Now").font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
                             } else if !item.conflictsWith.isEmpty {
-                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
                                     .help("Overlaps another item")
                             }
                         }
@@ -132,7 +129,7 @@ struct DashboardView: View {
                 if upcoming.count > 4 { Text("· \(upcoming.count - 4) more").font(.caption).foregroundStyle(.secondary) }
                 Spacer()
                 if freeLeft > 0 {
-                    Label("\(hours(freeLeft)) free left", systemImage: "circle.fill").font(.caption).foregroundStyle(.green)
+                    Label("\(hours(freeLeft)) free left", systemImage: "circle.fill").font(.caption).foregroundStyle(Theme.success)
                         .labelStyle(.titleAndIcon)
                 }
             }
@@ -182,7 +179,7 @@ struct DashboardView: View {
             if openTasks.isEmpty {
                 CardEmpty(icon: "tray", text: "No open tasks.")
             } else {
-                let order: [(Priority, String, Color)] = [(.urgent, "Urgent", .red), (.high, "High", .orange),
+                let order: [(Priority, String, Color)] = [(.urgent, "Urgent", Theme.danger), (.high, "High", Theme.warning),
                                                           (.medium, "Medium", .blue), (.low, "Low", .gray)]
                 let slices = order.compactMap { p, name, color -> DonutChart.Slice? in
                     let n = openTasks.filter { $0.priority == p }.count
@@ -236,7 +233,7 @@ struct DashboardView: View {
                     VStack(alignment: .leading, spacing: 7) {
                         ForEach(shown, id: \.label) { sl in
                             let share = Double(sl.minutes) / Double(max(1, t.totalMinutes))
-                            HStack(spacing: 8) {
+                            HStack(spacing: Space.sm) {
                                 Circle().fill(colors[sl.label] ?? .gray).frame(width: 8, height: 8)
                                 Text(sl.label).font(.callout).lineLimit(1).frame(width: 190, alignment: .leading)
                                 GeometryReader { g in
@@ -304,7 +301,7 @@ struct DashboardView: View {
                 ProgressView(value: Double(done), total: Double(today.count)) {
                     Text("\(done) of \(today.count) done").font(.caption).foregroundStyle(.secondary)
                 }
-                .tint(.green)
+                .tint(Theme.success)
                 VStack(spacing: 6) {
                     ForEach(today) { h in
                         HabitCheckRow(habit: h.asHabit, onEdit: { editingHabit = h.asHabit })
@@ -322,7 +319,7 @@ struct DashboardView: View {
             } else {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(active.prefix(4)) { g in
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: Space.xs) {
                             HStack {
                                 Text(g.title).lineLimit(1)
                                 Spacer()
@@ -346,7 +343,7 @@ struct DashboardView: View {
             if items.isEmpty {
                 CardEmpty(icon: "checkmark.circle", text: "Nothing due in the next two weeks.")
             } else {
-                VStack(spacing: 4) { ForEach(items.prefix(5)) { AssignmentRow(assignment: $0, showCourse: true) } }
+                VStack(spacing: Space.xs) { ForEach(items.prefix(5)) { AssignmentRow(assignment: $0, showCourse: true) } }
             }
         }
     }
@@ -357,7 +354,7 @@ struct DashboardView: View {
     private var telegramCard: some View {
         Card(title: "Telegram bot", icon: "paperplane", fillHeight: true) {
             if let t = telegram {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     StatusDot(ok: t.configured && t.running && t.error == nil)
                     Text(!t.configured ? "Not set up" : t.running ? "Connected" : "Disconnected").font(.headline)
                 }
@@ -365,9 +362,9 @@ struct DashboardView: View {
                      : t.running ? "@\(t.botUsername ?? "bot")" + (t.paused ? " · paused: only you get answers" : " answers in Telegram")
                      : "Nobody gets answers in Telegram. The assistant here still works.")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                if let e = t.error, t.configured { Text(e).font(.caption).foregroundStyle(.orange).lineLimit(2) }
+                if let e = t.error, t.configured { Text(e).font(.caption).foregroundStyle(Theme.warning).lineLimit(2) }
                 Spacer(minLength: 0)
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     if !t.configured {
                         Button("Set up") { openSection(.settings) }
                     } else if t.running {
@@ -378,7 +375,7 @@ struct DashboardView: View {
                         .help("Stop the Telegram bot. Your token stays saved; the assistant in this app keeps working.")
                     } else {
                         Button(telegramBusy ? "Connecting…" : "Connect") { Task { await setTelegram(true) } }
-                            .buttonStyle(.borderedProminent)
+                            .primaryAction()
                             .disabled(telegramBusy)
                     }
                     Button("Users") { openSection(.users) }
@@ -502,7 +499,7 @@ struct QuickAddSheet: View {
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
+        .frame(width: SheetWidth.form)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {

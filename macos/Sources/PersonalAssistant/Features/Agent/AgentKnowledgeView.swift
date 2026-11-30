@@ -20,9 +20,9 @@ struct AgentNotesTab: View {
     var body: some View {
         HSplitView {
             VStack(spacing: 6) {
-                HStack {
-                    TextField("Search notes", text: $query).textFieldStyle(.roundedBorder)
-                    Button { creating = true } label: { Image(systemName: "plus") }.help("New note")
+                HStack(spacing: Space.xs) {
+                    SearchField(prompt: "Search notes", text: $query)
+                    IconButton(icon: "square.and.pencil", help: "New note") { creating = true }
                 }
                 Picker("", selection: $category) {
                     Text("All categories").tag("")
@@ -39,12 +39,11 @@ struct AgentNotesTab: View {
                 }
                 .themedScroll()
             }
-            .padding(.leading, Layout.page).padding(.vertical, 10)
-            .frame(minWidth: 240, idealWidth: 280, maxWidth: 360)
+            .padding(.horizontal, Space.md).padding(.vertical, Space.md)
+            .frame(minWidth: 240, idealWidth: Layout.listColumn, maxWidth: 380)
             Group {
                 if let note { detail(note) } else {
-                    ContentUnavailableView("No note selected", systemImage: "note.text",
-                                           description: Text("The agent writes research notes as it works; you can add your own too."))
+                    EmptyState(icon: "note.text", title: "No note selected", message: "The agent writes research notes as it works; you can add your own too.")
                 }
             }
             .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
@@ -72,7 +71,7 @@ struct AgentNotesTab: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Space.xs) {
                         Text(n.title).font(.title2.weight(.semibold)).textSelection(.enabled)
                         Text("Created \(AgentUI.when(n.createdAt)) · Updated \(AgentUI.when(n.updatedAt))"
                              + (n.revisions.map { $0 > 0 ? " · \($0) earlier version\($0 == 1 ? "" : "s")" : "" } ?? ""))
@@ -136,8 +135,8 @@ struct AgentNotesTab: View {
     }
 
     private func chip(_ t: String, _ icon: String) -> some View {
-        Label(t, systemImage: icon).font(.caption).padding(.horizontal, 8).padding(.vertical, 3)
-            .background(Capsule().fill(Color.primary.opacity(0.07)))
+        Label(t, systemImage: icon).font(.caption).padding(.horizontal, Space.sm).padding(.vertical, 3)
+            .background(Capsule().fill(Theme.surfaceSecondary))
     }
 
     private func header(_ t: String) -> some View {
@@ -146,7 +145,7 @@ struct AgentNotesTab: View {
 
     @ViewBuilder private func block(_ title: String, _ text: String?, markdown: Bool = false) -> some View {
         if let text, !text.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 header(title)
                 if markdown, let a = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
                     Text(a).textSelection(.enabled)
@@ -187,7 +186,7 @@ private struct NoteEditor: View {
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
-        .frame(width: 560)
+        .frame(width: SheetWidth.wide)
         .sheetTitle(note == nil ? "New Research Note" : "Edit Note")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -254,12 +253,11 @@ struct AgentReportsTab: View {
                 }
                 .themedScroll()
             }
-            .padding(.leading, Layout.page).padding(.vertical, 10)
-            .frame(minWidth: 240, idealWidth: 280, maxWidth: 360)
+            .padding(.horizontal, Space.md).padding(.vertical, Space.md)
+            .frame(minWidth: 240, idealWidth: Layout.listColumn, maxWidth: 380)
             Group {
                 if let report { detail(report) } else {
-                    ContentUnavailableView("No report selected", systemImage: "doc.text.magnifyingglass",
-                                           description: Text("Reports are written automatically after substantial tasks."))
+                    EmptyState(icon: "doc.text.magnifyingglass", title: "No report selected", message: "Reports are written automatically after substantial tasks.")
                 }
             }
             .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
@@ -328,7 +326,7 @@ struct AgentReportsTab: View {
 
     @ViewBuilder private func part(_ title: String, _ text: String?) -> some View {
         if let text, !text.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 sectionTitle(title)
                 Text((try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
                      ?? AttributedString(text)).textSelection(.enabled)
@@ -367,8 +365,7 @@ struct AgentDiscoveriesTab: View {
                 }
                 if let error { ErrorBanner(message: error) { self.error = nil } }
                 if items.isEmpty {
-                    ContentUnavailableView("No discoveries yet", systemImage: "sparkle.magnifyingglass",
-                                           description: Text("The agent explores your interests on its schedule (needs the AI running)."))
+                    EmptyState(icon: "sparkle.magnifyingglass", title: "No discoveries yet", message: "The agent explores your interests on its schedule (needs the AI running).")
                         .padding(.top, 30)
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 380), spacing: Layout.gap, alignment: .top)], spacing: Layout.gap) {
@@ -446,7 +443,7 @@ struct AgentMemoryTab: View {
     static let order = ["preference", "objective", "project", "research", "knowledge", "decision", "agent_task", "observation"]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.sm) {
             HStack {
                 Picker("", selection: $category) {
                     Text("All").tag("")
@@ -485,8 +482,7 @@ struct AgentMemoryTab: View {
             .themedScroll()
             .overlay {
                 if list?.items.isEmpty == true {
-                    ContentUnavailableView("Nothing remembered yet", systemImage: "brain",
-                                           description: Text("The agent saves only lasting facts, decisions and findings — not every message."))
+                    EmptyState(icon: "brain", title: "Nothing remembered yet", message: "The agent saves only lasting facts, decisions and findings — not every message.")
                 }
             }
         }
@@ -531,7 +527,7 @@ private struct MemoryEditor: View {
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
+        .frame(width: SheetWidth.form)
         .sheetTitle(memory == nil ? "Add Memory" : "Edit Memory")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

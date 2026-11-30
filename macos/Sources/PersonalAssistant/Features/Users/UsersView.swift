@@ -25,15 +25,14 @@ struct UsersView: View {
                 }
             }
             .themedScroll()
-            .frame(minWidth: 230, idealWidth: 260, maxWidth: 340)
+            .frame(minWidth: 240, idealWidth: Layout.listColumn, maxWidth: 380)
 
             Group {
                 if let u = users.first(where: { $0.id == selected }) {
                     UserDetail(user: u, categories: categories, onChange: { await load() }, error: $error)
                         .id(u.id)
                 } else {
-                    ContentUnavailableView("Select a person", systemImage: "person.2",
-                                           description: Text("New people appear here after they message your Telegram bot. They can't use the assistant until you approve them."))
+                    EmptyState(icon: "person.2", title: "Select a person", message: "New people appear here after they message your Telegram bot. They can't use the assistant until you approve them.")
                 }
             }
             .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
@@ -66,7 +65,7 @@ struct UsersView: View {
     }
 
     private func row(_ u: AssistantUser) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.sm) {
             Image(systemName: RoleStyle.icon(u)).foregroundStyle(RoleStyle.color(u))
             VStack(alignment: .leading, spacing: 1) {
                 Text(u.name).lineLimit(1)
@@ -163,7 +162,7 @@ private struct UserDetail: View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: RoleStyle.icon(user)).font(.system(size: 30)).foregroundStyle(RoleStyle.color(user))
                 .frame(width: 40)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 Text(user.name).font(.title2.weight(.semibold))
                 Text([user.username.map { "@\($0)" }, "Telegram id \(String(user.telegramUserId))"]
                         .compactMap { $0 }.joined(separator: " · "))
@@ -173,7 +172,7 @@ private struct UserDetail: View {
                     Text("Last message \(seen.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(.secondary)
                 }
                 if user.role == "pending", let first = user.request?.firstMessage, !first.isEmpty {
-                    Text("They wrote: “\(first)”").font(.callout).padding(.top, 4)
+                    Text("They wrote: “\(first)”").font(.callout).padding(.top, Space.xs)
                 }
             }
             Spacer()
@@ -187,7 +186,7 @@ private struct UserDetail: View {
             case "pending":
                 Button("Reject") { Task { await act("reject") } }
                 Button("Block…", role: .destructive) { confirmBlock = true }
-                Button("Approve") { Task { await act("approve") } }.buttonStyle(.borderedProminent)
+                Button("Approve") { Task { await act("approve") } }.primaryAction()
             case "read_only":
                 Button("Revoke") { Task { await act("revoke") } }
                     .help("Back to waiting: they can't chat until you approve them again")
@@ -233,7 +232,7 @@ private struct UserDetail: View {
                         Text(m.content).textSelection(.enabled)
                             .padding(10)
                             .background(m.role == "user" ? Color.secondary.opacity(0.12) : Color.accentColor.opacity(0.15),
-                                        in: RoundedRectangle(cornerRadius: 10))
+                                        in: RoundedRectangle(cornerRadius: Radius.md))
                         Text(m.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(.tertiary)
                     }
                     .frame(maxWidth: .infinity, alignment: m.role == "user" ? .leading : .trailing)
@@ -276,9 +275,9 @@ struct AccessLogList: View {
         } else {
             LazyVStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(entries.enumerated()), id: \.offset) { _, e in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                         Image(systemName: e.allowed ? "checkmark.circle.fill" : "xmark.octagon.fill")
-                            .foregroundStyle(e.allowed ? .green : .red)
+                            .foregroundStyle(e.allowed ? Theme.success : Theme.danger)
                         VStack(alignment: .leading, spacing: 1) {
                             HStack(spacing: 6) {
                                 if let showUser {

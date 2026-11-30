@@ -90,7 +90,7 @@ struct TelegramSettingsSection: View {
         if status?.configured == true {
             Section {
                 LabeledContent("Owner (you)") {
-                    Text(ownerText).foregroundStyle(status?.ownerTelegramId == nil ? .orange : .primary)
+                    Text(ownerText).foregroundStyle(status?.ownerTelegramId == nil ? Theme.warning : .primary)
                 }
                 let candidates = users.filter { !$0.isOwner }
                 if status?.ownerTelegramId == nil && !candidates.isEmpty {
@@ -124,7 +124,7 @@ struct TelegramSettingsSection: View {
                 }
                 ForEach(groups) { g in
                     HStack {
-                        Image(systemName: "person.3").foregroundStyle(g.status == "allowed" ? .green : .orange)
+                        Image(systemName: "person.3").foregroundStyle(g.status == "allowed" ? Theme.success : Theme.warning)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(g.title ?? "Group")
                             Text(g.status == "allowed"

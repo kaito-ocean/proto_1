@@ -24,7 +24,7 @@ struct AgentJournalTab: View {
 
     var body: some View {
         VStack(spacing: 0) {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: 10) {
                 Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
@@ -69,15 +69,14 @@ struct AgentJournalTab: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if entries.isEmpty {
-                    ContentUnavailableView("No agent activity", systemImage: "book.closed",
-                                           description: Text(mode == .timeline ? "Nothing was recorded on this day."
-                                                             : "Nothing matches these filters."))
+                    EmptyState(icon: "book.closed", title: "No agent activity", message: mode == .timeline ? "Nothing was recorded on this day."
+                                                             : "Nothing matches these filters.")
                         .padding(.top, 40)
                 }
                 ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
                     if mode == .list, i == 0 || !AppTime.calendar.isDate(e.at, inSameDayAs: entries[i - 1].at) {
                         Text(AppTime.longDate(e.at)).font(.subheadline.weight(.semibold)).padding(.top, i == 0 ? 0 : 14)
-                            .padding(.bottom, 4)
+                            .padding(.bottom, Space.xs)
                     }
                     row(e, last: i == entries.count - 1)
                 }
@@ -100,7 +99,7 @@ struct AgentJournalTab: View {
     }
 
     private func row(_ e: JournalEntry, last: Bool) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: Space.md) {
             Text(AppTime.time(e.at)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 .frame(width: 64, alignment: .trailing).padding(.top, 3)
             VStack(spacing: 0) {
@@ -111,7 +110,7 @@ struct AgentJournalTab: View {
                 }
                 if !last { Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1.5).frame(maxHeight: .infinity) }
             }
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 Button {
                     if expanded.contains(e.id) { expanded.remove(e.id) } else { expanded.insert(e.id) }
                 } label: {
@@ -157,7 +156,7 @@ struct AgentJournalTab: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Layout.smallRadius).fill(Color.primary.opacity(0.04)))
+        .background(RoundedRectangle(cornerRadius: Layout.smallRadius).fill(Theme.surfaceSecondary))
     }
 
     @ViewBuilder private func field(_ label: String, _ value: String?) -> some View {

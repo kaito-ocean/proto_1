@@ -16,12 +16,7 @@ struct AcademicsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("", selection: $tab) {
-                ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, Layout.page).padding(.top, 16).padding(.bottom, 4)
+            PageActions { PageTabs(selection: $tab, tabs: Tab.allCases) }
             Group {
                 switch tab {
                 case .overview: AcademicOverviewTab()
@@ -51,14 +46,18 @@ private struct AcademicOverviewTab: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: Layout.gap) {
                 if let error { ErrorBanner(message: error) { self.error = nil } }
+                if data == nil && error == nil { LoadingState() }
                 if let d = data {
-                    HStack(spacing: 12) {
-                        stat("\(d.status.dueNext7Days)", "due in 7 days")
-                        stat("\(d.status.overdue.count)", "overdue", warn: !d.status.overdue.isEmpty)
-                        stat("\(d.status.flashcardsDue)", "cards due")
-                        stat(String(format: "%.1f h", d.status.studyHoursThisWeek), "studied this week")
+                    StatRow {
+                        StatTile(value: "\(d.status.dueNext7Days)", label: "Due in 7 days", icon: "calendar.badge.clock")
+                        StatTile(value: "\(d.status.overdue.count)", label: "Overdue", icon: "exclamationmark.triangle",
+                                 color: Theme.danger, valueColor: d.status.overdue.isEmpty ? nil : Theme.danger)
+                        StatTile(value: "\(d.status.flashcardsDue)", label: "Cards due", icon: "rectangle.on.rectangle.angled",
+                                 color: Theme.info)
+                        StatTile(value: String(format: "%.1f h", d.status.studyHoursThisWeek), label: "Studied this week",
+                                 icon: "book", color: Theme.success)
                     }
                     GradeHistoryCard()
                     Card(title: "Today · \(d.today.date)", icon: "sun.max") {
@@ -90,7 +89,7 @@ private struct AcademicOverviewTab: View {
                         ForEach(d.risks.risks, id: \.self) { r in
                             VStack(alignment: .leading, spacing: 2) {
                                 Label(r.risk, systemImage: r.severity == "high" ? "exclamationmark.octagon" : "exclamationmark.circle")
-                                    .foregroundStyle(r.severity == "high" ? .red : .orange)
+                                    .foregroundStyle(r.severity == "high" ? Theme.danger : Theme.warning)
                                 Text(r.evidence.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                             }
                         }
@@ -114,16 +113,6 @@ private struct AcademicOverviewTab: View {
             .padding(Layout.page)
         }
         .task(id: events.dataVersion) { await load() }
-    }
-
-    private func stat(_ value: String, _ label: String, warn: Bool = false) -> some View {
-        VStack(alignment: .leading) {
-            Text(value).font(.title2.weight(.semibold)).monospacedDigit().foregroundStyle(warn ? .red : .primary)
-            Text(label).font(.caption).foregroundStyle(.secondary)
-        }
-        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.background, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line))
     }
 
     private func load() async {
@@ -154,11 +143,11 @@ private struct StudyPlanTab: View {
                 Text("Sessions go into your free study hours (Settings → Scheduling), by priority, before each deadline. Nothing goes into your calendar until you press Add to Calendar.")
                     .font(.caption).foregroundStyle(.secondary)
                 if let error { ErrorBanner(message: error) { self.error = nil } }
-                if let info { Text(info).foregroundStyle(.green) }
+                if let info { Text(info).foregroundStyle(Theme.success) }
                 if let p = plan {
                     ForEach(p.shortfalls, id: \.self) { s in
                         Label("\(s.title): \(String(format: "%.1f", s.hoursShort)) h short before it's due (\(s.due ?? ""))",
-                              systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                              systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning)
                     }
                     if p.sessions.isEmpty {
                         Text("No free study time or nothing to plan in \(p.window).").foregroundStyle(.secondary)
@@ -172,7 +161,7 @@ private struct StudyPlanTab: View {
                             }
                         }
                         Button("Add \(p.sessions.count) Sessions to Calendar") { Task { await schedule() } }
-                            .buttonStyle(.borderedProminent).disabled(working || p.planId == nil)
+                            .primaryAction().disabled(working || p.planId == nil)
                     }
                 }
             }
@@ -211,7 +200,7 @@ private struct FlashcardsTab: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: Space.lg) {
             if let error { ErrorBanner(message: error) { self.error = nil } }
             if let d = due {
                 Text("\(d.stats.cards) cards · \(d.stats.mastered) well known · \(d.stats.dueNow) due"
@@ -219,7 +208,7 @@ private struct FlashcardsTab: View {
                     .font(.caption).foregroundStyle(.secondary)
                 if index < d.cards.count {
                     let c = d.cards[index]
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: Space.md) {
                         Text(c.deck).font(.caption).foregroundStyle(.secondary)
                         Text(c.front).font(.title3.weight(.medium))
                         if let choices = c.choices {
@@ -231,34 +220,32 @@ private struct FlashcardsTab: View {
                             if let s = c.source { Text(s).font(.caption).foregroundStyle(.secondary) }
                         }
                     }
-                    .padding(24).frame(maxWidth: 620, alignment: .leading)
-                    .background(Theme.background, in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line))
+                    .padding(Space.xl).frame(maxWidth: 620, alignment: .leading)
+                    .cardBackground()
                     if revealed {
                         HStack {
-                            gradeButton("Again", 1, .red)
-                            gradeButton("Hard", 3, .orange)
+                            gradeButton("Again", 1, Theme.danger)
+                            gradeButton("Hard", 3, Theme.warning)
                             gradeButton("Good", 4, .blue)
-                            gradeButton("Easy", 5, .green)
+                            gradeButton("Easy", 5, Theme.success)
                         }
                     } else {
-                        Button("Show Answer") { revealed = true }.keyboardShortcut(.space, modifiers: []).buttonStyle(.borderedProminent)
+                        Button("Show Answer") { revealed = true }.keyboardShortcut(.space, modifiers: []).primaryAction()
                     }
                 } else {
-                    ContentUnavailableView("No cards due", systemImage: "checkmark.seal",
-                                           description: Text("Make flashcards by asking the assistant, e.g. “make 10 flashcards on chapter 5”."))
+                    EmptyState(icon: "checkmark.seal", title: "No cards due", message: "Make flashcards by asking the assistant, e.g. “make 10 flashcards on chapter 5”.")
                 }
             } else {
                 ProgressView()
             }
         }
-        .padding(24)
+        .padding(Space.xl)
         .frame(maxWidth: .infinity)
         .task { await load() }
     }
 
     private func gradeButton(_ title: String, _ grade: Int, _ color: Color) -> some View {
-        Button(title) { Task { await review(grade) } }.tint(color).buttonStyle(.borderedProminent)
+        Button(title) { Task { await review(grade) } }.tint(color).primaryAction()
     }
 
     private func load() async {
@@ -319,12 +306,12 @@ private struct GradesTab: View {
                             ForEach(g.categories ?? [], id: \.self) { c in
                                 HStack {
                                     Text("\(c.category) · \(String(format: "%g", c.weight))%")
-                                    if !c.confirmed { Text("from syllabus, unconfirmed").font(.caption).foregroundStyle(.orange) }
+                                    if !c.confirmed { Text("from syllabus, unconfirmed").font(.caption).foregroundStyle(Theme.warning) }
                                     Spacer()
                                     Text(c.percent.map { String(format: "%.1f%%", $0) } ?? "—").monospacedDigit()
                                 }.font(.callout)
                             }
-                            if let w = g.warning { Text(w).font(.caption).foregroundStyle(.orange) }
+                            if let w = g.warning { Text(w).font(.caption).foregroundStyle(Theme.warning) }
                         }
                     }
                     Card(title: "What do I need?", icon: "function") {
@@ -339,7 +326,7 @@ private struct GradesTab: View {
                             Button("Calculate") { Task { await required() } }.disabled(courseId == nil)
                         }
                         if let r = result {
-                            if let need = r.needInformation { Text(need).foregroundStyle(.orange) }
+                            if let need = r.needInformation { Text(need).foregroundStyle(Theme.warning) }
                             if let v = r.verdict { Text(v).font(.headline) }
                             if let f = r.formula { Text(f).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
                             ForEach(r.assumptions ?? [], id: \.self) { Text("• " + $0).font(.caption) }

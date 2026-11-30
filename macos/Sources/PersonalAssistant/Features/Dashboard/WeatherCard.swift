@@ -49,7 +49,7 @@ struct WeatherCard: View {
 
         // Now + the next hours, side by side; the hours spread across the full width.
         HStack(alignment: .center, spacing: 20) {
-            HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .center, spacing: Space.md) {
                 Image(systemName: c.symbol).symbolRenderingMode(.multicolor).font(.system(size: 46))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(c.temp)°").font(.system(size: 42, weight: .semibold)).monospacedDigit()
@@ -64,8 +64,8 @@ struct WeatherCard: View {
                     hourRow(Array((r.hourly ?? []).dropFirst(12).prefix(12)))
                 }
             }
-            .padding(.vertical, 10).padding(.horizontal, 8)
-            .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: Layout.smallRadius))
+            .padding(.vertical, 10).padding(.horizontal, Space.sm)
+            .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: Layout.smallRadius))
         }
         HStack(spacing: 14) {
             fact("thermometer.high", c.high.map { "High \($0)°" })
@@ -77,14 +77,14 @@ struct WeatherCard: View {
             Spacer(minLength: 0)
             if r.stale == true {
                 Label("Last forecast · service unreachable", systemImage: "clock.badge.exclamationmark")
-                    .font(.caption).foregroundStyle(.orange)
+                    .font(.caption).foregroundStyle(Theme.warning)
             }
         }
 
         Divider()
 
         // What it means, for today or tomorrow.
-        HStack(spacing: 12) {
+        HStack(spacing: Space.md) {
             Picker("Day", selection: $day) {
                 Text("Today").tag("today")
                 Text("Tomorrow").tag("tomorrow")
@@ -102,7 +102,7 @@ struct WeatherCard: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         if let a = r.analysis, a.available {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: Space.md) {
                 panel("What to wear", icon: "tshirt") {
                     ForEach(a.wear ?? [], id: \.self) { w in
                         Label { Text(w).fixedSize(horizontal: false, vertical: true) } icon: {
@@ -143,20 +143,20 @@ struct WeatherCard: View {
                 if let segs = a.segments, !segs.isEmpty {
                     HStack(spacing: 10) {
                         ForEach(segs, id: \.self) { s in
-                            VStack(spacing: 4) {
+                            VStack(spacing: Space.xs) {
                                 Text(s.name).font(.caption).foregroundStyle(.secondary)
                                 Image(systemName: s.symbol).symbolRenderingMode(.multicolor).font(.title3).frame(height: 24)
                                 Text(s.temp).font(.callout.monospacedDigit())
                                 Text(s.condition).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                             }
                             .frame(maxWidth: .infinity)
-                            .padding(8).background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: Layout.smallRadius))
+                            .padding(Space.sm).background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: Layout.smallRadius))
                         }
                     }
                 }
                 HStack(spacing: 10) {
                     ForEach(r.daily ?? [], id: \.self) { d in
-                        HStack(spacing: 8) {
+                        HStack(spacing: Space.sm) {
                             Image(systemName: d.symbol).symbolRenderingMode(.multicolor)
                             Text(dayLabel(d.date)).frame(width: 74, alignment: .leading)
                             Text("\(d.high)° / \(d.low)°").monospacedDigit()
@@ -177,8 +177,8 @@ struct WeatherCard: View {
     /// Short, readable alert: the event and when it ends; the full text on hover.
     private func alertBanner(_ a: WeatherReport.Alert) -> some View {
         let severe = ["Extreme", "Severe"].contains(a.severity ?? "")
-        let tint: Color = severe ? .red : .orange
-        return HStack(spacing: 8) {
+        let tint: Color = severe ? Theme.danger : Theme.warning
+        return HStack(spacing: Space.sm) {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(tint)
             Text(a.event ?? "Weather alert").fontWeight(.semibold)
             if let until = alertEnd(a.ends) { Text("until \(until)").foregroundStyle(.secondary) }
@@ -186,7 +186,7 @@ struct WeatherCard: View {
             Text("National Weather Service").font(.caption).foregroundStyle(.tertiary)
         }
         .font(.callout)
-        .padding(.horizontal, 12).padding(.vertical, 8)
+        .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
         .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Layout.smallRadius))
         .overlay(RoundedRectangle(cornerRadius: Layout.smallRadius).strokeBorder(tint.opacity(0.35), lineWidth: 1))
         .help(a.headline ?? "")
@@ -195,7 +195,7 @@ struct WeatherCard: View {
     private func hourRow(_ hours: [WeatherReport.HourF]) -> some View {
         HStack(spacing: 0) {
             ForEach(hours, id: \.self) { h in
-                VStack(spacing: 4) {
+                VStack(spacing: Space.xs) {
                     Text(hourLabel(h.time)).font(.caption2).foregroundStyle(.secondary)
                     Image(systemName: h.symbol).symbolRenderingMode(.multicolor).font(.title3).frame(height: 22)
                     Text("\(h.temp)°").font(.callout.monospacedDigit())
@@ -217,13 +217,13 @@ struct WeatherCard: View {
     }
 
     private func panel<C: View>(_ title: String, icon: String, @ViewBuilder content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.sm) {
             Label(title, systemImage: icon).font(.subheadline.weight(.semibold))
             VStack(alignment: .leading, spacing: 6) { content() }.font(.callout)
         }
-        .padding(12)
+        .padding(Space.md)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: Layout.smallRadius))
+        .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: Layout.smallRadius))
     }
 
     /// "2026-11-29T19:00:00-08:00" → "7:00 PM" (or "Mon 7:00 PM" when not today).
@@ -250,7 +250,7 @@ struct WeatherCard: View {
     }
 
     private func color(_ severity: String) -> Color {
-        severity == "warning" ? .red : severity == "notice" ? .orange : .secondary
+        severity == "warning" ? Theme.danger : severity == "notice" ? Theme.warning : .secondary
     }
 
     /// "2026-11-29T17:00:00" (local time at the location) → "5p".
@@ -286,7 +286,7 @@ private struct FlowChips: View {
         FlowLayout(spacing: 6) {
             ForEach(items, id: \.self) { b in
                 Text(b).font(.caption.weight(.medium))
-                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .padding(.horizontal, Space.sm).padding(.vertical, 3)
                     .background(Color.accentColor.opacity(0.18), in: Capsule())
             }
         }

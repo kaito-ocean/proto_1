@@ -64,7 +64,7 @@ struct AgentSettingsSection: View {
                 }
             }
             if let error { ErrorBanner(message: error) { self.error = nil } }
-            if saved { Label("Saved", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green) }
+            if saved { Label("Saved", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.success) }
         } header: {
             Text("Agent")
         } footer: {
@@ -250,7 +250,7 @@ struct AgentSettingsSection: View {
                 HStack {
                     Label(accessibility == true ? "Accessibility access granted" : accessibility == false ? "Accessibility access not granted" : "Checking access…",
                           systemImage: accessibility == true ? "checkmark.circle" : "exclamationmark.triangle")
-                        .foregroundStyle(accessibility == true ? Color.green : .orange)
+                        .foregroundStyle(accessibility == true ? Theme.success : Theme.warning)
                     Spacer()
                     Button("Open Privacy Settings") {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
@@ -403,11 +403,11 @@ private struct InterestChips: View {
     var body: some View {
         FlowLayout(spacing: 6) {
             ForEach(items, id: \.self) { i in
-                HStack(spacing: 4) {
+                HStack(spacing: Space.xs) {
                     Text(i).font(.caption)
                     Button { remove(i) } label: { Image(systemName: "xmark").font(.caption2) }.buttonStyle(.borderless)
                 }
-                .padding(.horizontal, 8).padding(.vertical, 3)
+                .padding(.horizontal, Space.sm).padding(.vertical, 3)
                 .background(Capsule().fill(Color.accentColor.opacity(0.14)))
             }
         }
@@ -433,10 +433,10 @@ private struct YouTubeKeySection: View {
             }
             Label(configured ? "Key saved in your Keychain" : "No key yet — video search is off",
                   systemImage: configured ? "checkmark.seal" : "video.slash")
-                .font(.caption).foregroundStyle(configured ? .green : .secondary)
+                .font(.caption).foregroundStyle(configured ? Theme.success : .secondary)
             if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
             DisclosureGroup("How to get a free key (about 5 minutes)") {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     Text("1. Open console.cloud.google.com and sign in with a Google account.")
                     Text("2. Top bar → project menu → New Project (any name, e.g. “sudoAI”) → Create, then select it.")
                     Text("3. Menu → APIs & Services → Library → search “YouTube Data API v3” → Enable.")
@@ -503,10 +503,10 @@ private struct BraveKeySection: View {
             }
             Label(configured ? "Key saved in your Keychain — full web search" : "No key — DuckDuckGo, then Wikipedia",
                   systemImage: configured ? "checkmark.seal" : "magnifyingglass")
-                .font(.caption).foregroundStyle(configured ? .green : .secondary)
+                .font(.caption).foregroundStyle(configured ? Theme.success : .secondary)
             if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
             DisclosureGroup("How to get a free key") {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     Text("1. Go to brave.com/search/api and choose the free plan.")
                     Text("2. Create an account and confirm your email.")
                     Text("3. In the dashboard → API Keys → copy your key, paste it above and press Save.")
@@ -618,7 +618,7 @@ private struct AddScheduleSheet: View {
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
-        .frame(width: 480)
+        .frame(width: SheetWidth.form)
         .sheetTitle("New Schedule")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

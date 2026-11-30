@@ -38,16 +38,21 @@ struct TasksView: View {
     var body: some View {
         VStack(spacing: 0) {
             filterBar
+            VStack(alignment: .leading, spacing: Layout.gap) {
             if let stats, stats.tasksTracked > 0 { statsBar(stats) }
-            if let error { ErrorBanner(message: error) { self.error = nil }.padding(.horizontal) }
+            if let error { ErrorBanner(message: error) { self.error = nil } }
             if tasks.isEmpty && !loading {
-                ContentUnavailableView(search.isEmpty ? "No tasks here" : "No matching tasks",
-                                       systemImage: "checklist",
-                                       description: Text(search.isEmpty ? "Click New task, or press ⌘N from anywhere." : ""))
+                EmptyState(icon: "checklist", title: search.isEmpty ? "No tasks here" : "No matching tasks",
+                           message: search.isEmpty ? "Add one with New Task, or press ⌘N from anywhere." : "Try other words or another filter.",
+                           actionTitle: search.isEmpty ? "New Task" : nil, action: { creating = true })
+                    .cardBackground()
+                Spacer(minLength: 0)
             } else {
-                List {
+                ScrollView {
+                LazyVStack(spacing: 0) {
                     ForEach(tasks) { task in
                         TaskRow(task: task, onToggle: { toggle(task) })
+                            .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
                             .contentShape(Rectangle())
                             .onTapGesture(count: 2) { editing = task }
                             .contextMenu {
@@ -64,10 +69,15 @@ struct TasksView: View {
                                 Divider()
                                 Button("Delete…", role: .destructive) { deleting = task }
                             }
+                        if task.id != tasks.last?.id { Divider().padding(.leading, Space.md) }
                     }
                 }
-                .listStyle(.inset).themedScroll()
+                .padding(.vertical, Space.xs)
+                .cardBackground()
+                }
             }
+            }
+            .padding(.horizontal, Layout.page).padding(.bottom, Layout.page)
         }
         .navigationTitle("Tasks")
         .task(id: reloadKey) { await load() }
@@ -78,33 +88,27 @@ struct TasksView: View {
 
     /// Time-tracking summary across all tasks.
     private func statsBar(_ s: TaskStats) -> some View {
-        HStack(spacing: 22) {
-            stat(DurationText.text(seconds: s.trackedSeconds), "tracked in total")
-            if let avg = s.averageSeconds { stat(DurationText.text(seconds: avg), "average per finished task") }
+        StatRow {
+            StatTile(value: DurationText.text(seconds: s.trackedSeconds), label: "Tracked in total", icon: "timer")
+            if let avg = s.averageSeconds {
+                StatTile(value: DurationText.text(seconds: avg), label: "Average per finished task", icon: "gauge.with.needle")
+            }
             if s.withinEstimate + s.overEstimate > 0 {
-                stat("\(s.withinEstimate)/\(s.withinEstimate + s.overEstimate)", "within estimate")
                 let diff = s.actualMinutesTotal - s.estimatedMinutesTotal
-                stat((diff > 0 ? "+" : diff < 0 ? "−" : "") + DurationText.text(seconds: abs(diff) * 60),
-                     diff > 0 ? "over estimates" : diff < 0 ? "saved vs estimates" : "exactly on estimates",
-                     color: diff > 0 ? .orange : .green)
+                StatTile(value: "\(s.withinEstimate)/\(s.withinEstimate + s.overEstimate)", label: "Within estimate",
+                         icon: "target", color: Theme.info,
+                         note: (diff > 0 ? "+" : diff < 0 ? "−" : "") + DurationText.text(seconds: abs(diff) * 60)
+                             + (diff > 0 ? " over estimates" : diff < 0 ? " saved" : " exactly on estimates"))
             }
             if s.completedOnTime + s.completedLate > 0 {
-                stat("\(s.completedOnTime)/\(s.completedOnTime + s.completedLate)", "finished before the due date")
+                StatTile(value: "\(s.completedOnTime)/\(s.completedOnTime + s.completedLate)",
+                         label: "Finished before due", icon: "checkmark.circle", color: Theme.success)
             }
-            Spacer()
-        }
-        .padding(.horizontal).padding(.bottom, 8)
-    }
-
-    private func stat(_ value: String, _ label: String, color: Color = .primary) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(value).font(.headline.monospacedDigit()).foregroundStyle(color)
-            Text(label).font(.caption).foregroundStyle(.secondary)
         }
     }
 
     private var filterBar: some View {
-        HStack(spacing: 12) {
+        PageActions {
             SearchField(prompt: "Search tasks", text: $search).frame(maxWidth: 220)
             Picker("Show", selection: $scope) {
                 ForEach(TaskScope.allCases) { Text($0.rawValue).tag($0) }
@@ -119,11 +123,10 @@ struct TasksView: View {
                 ForEach(TaskSortOption.allCases) { Text($0.label).tag($0) }
             }
             .frame(maxWidth: 170)
-            Spacer()
+        } trailing: {
             Text("\(tasks.count) task\(tasks.count == 1 ? "" : "s")").foregroundStyle(.secondary).font(.callout)
-            Button { creating = true } label: { Label("New task", systemImage: "plus") }
+            Button { creating = true } label: { Label("New Task", systemImage: "plus") }.primaryAction()
         }
-        .padding(.horizontal).padding(.vertical, 10)
     }
 
     private var reloadKey: String { "\(scope)|\(String(describing: priority))|\(sort)|\(search)|\(events.tasksVersion)" }
@@ -214,7 +217,7 @@ struct TaskRow: View {
             Button(action: onToggle) {
                 Image(systemName: task.status == .completed ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(task.status == .completed ? Color.green : .secondary)
+                    .foregroundStyle(task.status == .completed ? Theme.success : .secondary)
             }
             .buttonStyle(.plain)
             .help(task.status == .completed ? "Reopen" : "Mark done")
@@ -223,10 +226,10 @@ struct TaskRow: View {
                 Text(task.title)
                     .strikethrough(task.status == .completed)
                     .foregroundStyle(task.status == .completed ? .secondary : .primary)
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     if let due = task.dueAt {
                         Label(due.relativeDue, systemImage: "calendar")
-                            .foregroundStyle(task.isOverdue ? .red : .secondary)
+                            .foregroundStyle(task.isOverdue ? Theme.danger : .secondary)
                     }
                     if let mins = task.estimatedMinutes {
                         Label(DurationText.text(seconds: mins * 60), systemImage: "hourglass")
@@ -241,7 +244,7 @@ struct TaskRow: View {
                 .font(.caption)
             }
             Spacer()
-            if task.isOverdue { Text("Overdue").font(.caption2.weight(.semibold)).foregroundStyle(.red) }
+            if task.isOverdue { Text("Overdue").font(.caption2.weight(.semibold)).foregroundStyle(Theme.danger) }
             if showTimer && task.status != .completed { TaskTimerControl(task: task) }
             PriorityBadge(priority: task.priority)
         }
@@ -261,10 +264,10 @@ struct TaskTimerControl: View {
         HStack(spacing: 6) {
             if task.isRunning {
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                    HStack(spacing: 4) {
-                        Circle().fill(Color.red).frame(width: 6, height: 6)
+                    HStack(spacing: Space.xs) {
+                        Circle().fill(Theme.danger).frame(width: 6, height: 6)
                         Text(DurationText.clock(seconds: task.workedSeconds(at: ctx.date)))
-                            .font(.callout.monospacedDigit()).foregroundStyle(over(at: ctx.date) ? .orange : .primary)
+                            .font(.callout.monospacedDigit()).foregroundStyle(over(at: ctx.date) ? Theme.warning : .primary)
                     }
                 }
                 Button { run("pause") } label: { Image(systemName: "pause.fill") }.help("Pause")
@@ -306,7 +309,7 @@ struct TimeComparison: View {
                 let diff = actual - est * 60
                 Label("\(DurationText.text(seconds: actual)) · \(diff > 0 ? "+" : "−")\(DurationText.text(seconds: abs(diff)))",
                       systemImage: "stopwatch")
-                    .foregroundStyle(diff > 0 ? .orange : .green)
+                    .foregroundStyle(diff > 0 ? Theme.warning : Theme.success)
                     .help(diff > 0 ? "Took longer than estimated" : "Faster than estimated")
             } else {
                 Label(DurationText.text(seconds: actual), systemImage: "stopwatch").foregroundStyle(.secondary)
@@ -324,7 +327,7 @@ struct TimeComparison: View {
                         Text((diff > 0 ? "+" : diff < 0 ? "−" : "") + DurationText.text(seconds: abs(diff))) }
                     GridRow { Text("Performance").foregroundStyle(.secondary)
                         Text(diff == 0 ? "Exactly on estimate" : diff > 0 ? "\(pct)% over estimate" : "\(pct)% faster — time saved")
-                            .foregroundStyle(diff > 0 ? .orange : .green) }
+                            .foregroundStyle(diff > 0 ? Theme.warning : Theme.success) }
                 }
                 if let started = task.firstStartedAt {
                     GridRow { Text("First started").foregroundStyle(.secondary); Text(started.relativeDue) }
@@ -383,7 +386,7 @@ struct TaskEditor: View {
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
+        .frame(width: SheetWidth.form)
         .sheetTitle(task == nil ? "New Task" : "Edit Task")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

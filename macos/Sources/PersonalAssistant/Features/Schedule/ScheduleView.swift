@@ -34,7 +34,7 @@ struct ScheduleView: View {
             if conflictCount > 0 && mode != .month {
                 Label("\(conflictCount) overlapping item\(conflictCount == 1 ? "" : "s") in this view — shown with an orange outline.",
                       systemImage: "exclamationmark.triangle")
-                    .font(.callout).foregroundStyle(.orange).padding(.horizontal).padding(.bottom, 6)
+                    .font(.callout).foregroundStyle(Theme.warning).padding(.horizontal).padding(.bottom, 6)
             }
             if mode == .month {
                 MonthGrid(month: anchor, items: items, onSelectDay: { anchor = $0; mode = .day }, onSelect: open)
@@ -76,17 +76,16 @@ struct ScheduleView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            Picker("", selection: $mode) { ForEach(Mode.allCases) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
+        PageActions {
+            PageTabs(selection: $mode, tabs: Mode.allCases)
             ControlGroup {
                 Button { shift(-1) } label: { Image(systemName: "chevron.left") }.help("Previous")
                 Button("Today") { anchor = .now }.help("Go to today")
                 Button { shift(1) } label: { Image(systemName: "chevron.right") }.help("Next")
             }
             .fixedSize()
-            Text(title).font(.title3.weight(.semibold)).padding(.leading, 6).lineLimit(1)
-            Spacer(minLength: 8)
+            Text(title).font(.title3.weight(.semibold)).padding(.leading, Space.xs).lineLimit(1)
+        } trailing: {
             googleControls
             ControlGroup {
                 Button { showingWeek = true } label: { Image(systemName: "chart.bar.doc.horizontal") }
@@ -95,11 +94,10 @@ struct ScheduleView: View {
                     .help("Find free time")
             }
             .fixedSize()
-            Button { newEventStart = defaultNewStart } label: { Image(systemName: "plus") }
+            Button { newEventStart = defaultNewStart } label: { Label("New Event", systemImage: "plus") }
                 .help("New event")
-                .buttonStyle(.borderedProminent)
+                .primaryAction()
         }
-        .padding(.horizontal, Layout.page).padding(.vertical, 12)
     }
 
     @ViewBuilder private var googleControls: some View {
@@ -121,7 +119,7 @@ struct ScheduleView: View {
             }
             .fixedSize()
         } else if status?.needsReauth == true {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
                 .help("Google access expired — reconnect in Settings → Integrations")
         } else if status?.clientConfigured == true {
             Image(systemName: "calendar.badge.exclamationmark").foregroundStyle(.secondary)
@@ -279,7 +277,7 @@ struct TimelineGrid: View {
                         ForEach(days, id: \.self) { day in dayColumn(day) }
                     }
                     .frame(height: CGFloat(endHour - startHour) * hourHeight)
-                    .padding(.top, 8)        // room for the first hour's label
+                    .padding(.top, Space.sm)        // room for the first hour's label
                     .padding(.trailing, 10)  // the last day's events don't touch the window edge
                 }
                 .onAppear { proxy.scrollTo("hour-8", anchor: .top) }
@@ -295,7 +293,7 @@ struct TimelineGrid: View {
                 VStack(spacing: 2) {
                     ForEach(items.filter { $0.isAllDay && covers($0, day) }) { item in
                         Text(item.title).font(.caption2.weight(.medium)).lineLimit(1)
-                            .padding(.horizontal, 4).padding(.vertical, 2)
+                            .padding(.horizontal, Space.xs).padding(.vertical, 2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(EventColor.of(item).opacity(0.34), in: RoundedRectangle(cornerRadius: 4))
                             .contentShape(Rectangle())
@@ -360,7 +358,7 @@ struct TimelineGrid: View {
     }
 
     private func nowLine(width: CGFloat) -> some View {
-        Rectangle().fill(.red).frame(width: width, height: 1.5).offset(y: y(.now))
+        Rectangle().fill(Theme.danger).frame(width: width, height: 1.5).offset(y: y(.now))
     }
 
     private func block(_ item: ScheduleItem, height: CGFloat) -> some View {
@@ -372,7 +370,7 @@ struct TimelineGrid: View {
                 (Text(item.title).font(.caption.weight(.semibold)).strikethrough(item.completed)
                  + Text("  " + AppTime.time(item.startAt)).font(.caption2).foregroundStyle(.primary.opacity(0.75)))
                     .lineLimit(1)
-                    .padding(.leading, 6).padding(.trailing, 4)
+                    .padding(.leading, 6).padding(.trailing, Space.xs)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: height < 24 ? .leading : .topLeading)
                     .padding(.top, height < 24 ? 0 : 3)
             } else {
@@ -380,14 +378,14 @@ struct TimelineGrid: View {
                     Text(item.title).font(.caption.weight(.semibold)).lineLimit(height < 52 ? 1 : 2).strikethrough(item.completed)
                     Text(time).font(.caption2).foregroundStyle(.primary.opacity(0.75)).lineLimit(1)
                 }
-                .padding(.leading, 6).padding([.top, .trailing, .bottom], 4)
+                .padding(.leading, 6).padding([.top, .trailing, .bottom], Space.xs)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
         .clipped()
-        .background(color.opacity(item.completed ? 0.12 : 0.34), in: RoundedRectangle(cornerRadius: 6))
+        .background(color.opacity(item.completed ? 0.12 : 0.34), in: RoundedRectangle(cornerRadius: Radius.sm))
         .overlay(alignment: .leading) { Rectangle().fill(color).frame(width: 3).clipShape(RoundedRectangle(cornerRadius: 2)) }
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(item.conflictsWith.isEmpty ? .clear : .orange, lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: Radius.sm).strokeBorder(item.conflictsWith.isEmpty ? .clear : Theme.warning, lineWidth: 1.5))
         .contentShape(Rectangle())
         .onTapGesture { onSelect(item) }
         .help(item.isClass ? "\(item.title) (class — edit its times in Academics → Classes)"
@@ -477,7 +475,7 @@ struct EventEditor: View {
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
-        .frame(width: 560)
+        .frame(width: SheetWidth.wide)
         .frame(minHeight: 520, idealHeight: 580)
         .sheetTitle(event == nil ? "New Event" : "Edit Event")
         .toolbar {

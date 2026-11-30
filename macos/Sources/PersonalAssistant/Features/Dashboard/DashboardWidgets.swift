@@ -3,45 +3,6 @@ import SwiftUI
 
 // Building blocks for the dashboard: stat tiles, the day timeline and the charts.
 
-/// A number with a label and a coloured icon; optional small note under it (e.g. a trend).
-struct StatTile: View {
-    let value: String
-    let label: String
-    let icon: String
-    let color: Color
-    var note: String? = nil
-    var progress: Double? = nil  // 0...1: draws a ring instead of the icon
-
-    var body: some View {
-        Card(fillHeight: true) {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(value).font(.title2.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                    Text(label).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                    if let note { Text(note).font(.caption).foregroundStyle(.tertiary).lineLimit(1) }
-                }
-                Spacer(minLength: 0)
-                if let progress {
-                    ZStack {
-                        Circle().stroke(color.opacity(0.2), lineWidth: 4)
-                        Circle().trim(from: 0, to: max(0.001, min(1, progress)))
-                            .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                    }
-                    .frame(width: 26, height: 26)
-                } else {
-                    Image(systemName: icon)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(color)
-                        .frame(width: 30, height: 30)
-                        .background(color.opacity(0.15), in: Circle())
-                }
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
-        }
-    }
-}
-
 /// Today from midnight to midnight: busy blocks in their calendar colour, free time in green, a line for now.
 struct DayTimeline: View {
     let items: [ScheduleItem]
@@ -52,14 +13,14 @@ struct DayTimeline: View {
     private var end: Date { AppTime.calendar.date(byAdding: .day, value: 1, to: start)! }
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: Space.xs) {
             GeometryReader { geo in
                 let w = geo.size.width
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.12))
+                    RoundedRectangle(cornerRadius: Radius.sm).fill(Color.secondary.opacity(0.12))
                     ForEach(Array(free.enumerated()), id: \.offset) { _, f in
                         if let a = f.start, let b = f.end {
-                            segment(a, b, w).fill(Color.green.opacity(0.28))
+                            segment(a, b, w).fill(Theme.success.opacity(0.28))
                         }
                     }
                     ForEach(items.filter { $0.allDay != true }) { item in
@@ -68,7 +29,7 @@ struct DayTimeline: View {
                             .help("\(item.title) · \(AppTime.time(item.startAt))–\(AppTime.time(item.endAt))")
                     }
                     if .now > start && .now < end {
-                        Rectangle().fill(Color.red).frame(width: 2, height: geo.size.height + 6)
+                        Rectangle().fill(Theme.danger).frame(width: 2, height: geo.size.height + 6)
                             .offset(x: x(.now, w) - 1, y: 0)
                     }
                 }
@@ -217,10 +178,10 @@ struct HabitHeatmap: View {
                     }
                 }
             }
-            HStack(spacing: 4) {
+            HStack(spacing: Space.xs) {
                 Text("Less").font(.caption2).foregroundStyle(.secondary)
                 ForEach([0.0, 0.34, 0.67, 1.0], id: \.self) { v in
-                    RoundedRectangle(cornerRadius: 2).fill(v == 0 ? Color.secondary.opacity(0.15) : Color.green.opacity(0.25 + v * 0.75))
+                    RoundedRectangle(cornerRadius: 2).fill(v == 0 ? Color.secondary.opacity(0.15) : Theme.success.opacity(0.25 + v * 0.75))
                         .frame(width: 10, height: 10)
                 }
                 Text("More").font(.caption2).foregroundStyle(.secondary)
@@ -232,7 +193,7 @@ struct HabitHeatmap: View {
 
     private func fill(_ d: DayCompletion?) -> Color {
         guard let d, d.total > 0, d.completed > 0 else { return Color.secondary.opacity(0.15) }
-        return Color.green.opacity(0.25 + 0.75 * Double(d.completed) / Double(d.total))
+        return Theme.success.opacity(0.25 + 0.75 * Double(d.completed) / Double(d.total))
     }
 }
 
@@ -258,7 +219,7 @@ struct GradesChart: View {
     }
 
     private func color(_ p: Double) -> Color {
-        p >= 90 ? .green : p >= 80 ? .teal : p >= 70 ? .orange : .red
+        p >= 90 ? Theme.success : p >= 80 ? .teal : p >= 70 ? Theme.warning : Theme.danger
     }
 
     /// Short course names: "FIN 2800-04 Financial Decision Making | Autumn 2026 | CRN 2594" → "FIN 2800-04 Financial Decision Making".
@@ -268,19 +229,6 @@ struct GradesChart: View {
     }
 }
 
-/// Simple empty state used inside cards.
-struct CardEmpty: View {
-    let icon: String
-    let text: String
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon).foregroundStyle(.tertiary)
-            Text(text).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, minHeight: 60)
-    }
-}
 
 extension FreeSlot {
     var start: Date? { try? Date(startAt, strategy: .iso8601) }

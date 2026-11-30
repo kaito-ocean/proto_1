@@ -68,7 +68,7 @@ struct NotionSettingsSection: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(r.entity.capitalized): \(r.summary)").font(.caption)
                         ForEach(r.failed ?? [], id: \.self) { f in
-                            Text("• \(f.title): \(f.error)").font(.caption2).foregroundStyle(.orange)
+                            Text("• \(f.title): \(f.error)").font(.caption2).foregroundStyle(Theme.warning)
                         }
                     }
                 }
@@ -343,7 +343,7 @@ struct NotionImportSheet: View {
                     else if let page {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(page.title).font(.title2.weight(.semibold))
-                            if page.truncated { Text("Long page: only the first 500 blocks are shown and imported.").font(.caption).foregroundStyle(.orange) }
+                            if page.truncated { Text("Long page: only the first 500 blocks are shown and imported.").font(.caption).foregroundStyle(Theme.warning) }
                             MarkdownView(text: page.markdown)
                         }
                         .padding()

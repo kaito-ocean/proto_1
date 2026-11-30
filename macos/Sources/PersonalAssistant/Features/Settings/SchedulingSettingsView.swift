@@ -90,7 +90,7 @@ struct SchedulingSettingsSection: View {
                 windowList("Study hours", b.studyHours)
                 windowList("Gym hours", b.gymHours)
                 LabeledContent("Days available") {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Space.xs) {
                         ForEach(0..<7, id: \.self) { i in
                             Toggle(Self.dayNames[i], isOn: Binding(
                                 get: { b.wrappedValue.daysAvailable.contains(i) },
@@ -132,7 +132,7 @@ struct SchedulingSettingsSection: View {
                             Button(role: .destructive) { b.wrappedValue.blocked.remove(at: i) } label: { Image(systemName: "minus.circle") }
                                 .buttonStyle(.borderless)
                         }
-                        HStack(spacing: 4) {
+                        HStack(spacing: Space.xs) {
                             ForEach(0..<7, id: \.self) { d in
                                 Toggle(Self.dayNames[d], isOn: Binding(
                                     get: { b.wrappedValue.blocked[i].days.contains(d) },
@@ -146,7 +146,7 @@ struct SchedulingSettingsSection: View {
                         }
                     }
                 }
-                Button("Add blocked time") {
+                Button("Add Blocked Time") {
                     b.wrappedValue.blocked.append(BlockedTime(start: "18:00", end: "19:00", days: [0, 1, 2, 3, 4], label: "Blocked"))
                 }
             } header: {
@@ -160,7 +160,7 @@ struct SchedulingSettingsSection: View {
 
     private func windowList(_ title: String, _ list: Binding<[TimeWindow]>) -> some View {
         LabeledContent(title) {
-            VStack(alignment: .trailing, spacing: 4) {
+            VStack(alignment: .trailing, spacing: Space.xs) {
                 ForEach(list.wrappedValue.indices, id: \.self) { i in
                     HStack {
                         HHMMPicker(label: "", value: list[i].start).labelsHidden()
@@ -170,7 +170,7 @@ struct SchedulingSettingsSection: View {
                             .buttonStyle(.borderless).disabled(list.wrappedValue.count <= 1)
                     }
                 }
-                Button("Add range") { list.wrappedValue.append(TimeWindow(start: "19:00", end: "21:00")) }
+                Button("Add Range") { list.wrappedValue.append(TimeWindow(start: "19:00", end: "21:00")) }
                     .buttonStyle(.link).font(.caption)
             }
         }

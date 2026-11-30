@@ -64,7 +64,7 @@ struct FindTimeSheet: View {
                     }
                     if let note = r.note, !r.slots.isEmpty { Text(note).font(.caption).foregroundStyle(.secondary) }
                     if r.source == "cached" {
-                        Text("Google is unreachable: using the last synced events.").font(.caption).foregroundStyle(.orange)
+                        Text("Google is unreachable: using the last synced events.").font(.caption).foregroundStyle(Theme.warning)
                     }
                 }
             } header: {

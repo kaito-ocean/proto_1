@@ -13,25 +13,21 @@ struct HabitsView: View {
     @State private var error: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack {
-                    Spacer()
-                    Toggle("Show paused habits", isOn: $showInactive).toggleStyle(.switch).controlSize(.small)
-                    Button { sheet = .new } label: { Label("New habit", systemImage: "plus") }
-                }
+        VStack(spacing: 0) {
+            PageActions {
+                Toggle("Show paused habits", isOn: $showInactive).toggleStyle(.switch).controlSize(.small)
+            } trailing: {
+                Button { sheet = .new } label: { Label("New Habit", systemImage: "plus") }.primaryAction()
+            }
+            PageScroll {
                 if let error { ErrorBanner(message: error) { self.error = nil } }
                 if let e = timer.error { ErrorBanner(message: e) { timer.error = nil } }
                 if let s = timer.session { HabitTimerBanner(session: s) }
                 if habits.isEmpty {
-                    ContentUnavailableView {
-                        Label("No habits yet", systemImage: "flame")
-                    } description: {
-                        Text("Track routines like exercise, reading or sleep. Missed days are fine; streaks just start again.")
-                    } actions: {
-                        Button("Add Habit") { sheet = .new }
-                    }
-                    .frame(minHeight: 300)
+                    EmptyState(icon: "flame", title: "No habits yet",
+                               message: "Track routines like exercise, reading or sleep. Missed days are fine; streaks just start again.",
+                               actionTitle: "New Habit") { sheet = .new }
+                        .cardBackground()
                 } else {
                     HStack(alignment: .top, spacing: Layout.gap) {
                         todayCard.frame(maxWidth: .infinity)
@@ -47,7 +43,6 @@ struct HabitsView: View {
                     HabitProgressLog(habits: habits)
                 }
             }
-            .padding(Layout.page)
         }
         .navigationTitle("Habits")
         .task(id: "\(showInactive)|\(events.dataVersion)") { await load() }
@@ -77,7 +72,7 @@ struct HabitsView: View {
             Chart(completion, id: \.day) { d in
                 BarMark(x: .value("Day", DayString.date(d.day) ?? .now, unit: .day),
                         y: .value("Done", d.total == 0 ? 0 : Double(d.completed) / Double(d.total) * 100))
-                    .foregroundStyle(Color.green.gradient)
+                    .foregroundStyle(Theme.success.gradient)
             }
             .chartYScale(domain: 0...100)
             .chartYAxis { AxisMarks(values: [0, 50, 100]) { v in AxisGridLine(); AxisValueLabel("\(v.as(Int.self) ?? 0)%") } }
@@ -152,7 +147,7 @@ struct HabitCheckRow: View {
         HStack(spacing: 10) {
             Button(action: tap) {
                 Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                    .font(.title3).foregroundStyle(done ? Color.green : .secondary)
+                    .font(.title3).foregroundStyle(done ? Theme.success : .secondary)
             }
             .buttonStyle(.plain)
             if let onEdit {
@@ -168,16 +163,14 @@ struct HabitCheckRow: View {
                 .frame(width: 130, alignment: .trailing).lineLimit(1)
             Group {
                 if let s = habit.stats, s.currentStreak > 0 {
-                    Label("\(s.currentStreak)", systemImage: "flame.fill").font(.caption).foregroundStyle(.orange)
+                    Label("\(s.currentStreak)", systemImage: "flame.fill").font(.caption).foregroundStyle(Theme.warning)
                         .help("Current streak: \(s.currentStreak) \(s.streakUnit)")
                 }
             }
             .frame(width: 44, alignment: .trailing)
             if showsTimer { HabitTimerButton(habit: habit).frame(width: 20) }
             if let onEdit {
-                Button(action: onEdit) { Image(systemName: "pencil") }
-                    .buttonStyle(.borderless).foregroundStyle(.secondary)
-                    .help("Edit this habit")
+                IconButton(icon: "pencil", help: "Edit this habit", action: onEdit)
                     .frame(width: 20)
             }
         }
@@ -251,14 +244,12 @@ private struct HabitCard: View {
                 Spacer()
                 if !habit.active { Text("Paused").font(.caption).foregroundStyle(.secondary) }
                 if habit.active { HabitTimerButton(habit: habit) }
-                Button(action: onEdit) { Image(systemName: "pencil") }
-                    .buttonStyle(.borderless).foregroundStyle(.secondary)
-                    .help("Edit this habit")
+                IconButton(icon: "pencil", help: "Edit this habit", action: onEdit)
             }
             let st = habit.stats
             Grid(alignment: .leading, horizontalSpacing: 12) {
                 GridRow {
-                    metric(st.map { "\($0.currentStreak)" } ?? "–", "current \(st?.streakUnit == "weeks" ? "wk" : "day") streak")
+                    metric(st.map { "\($0.currentStreak)" } ?? "–", st?.streakUnit == "weeks" ? "week streak" : "day streak")
                     metric(st.map { "\($0.longestStreak)" } ?? "–", "longest")
                     metric(st.map { "\(Int($0.completionRateWeek * 100))%" } ?? "–", "7 days")
                     metric(st.map { "\(Int($0.completionRateMonth * 100))%" } ?? "–", "30 days")
@@ -343,7 +334,7 @@ struct HabitCalendar: View {
                         let log = logs[key]
                         RoundedRectangle(cornerRadius: 2)
                             .fill(day > today ? Color.clear : log == nil ? Color.secondary.opacity(0.15)
-                                  : (log!.done ? Color.green : Color.green.opacity(0.35)))
+                                  : (log!.done ? Theme.success : Theme.success.opacity(0.35)))
                             .frame(width: 13, height: 13)
                             .overlay(cal.isDateInToday(day) ? RoundedRectangle(cornerRadius: 2).strokeBorder(.primary.opacity(0.6)) : nil)
                             .help("\(AppTime.date(day, year: true, weekday: true))\(log == nil ? "" : " · done")")
@@ -392,7 +383,7 @@ struct HabitEditor: View {
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
+        .frame(width: SheetWidth.form)
         .sheetTitle(habit == nil ? "New Habit" : "Edit Habit")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

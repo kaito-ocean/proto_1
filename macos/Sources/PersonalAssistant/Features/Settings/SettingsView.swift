@@ -87,7 +87,7 @@ struct SaveStatus: View {
     let error: String?
     var body: some View {
         if let error { ErrorBanner(message: error) }
-        else if let message { Label(message, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green) }
+        else if let message { Label(message, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.success) }
     }
 }
 

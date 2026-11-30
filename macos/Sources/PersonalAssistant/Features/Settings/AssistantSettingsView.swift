@@ -65,10 +65,10 @@ struct AssistantSettingsSection: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(times.isEmpty ? "No check-ins fit between those times — widen the window or check in more often."
                      : "\(times.count) a day, at " + times.joined(separator: ", "))
-                    .foregroundStyle(times.isEmpty ? .orange : .secondary)
+                    .foregroundStyle(times.isEmpty ? Theme.warning : .secondary)
                 if times.count > s.maxPerDay {
                     Text("Your daily limit (\(s.maxPerDay) suggestions and check-ins) will skip some of these — raise it under Limits below.")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Theme.warning)
                 }
             }
             .font(.caption)
@@ -86,7 +86,7 @@ struct AssistantSettingsSection: View {
         ForEach(Array((state?.status.paused ?? [:]).keys).sorted(), id: \.self) { kind in
             HStack {
                 Label("\(kind.capitalized) suggestions paused until \(state?.status.paused[kind] ?? "")",
-                      systemImage: "pause.circle").foregroundStyle(.orange)
+                      systemImage: "pause.circle").foregroundStyle(Theme.warning)
                 Spacer()
                 Button("Resume") { Task { await resume(kind) } }
             }

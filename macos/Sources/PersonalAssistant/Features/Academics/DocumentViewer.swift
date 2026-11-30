@@ -34,7 +34,7 @@ struct DocumentViewer: View {
                 }
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
-            .padding(12)
+            .padding(Space.md)
             Divider()
             Group {
                 if loading {
@@ -43,7 +43,7 @@ struct DocumentViewer: View {
                     PDFKitView(document: pdf)
                 } else if let text, !text.isEmpty {
                     ScrollView {
-                        MarkdownView(text: text).padding(24).frame(maxWidth: 760, alignment: .leading)
+                        MarkdownView(text: text).padding(Space.xl).frame(maxWidth: 760, alignment: .leading)
                             .frame(maxWidth: .infinity)
                     }
                 } else {

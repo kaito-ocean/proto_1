@@ -16,23 +16,25 @@ struct NotesView: View {
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
-                HStack {
-                    Picker("", selection: $courseFilter) {
-                        Text("All courses").tag(Int?.none)
-                        ForEach(courses) { Text($0.name).tag(Int?.some($0.id)) }
+                VStack(spacing: Space.sm) {
+                    HStack(spacing: Space.xs) {
+                        SearchField(prompt: "Search notes", text: $search)
+                        IconButton(icon: "square.and.pencil", help: "New note") { Task { await create() } }
                     }
-                    .labelsHidden()
-                    Button { importing = true } label: { Image(systemName: "square.and.arrow.down") }
-                        .buttonStyle(.borderless).help("Import from Notion")
-                    Button { Task { await create() } } label: { Image(systemName: "square.and.pencil") }
-                        .buttonStyle(.borderless).help("New note")
+                    HStack(spacing: Space.xs) {
+                        Picker("", selection: $courseFilter) {
+                            Text("All courses").tag(Int?.none)
+                            ForEach(courses) { Text($0.name).tag(Int?.some($0.id)) }
+                        }
+                        .labelsHidden()
+                        IconButton(icon: "square.and.arrow.down", help: "Import from Notion") { importing = true }
+                    }
                 }
-                .padding([.horizontal, .top], 8)
-                SearchField(prompt: "Search notes", text: $search).padding(8)
+                .padding(.horizontal, Space.md).padding(.top, Space.md).padding(.bottom, Space.xs)
                 List(selection: $selected) {
                     ForEach(notes) { n in
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(n.title).font(.headline).lineLimit(1)
+                            Text(n.title).font(.rowTitle).lineLimit(1)
                             Text(n.preview.isEmpty ? "Empty note" : n.preview)
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                             HStack(spacing: 6) {
@@ -40,7 +42,7 @@ struct NotesView: View {
                                 if let c = n.courseName { Text("· \(c)") }
                                 if let l = n.lecture, !l.isEmpty { Text("· \(l)") }
                             }
-                            .font(.caption2).foregroundStyle(.tertiary)
+                            .font(.caption2).foregroundStyle(Theme.textMuted)
                         }
                         .padding(.vertical, 2)
                         .tag(n.id)
@@ -52,18 +54,18 @@ struct NotesView: View {
                 .listStyle(.sidebar).themedScroll()
                 .overlay {
                     if notes.isEmpty {
-                        ContentUnavailableView(search.isEmpty ? "No notes" : "No matches", systemImage: "note.text")
+                        EmptyState(icon: "note.text", title: search.isEmpty ? "No notes" : "No matches",
+                                   message: search.isEmpty ? "Create one with the pencil button." : nil)
                     }
                 }
             }
-            .frame(minWidth: 230, idealWidth: 270, maxWidth: 360)
+            .frame(minWidth: 240, idealWidth: Layout.listColumn, maxWidth: 380)
 
             Group {
                 if let id = selected {
                     NoteEditorView(noteId: id, courses: courses).id(id)
                 } else {
-                    ContentUnavailableView("Select or create a note", systemImage: "note.text",
-                                           description: Text("Notes support Markdown. Link them to a course and lecture to find them later."))
+                    EmptyState(icon: "note.text", title: "Select or create a note", message: "Notes support Markdown. Link them to a course and lecture to find them later.")
                 }
             }
             .frame(minWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
@@ -122,7 +124,7 @@ struct NoteEditorView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let binding = Binding($input) {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Space.sm) {
                     TextField("Title", text: binding.title)
                         .textFieldStyle(.plain).font(.title2.weight(.semibold))
                     HStack {
@@ -150,7 +152,7 @@ struct NoteEditorView: View {
                     TextEditor(text: binding.content)
                         .font(.body.monospaced())
                         .scrollContentBackground(.hidden)
-                        .padding(8)
+                        .padding(Space.sm)
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -1,5 +1,20 @@
 # Changelog
 
+## v3.3.1 — 2026-11-30
+**One design system for the whole app** ([docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md)).
+- Colour tokens with fixed meanings (surfaces, borders, text, accent, success/warning/danger/info, hover/selected),
+  dark first with matching Light mode values; cards now sit on a slightly lighter surface with a thin border.
+- Type, spacing (4/8/12/16/24/32), corner radius (6/8/12), icon and sheet-width tokens; hard-coded colours, radii
+  and paddings replaced across every screen.
+- Shared components: page actions row, page tabs, page scroll, stat tiles, status badges, icon buttons, link buttons,
+  banners, empty and loading states, search field, list column; button roles (primary / secondary / tertiary).
+- Every page uses the same frame: actions row with one primary button on the right, stat tiles, content in cards,
+  the same empty/loading/error states. Tasks, Goals, Habits, Academics, Calendar, Agent and the Dashboard aligned;
+  list + detail pages (Notes, AI Assistant, Users, Agent notes/reports) share one column width and header.
+- Sidebar grouped into Today, Planning, Knowledge and People; Settings pinned at the bottom.
+- Fixed: sidebar labels could stay bold after switching pages.
+- CLAUDE.md asks future changes to use the design system.
+
 ## v3.3.0 — 2026-11-29
 **Autonomous agent.**
 - **Agent loop:** understands the objective, plans (2–6 steps), calls one tool at a time, observes, adjusts, and

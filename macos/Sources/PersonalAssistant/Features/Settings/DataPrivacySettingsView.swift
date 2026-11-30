@@ -93,7 +93,7 @@ struct DataSettingsSection: View {
                     Text(info?.restorePending == true
                          ? "A backup is ready. Quit and reopen sudoAI to finish restoring."
                          : "Replaces all current data at the next start. The current data is kept as a backup first.")
-                        .font(.caption).foregroundStyle(info?.restorePending == true ? .orange : .secondary)
+                        .font(.caption).foregroundStyle(info?.restorePending == true ? Theme.warning : .secondary)
                 }
                 Spacer()
                 if info?.restorePending == true {
@@ -205,7 +205,7 @@ struct PrivacySettingsSection: View {
             ForEach(keys, id: \.0) { name, saved in
                 LabeledContent(name) {
                     Label(saved ? "Saved in Keychain" : "Not set", systemImage: saved ? "lock.fill" : "lock.open")
-                        .foregroundStyle(saved ? Color.green : .secondary)
+                        .foregroundStyle(saved ? Theme.success : .secondary)
                 }
             }
         } header: {

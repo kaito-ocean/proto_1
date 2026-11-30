@@ -33,14 +33,14 @@ private struct StartupErrorView: View {
     let message: String
 
     var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 40)).foregroundStyle(.orange)
+        VStack(spacing: Space.lg) {
+            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 40)).foregroundStyle(Theme.warning)
             Text("sudoAI couldn't start its backend").font(.title2.weight(.semibold))
             Text(message)
                 .font(.callout.monospaced()).foregroundStyle(.secondary)
                 .textSelection(.enabled).multilineTextAlignment(.leading)
-                .padding(12).frame(maxWidth: 620, alignment: .leading)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+                .padding(Space.md).frame(maxWidth: 620, alignment: .leading)
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Radius.md))
             HStack {
                 Button("Try Again") { Task { await backend.retry() } }.keyboardShortcut(.defaultAction)
                 Button("Show Logs") { NSWorkspace.shared.activateFileViewerSelecting([backend.logFile]) }
@@ -54,6 +54,14 @@ private struct StartupErrorView: View {
 enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
     case dashboard, assistant, agent, schedule, tasks, school, academics, notes, habits, goals, users, settings
     var id: String { rawValue }
+
+    /// Sidebar sections (Settings is pinned at the bottom; School is folded into Academics).
+    static let groups: [(String, [SidebarItem])] = [
+        ("Today", [.dashboard, .assistant, .agent]),
+        ("Planning", [.schedule, .tasks, .habits, .goals]),
+        ("Knowledge", [.academics, .notes]),
+        ("People", [.users]),
+    ]
 
     var title: String {
         switch self {
@@ -104,20 +112,26 @@ struct MainView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
-                ForEach(SidebarItem.allCases.filter { $0 != .settings && $0 != .school }) { item in
-                    Label(item.title, systemImage: item.icon)
-                        .badge(item == .agent ? agentApprovals : 0)
-                        .tag(item)  // the tag must come last, or clicking a row doesn't select it
+                ForEach(SidebarItem.groups, id: \.0) { title, items in
+                    Section(title) {
+                        ForEach(items) { item in
+                            Label(item.title, systemImage: item.icon)
+                                // Explicit weight: inside sections macOS sometimes kept an old selection bold.
+                                .fontWeight(selection == item ? .semibold : .regular)
+                                .badge(item == .agent ? agentApprovals : 0)
+                                .tag(item)  // the tag must come last, or clicking a row doesn't select it
+                        }
+                    }
                 }
             }
             .themedScroll()
-            .background(Theme.background)
+            .background(Theme.sidebar)
             .topLine(spacing: 8)  // grey line under the window controls, and room above "Dashboard"
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 // Pinned below the list so it always sits at the bottom of the sidebar.
                 BottomBarButton(title: SidebarItem.settings.title, icon: SidebarItem.settings.icon,
                                 selected: selection == .settings, shortcut: KeyboardShortcut(",", modifiers: .command),
-                                help: "Settings (⌘,)") { selection = .settings }
+                                help: "Settings (⌘,)", background: Theme.sidebar) { selection = .settings }
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210)
         } detail: {

@@ -20,19 +20,16 @@ struct AgentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Picker("", selection: $tab) {
-                    ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented).labelsHidden()
-                TextField("Search journal, notes, reports…", text: $search)
-                    .textFieldStyle(.roundedBorder).frame(width: 240)
-                    .onSubmit { Task { await runSearch() } }
+            PageActions {
+                PageTabs(selection: $tab, tabs: Tab.allCases)
+            } trailing: {
+                SearchField(prompt: "Search journal, notes, reports…", text: $search) { Task { await runSearch() } }
+                    .frame(width: 240)
                 Button { newTask = true } label: { Label("New Task", systemImage: "plus") }
+                    .primaryAction()
                     .keyboardShortcut("t", modifiers: [.command, .shift])
                     .help("Give the agent a task (⇧⌘T)")
             }
-            .padding(.horizontal, Layout.page).padding(.top, 16).padding(.bottom, 4)
             Group {
                 if let results, !search.isEmpty {
                     AgentSearchView(results: results, openTask: { openTask = $0 }, openReport: { openReport = $0 },
@@ -78,9 +75,9 @@ enum AgentUI {
         switch s {
         case "running", "in_progress": .accentColor
         case "queued": .secondary
-        case "waiting_approval", "awaiting_approval", "paused": .orange
-        case "completed", "ok", "approved": .green
-        case "failed", "error": .red
+        case "waiting_approval", "awaiting_approval", "paused": Theme.warning
+        case "completed", "ok", "approved": Theme.success
+        case "failed", "error": Theme.danger
         case "canceled", "rejected", "denied", "attempted", "expired", "limit": .gray
         default: .secondary
         }
@@ -140,13 +137,7 @@ enum AgentUI {
 
 struct StatusPill: View {
     let status: String
-    var body: some View {
-        Text(AgentUI.statusLabel(status))
-            .font(.caption2.weight(.semibold))
-            .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(Capsule().fill(AgentUI.statusColor(status).opacity(0.18)))
-            .foregroundStyle(AgentUI.statusColor(status))
-    }
+    var body: some View { StatusBadge(text: AgentUI.statusLabel(status), color: AgentUI.statusColor(status)) }
 }
 
 struct SourceLinks: View {
@@ -155,13 +146,13 @@ struct SourceLinks: View {
         VStack(alignment: .leading, spacing: 3) {
             ForEach(Array(sources.enumerated()), id: \.offset) { _, s in
                 if let u = s.url, let url = URL(string: u) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Space.xs) {
                         Link(destination: url) {
                             Label(s.title?.isEmpty == false ? s.title! : u, systemImage: "link")
                                 .lineLimit(1).truncationMode(.middle)
                         }
                         if s.unverified == true {
-                            Text("not opened by the agent").font(.caption2).foregroundStyle(.orange)
+                            Text("not opened by the agent").font(.caption2).foregroundStyle(Theme.warning)
                                 .help("The agent cited this link but never actually opened it")
                         }
                     }
@@ -190,8 +181,7 @@ private struct AgentOverviewTab: View {
     @State private var error: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Layout.gap) {
+        PageScroll {
                 if let error { ErrorBanner(message: error) { self.error = nil } }
                 statusCard
                 if !approvals.isEmpty { approvalsCard }
@@ -222,7 +212,7 @@ private struct AgentOverviewTab: View {
                          actionTitle: "Journal", action: { showTab(.journal) }) {
                         if today.isEmpty { Text("Nothing yet today.").foregroundStyle(.secondary).font(.callout) }
                         ForEach(today.suffix(8)) { e in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                                 Text(AppTime.time(e.at)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                     .frame(width: 62, alignment: .trailing)
                                 Circle().fill(AgentUI.statusColor(e.status)).frame(width: 6, height: 6)
@@ -254,11 +244,9 @@ private struct AgentOverviewTab: View {
                             }
                         }
                         Text("Background work runs while sudoAI is open or in the menu bar, and the Mac is awake.")
-                            .font(.caption).foregroundStyle(.tertiary)
+                            .font(.caption).foregroundStyle(Theme.textMuted)
                     }
                 }
-            }
-            .padding(Layout.page)
         }
         .task(id: events.dataVersion) { await load() }
         .task {  // live: real state from the backend every few seconds while this page is open
@@ -299,9 +287,9 @@ private struct AgentOverviewTab: View {
     private var stateColor: Color {
         switch status?.state {
         case "working": .accentColor
-        case "waiting": .orange
+        case "waiting": Theme.warning
         case "off": .gray
-        default: .green
+        default: Theme.success
         }
     }
     private var stateIcon: String {
@@ -363,7 +351,7 @@ struct ApprovalRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top) {
-                Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
+                Image(systemName: "hand.raised.fill").foregroundStyle(Theme.warning)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(approval.summary).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
                     Text("\(approval.categoryLabel) · \(approval.taskTitle ?? "Agent task") · \(AgentUI.when(approval.createdAt))")
@@ -371,12 +359,12 @@ struct ApprovalRow: View {
                 }
                 Spacer()
                 Button("Reject") { Task { await decide(false) } }.disabled(busy)
-                Button("Approve") { Task { await decide(true) } }.buttonStyle(.borderedProminent).disabled(busy)
+                Button("Approve") { Task { await decide(true) } }.primaryAction().disabled(busy)
             }
             if let error { ErrorBanner(message: error) { self.error = nil } }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: Layout.smallRadius).fill(Color.orange.opacity(0.08)))
+        .background(RoundedRectangle(cornerRadius: Layout.smallRadius).fill(Theme.warning.opacity(0.08)))
     }
 
     private func decide(_ ok: Bool) async {
@@ -411,7 +399,7 @@ struct ActiveTaskRow: View {
                     .font(.callout).lineLimit(1)
             }
             if let err = task.error, task.status == "paused" {
-                Label(err, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                Label(err, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.warning)
             }
             HStack(spacing: 14) {
                 if let l = task.limits {
@@ -428,7 +416,7 @@ struct ActiveTaskRow: View {
                     .font(.caption).foregroundStyle(.tertiary)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, Space.xs)
     }
 
     /// Real counters against the task's limits (not a guess of "percent done").
@@ -504,7 +492,7 @@ private struct AgentTasksTab: View {
                 .buttonStyle(.plain)
             }
             .themedScroll()
-            .overlay { if tasks.isEmpty { ContentUnavailableView("No \(filter.rawValue.lowercased()) tasks", systemImage: "tray") } }
+            .overlay { if tasks.isEmpty { EmptyState(icon: "tray", title: "No \(filter.rawValue.lowercased()) tasks") } }
         }
         .task(id: "\(filter)|\(kind)|\(events.dataVersion)") { await load() }
         .task {
@@ -545,7 +533,7 @@ struct AgentTaskDetail: View {
                 if let t { actions(t) }
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
-            .padding(16)
+            .padding(Space.lg)
             Divider()
             ScrollView {
                 if let t { content(t) } else { ProgressView().padding(40) }
@@ -569,7 +557,7 @@ struct AgentTaskDetail: View {
     }
 
     private func content(_ t: AgentTask) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: Space.lg) {
             if let error { ErrorBanner(message: error) { self.error = nil } }
             section("Objective") { Text(t.objective).textSelection(.enabled) }
             HStack(spacing: 18) {
@@ -589,7 +577,7 @@ struct AgentTaskDetail: View {
                 ForEach(approvals) { a in ApprovalRow(approval: a) { await load(); events.dataChanged() } }
             }
             if let r = t.result { section(t.status == "completed" ? "Result" : "Last answer") { Text(r).textSelection(.enabled) } }
-            if let e = t.error { section("Error") { Text(e).foregroundStyle(.red).textSelection(.enabled) } }
+            if let e = t.error { section("Error") { Text(e).foregroundStyle(Theme.danger).textSelection(.enabled) } }
             HStack {
                 if let rid = t.reportId { Button("Open Report") { openReport(rid) } }
                 ForEach(t.noteIds ?? [], id: \.self) { nid in Button("Open Note") { openNote(nid) } }
@@ -614,16 +602,16 @@ struct AgentTaskDetail: View {
                 }
             }
         }
-        .padding(16)
+        .padding(Space.lg)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func stepRow(_ s: AgentStep) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.xs) {
             Button {
                 if expanded.contains(s.id) { expanded.remove(s.id) } else { expanded.insert(s.id) }
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     Image(systemName: expanded.contains(s.id) ? "chevron.down" : "chevron.right").font(.caption2)
                     Text(AppTime.time(s.startedAt)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     Text(s.tool).font(.callout.monospaced())
@@ -635,15 +623,15 @@ struct AgentTaskDetail: View {
             }
             .buttonStyle(.plain)
             if expanded.contains(s.id) {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     if let a = s.arguments, !a.isEmpty {
                         Text("Arguments: " + JSONValue.object(a).text).font(.caption.monospaced()).textSelection(.enabled)
                     }
-                    if let e = s.error { Text(e).font(.caption).foregroundStyle(.red).textSelection(.enabled) }
+                    if let e = s.error { Text(e).font(.caption).foregroundStyle(Theme.danger).textSelection(.enabled) }
                     if let o = s.output { Text(o.prefix(3000)).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled) }
                 }
-                .padding(8)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.04)))
+                .padding(Space.sm)
+                .background(RoundedRectangle(cornerRadius: Radius.sm).fill(Theme.surfaceSecondary))
             }
         }
     }
@@ -715,7 +703,7 @@ struct NewAgentTaskSheet: View {
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
-        .frame(width: 520)
+        .frame(width: SheetWidth.wide)
         .sheetTitle("New Agent Task")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

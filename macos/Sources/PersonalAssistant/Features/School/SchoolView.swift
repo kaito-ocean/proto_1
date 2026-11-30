@@ -31,10 +31,9 @@ struct ClassesTab: View {
                         ForEach(terms, id: \.self) { Text($0.label).tag(Optional($0.label)) }
                     }
                     .labelsHidden()
-                    Button { creating = true } label: { Image(systemName: "plus") }
-                        .buttonStyle(.borderless).help("New class")
+                    IconButton(icon: "plus", help: "New class") { creating = true }
                 }
-                .padding(.horizontal, 10).padding(.vertical, 8)
+                .padding(.horizontal, 10).padding(.vertical, Space.sm)
                 List(selection: $selected) {
                     if visible.isEmpty {
                         Text(courses.isEmpty ? "No classes yet." : "No classes in this term.").foregroundStyle(.secondary)
@@ -84,7 +83,7 @@ struct ClassesTab: View {
     }
 
     private func row(_ c: Course) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.sm) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(GradesChart.shortName(c.name)).lineLimit(1)
                 Text([c.professor, term == nil ? Term(c.semester).label : nil].compactMap { $0 }.filter { !$0.isEmpty && $0 != "No term" }
@@ -126,7 +125,7 @@ struct AllAssignmentsTab: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Space.md) {
                 HStack {
                     CoursePicker(courses: courses.filter { !$0.archived }, selection: $filter, noneLabel: "All classes")
                     Spacer()
@@ -142,7 +141,7 @@ struct AllAssignmentsTab: View {
                     VStack(spacing: 0) {
                         ForEach(shown) { a in
                             AssignmentRow(assignment: a, showCourse: true)
-                                .padding(.vertical, 4)
+                                .padding(.vertical, Space.xs)
                                 .contentShape(Rectangle())
                                 .onTapGesture(count: 2) { editing = a }
                             if a.id != shown.last?.id { Divider() }
@@ -218,10 +217,10 @@ struct ClassPage: View {
         let open = assignments.filter { !$0.completed }
         let next = open.compactMap(\.dueAt).filter { $0 > .now }.min()
         let overdue = open.filter(\.isOverdue).count
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: Space.md) {
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    HStack(spacing: Space.sm) {
                         Text(course.name).font(.title2.weight(.semibold))
                         if course.canvasCourseId != nil { CanvasBadge() }
                     }
@@ -237,21 +236,21 @@ struct ClassPage: View {
             HStack(spacing: 28) {
                 stat("\(open.count)", "open")
                 stat("\(assignments.count - open.count)", "completed")
-                stat("\(overdue)", "overdue", color: overdue > 0 ? .red : .primary)
+                stat("\(overdue)", "overdue", color: overdue > 0 ? Theme.danger : .primary)
                 stat(next.map { $0.relativeDue } ?? "—", "next due")
                 Spacer()
                 if let meetings = course.schedule, !meetings.isEmpty {
                     HStack(spacing: 6) {
                         ForEach(meetings) {
                             Label($0.label, systemImage: "clock").font(.caption)
-                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .padding(.horizontal, Space.sm).padding(.vertical, 3)
                                 .background(Color.secondary.opacity(0.12), in: Capsule())
                         }
                     }
                 }
             }
         }
-        .padding(16)
+        .padding(Space.lg)
         .background(Theme.background, in: RoundedRectangle(cornerRadius: Layout.radius))
         .overlay(RoundedRectangle(cornerRadius: Layout.radius).strokeBorder(Theme.line))
     }
@@ -290,7 +289,7 @@ struct ClassPage: View {
             VStack(spacing: 0) {
                 ForEach(shown) { a in
                     AssignmentRow(assignment: a, showCourse: false)
-                        .padding(.vertical, 4)
+                        .padding(.vertical, Space.xs)
                         .contentShape(Rectangle())
                         .onTapGesture(count: 2) { editingAssignment = a }
                         .contextMenu {
@@ -331,19 +330,19 @@ struct AssignmentRow: View {
                 }
             } label: {
                 Image(systemName: assignment.completed ? "checkmark.circle.fill" : "circle")
-                    .font(.title3).foregroundStyle(assignment.completed ? Color.green : .secondary)
+                    .font(.title3).foregroundStyle(assignment.completed ? Theme.success : .secondary)
             }
             .buttonStyle(.plain)
-            Image(systemName: icon).foregroundStyle(assignment.kind == "exam" ? .red : .secondary)
+            Image(systemName: icon).foregroundStyle(assignment.kind == "exam" ? Theme.danger : .secondary)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(assignment.title).strikethrough(assignment.completed)
                     if assignment.canvasAssignmentId != nil { CanvasBadge() }
                 }
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     if showCourse, let c = assignment.courseName { Text(c) }
                     if let due = assignment.dueAt {
-                        Text(due.relativeDue).foregroundStyle(assignment.isOverdue ? .red : .secondary)
+                        Text(due.relativeDue).foregroundStyle(assignment.isOverdue ? Theme.danger : .secondary)
                     } else {
                         Text("No due date")
                     }
@@ -393,7 +392,7 @@ struct CourseEditor: View {
                 ForEach($input.schedule.indices, id: \.self) { i in
                     MeetingRow(meeting: $input.schedule[i]) { input.schedule.remove(at: i) }
                 }
-                Button("Add class time") {
+                Button("Add Class Time") {
                     input.schedule.append(CourseMeeting(weekday: 0, start: "09:00", end: "10:15", location: nil))
                 }
             }
@@ -505,7 +504,7 @@ struct AssignmentEditor: View {
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
+        .frame(width: SheetWidth.form)
         .sheetTitle(assignment == nil ? "New \(kind.capitalized)" : "Edit \(assignment!.kind.capitalized)")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -554,8 +553,8 @@ struct CanvasBadge: View {
         Text("Canvas")
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 5).padding(.vertical, 1)
-            .background(selected ? Color.white.opacity(0.25) : Color.red.opacity(0.15), in: Capsule())
-            .foregroundStyle(selected ? Color.white : Color.red)
+            .background(selected ? Color.white.opacity(0.25) : Theme.danger.opacity(0.15), in: Capsule())
+            .foregroundStyle(selected ? Color.white : Theme.danger)
             .help("Copied from Canvas and kept up to date. Your edits here stay until Canvas changes that field. Nothing is ever changed in Canvas.")
     }
 }

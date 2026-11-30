@@ -76,8 +76,8 @@ private struct CodeBlock: View {
                 Text(code).font(.callout.monospaced()).padding(10)
             }
         }
-        .background(.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator.opacity(0.5)))
+        .background(.black.opacity(0.18), in: RoundedRectangle(cornerRadius: Radius.md))
+        .overlay(RoundedRectangle(cornerRadius: Radius.md).strokeBorder(.separator.opacity(0.5)))
     }
 }
 
@@ -223,8 +223,8 @@ private struct TableView: View {
                     .background(i % 2 == 1 ? Color.secondary.opacity(0.05) : .clear)
                 }
             }
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: Radius.md).strokeBorder(Theme.line))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.md))
         }
     }
 

@@ -106,7 +106,7 @@ struct HabitTimerBanner: View {
 
     var body: some View {
         let stopped = session.status == "stopped"
-        HStack(spacing: 16) {
+        HStack(spacing: Space.lg) {
             ZStack {
                 Circle().fill(tint.opacity(0.15)).frame(width: 44, height: 44)
                 Image(systemName: stopped ? "stop.fill" : session.isRunning ? "timer" : "pause.fill")
@@ -125,11 +125,11 @@ struct HabitTimerBanner: View {
                     .contentTransition(.numericText())
             }
             .help("Time worked (pauses don't count)")
-            HStack(spacing: 8) {
+            HStack(spacing: Space.sm) {
                 if stopped {
                     Button("Discard", role: .destructive) { confirmDiscard = true }
                     Button { timer.recording = session } label: { Label("Record progress", systemImage: "square.and.pencil") }
-                        .buttonStyle(.borderedProminent)
+                        .primaryAction()
                 } else {
                     if session.isRunning {
                         Button { Task { await timer.pause(api: api) } } label: { Label("Pause", systemImage: "pause.fill") }
@@ -139,13 +139,13 @@ struct HabitTimerBanner: View {
                             .keyboardShortcut(.space, modifiers: [])
                     }
                     Button { Task { await timer.stop(api: api) } } label: { Label("Stop", systemImage: "stop.fill") }
-                        .buttonStyle(.borderedProminent).tint(.red)
+                        .primaryAction().tint(Theme.danger)
                 }
             }
             .controlSize(.large)
             .disabled(timer.busy)
         }
-        .padding(16)
+        .padding(Space.lg)
         .background(RoundedRectangle(cornerRadius: Layout.radius).fill(tint.opacity(0.08)))
         .overlay(RoundedRectangle(cornerRadius: Layout.radius).strokeBorder(tint.opacity(0.45), lineWidth: 1))
         .confirmationDialog("Discard this \(session.habitName ?? "habit") session?", isPresented: $confirmDiscard) {
@@ -156,7 +156,7 @@ struct HabitTimerBanner: View {
     private var tint: Color {
         switch session.status {
         case "running": .accentColor
-        case "paused": .orange
+        case "paused": Theme.warning
         default: .secondary
         }
     }
@@ -181,14 +181,14 @@ struct HabitTimerPill: View {
             Button(action: open) {
                 HStack(spacing: 5) {
                     Image(systemName: s.isRunning ? "timer" : s.status == "paused" ? "pause.fill" : "stop.fill")
-                        .foregroundStyle(s.isRunning ? Color.accentColor : .orange)
+                        .foregroundStyle(s.isRunning ? Color.accentColor : Theme.warning)
                     Text(s.habitName ?? "Habit").lineLimit(1)
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
                         Text(s.status == "stopped" ? "record" : SessionTime.clock(s.elapsed(at: ctx.date)))
                             .monospacedDigit().foregroundStyle(.secondary)
                     }
                 }
-                .padding(.horizontal, 4)
+                .padding(.horizontal, Space.xs)
             }
             .help("Open Habits to pause, stop or record this session")
         }
@@ -234,7 +234,7 @@ struct RecordSessionSheet: View {
                     LabeledContent("Date and time", value: "\(AppTime.date(session.startedAt, weekday: true)), \(AppTime.time(session.startedAt))–\(AppTime.time(session.endedAt ?? .now))")
                 }
                 LabeledContent("Time spent") {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Space.xs) {
                         field($hours, "h", 0...23)
                         field($minutes, "min", 0...59)
                         field($seconds, "sec", 0...59)
@@ -264,11 +264,11 @@ struct RecordSessionSheet: View {
                           axis: .vertical)
                     .lineLimit(3...8)
             }
-            if progressInvalid { Text("Enter a number for progress, or leave it empty.").font(.caption).foregroundStyle(.red) }
+            if progressInvalid { Text("Enter a number for progress, or leave it empty.").font(.caption).foregroundStyle(Theme.danger) }
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
-        .frame(width: 480)
+        .frame(width: SheetWidth.form)
         .sheetTitle(editing ? "Edit Session" : "Record Progress")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -412,7 +412,7 @@ struct HabitProgressLog: View {
 
     private func chart(_ h: Habit) -> some View {
         let useTime = daily.allSatisfy { $0.progress == 0 }  // nothing measured: show minutes instead
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: Space.xs) {
             Chart(daily, id: \.day) { d in
                 BarMark(x: .value("Day", DayString.date(d.day) ?? .now, unit: .day),
                         y: .value(useTime ? "Minutes" : "Progress", useTime ? Double(d.seconds) / 60 : d.progress))
@@ -442,7 +442,7 @@ struct HabitProgressLog: View {
     }
 
     private func row(_ e: HabitSession) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: Space.md) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(AppTime.date(e.startedAt, year: true, weekday: true)).font(.subheadline.weight(.semibold))
@@ -459,12 +459,10 @@ struct HabitProgressLog: View {
                 }
             }
             Spacer(minLength: 8)
-            Button { editing = e } label: { Image(systemName: "pencil") }
-                .buttonStyle(.borderless).foregroundStyle(.secondary).help("Edit this session")
-            Button { deleting = e } label: { Image(systemName: "trash") }
-                .buttonStyle(.borderless).foregroundStyle(.secondary).help("Delete this session")
+            IconButton(icon: "pencil", help: "Edit this session") { editing = e }
+            IconButton(icon: "trash", help: "Delete this session") { deleting = e }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, Space.sm)
         .contentShape(Rectangle())
         .contextMenu {
             Button("Edit Session…") { editing = e }

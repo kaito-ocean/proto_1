@@ -12,22 +12,28 @@ struct GoalsView: View {
     @State private var error: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Layout.gap) {
-                HStack(alignment: .firstTextBaseline) {
-                    summary
-                    Spacer()
-                    Button { creating = true } label: { Label("New goal", systemImage: "plus") }
-                }
+        VStack(spacing: 0) {
+            PageActions {
+                Text(goals.isEmpty ? "Longer-term goals with a target date" : "\(goals.filter { !$0.completed }.count) in progress")
+                    .font(.callout).foregroundStyle(.secondary)
+            } trailing: {
+                Button { creating = true } label: { Label("New Goal", systemImage: "plus") }.primaryAction()
+            }
+            PageScroll {
+                if !goals.isEmpty { summary }
                 if let error { ErrorBanner(message: error) { self.error = nil } }
                 let active = goals.filter { !$0.completed }
-                if loaded && goals.isEmpty {
+                if !loaded {
+                    LoadingState()
+                } else if goals.isEmpty {
                     EmptyState(icon: "target", title: "No goals yet",
                                message: "Write down longer-term goals, set a target date, and track how far along you are.",
-                               actionTitle: "Add goal") { creating = true }
-                } else if loaded && active.isEmpty {
+                               actionTitle: "New Goal") { creating = true }
+                        .cardBackground()
+                } else if active.isEmpty {
                     EmptyState(icon: "checkmark.seal", title: "All goals reached",
-                               message: "Add a new goal when you're ready.", actionTitle: "New goal") { creating = true }
+                               message: "Add a new goal when you're ready.", actionTitle: "New Goal") { creating = true }
+                        .cardBackground()
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: Layout.gap, alignment: .top)],
                               alignment: .leading, spacing: Layout.gap) {
@@ -38,15 +44,15 @@ struct GoalsView: View {
                 }
                 let done = goals.filter(\.completed)
                 if !done.isEmpty {
+                    Card {
                     DisclosureGroup(isExpanded: $showCompleted) {
                         VStack(spacing: 0) {
                             ForEach(done) { g in
                                 HStack {
-                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.success)
                                     Text(g.title).foregroundStyle(.secondary)
                                     Spacer()
-                                    Button { editing = g } label: { Image(systemName: "pencil") }
-                                        .buttonStyle(.borderless).foregroundStyle(.secondary).help("Edit goal")
+                                    IconButton(icon: "pencil", help: "Edit goal") { editing = g }
                                 }
                                 .padding(.vertical, 6)
                                 .contextMenu { Button("Delete…", role: .destructive) { deleting = g } }
@@ -55,11 +61,11 @@ struct GoalsView: View {
                         }
                         .padding(.top, 6)
                     } label: {
-                        Text("Completed · \(done.count)").font(.headline)
+                        Text("Completed · \(done.count)").font(.cardTitle)
+                    }
                     }
                 }
             }
-            .padding(Layout.page)
         }
         .navigationTitle("Goals")
         .task(id: events.dataVersion) {
@@ -79,18 +85,12 @@ struct GoalsView: View {
     private var summary: some View {
         let active = goals.filter { !$0.completed }
         let behind = active.filter { [.behind, .overdue].contains($0.pace) }.count
-        return HStack(spacing: 18) {
-            stat("\(active.count)", "in progress")
-            stat("\(active.count - behind)", "on schedule", color: .green)
-            if behind > 0 { stat("\(behind)", "behind", color: .orange) }
-            stat("\(goals.count - active.count)", "completed")
-        }
-    }
-
-    private func stat(_ v: String, _ label: String, color: Color = .primary) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(v).font(.title2.weight(.semibold)).monospacedDigit().foregroundStyle(color)
-            Text(label).font(.caption).foregroundStyle(.secondary)
+        return StatRow {
+            StatTile(value: "\(active.count)", label: "In progress", icon: "target")
+            StatTile(value: "\(active.count - behind)", label: "On schedule", icon: "checkmark.circle", color: Theme.success)
+            StatTile(value: "\(behind)", label: "Behind", icon: "exclamationmark.triangle", color: Theme.warning,
+                     valueColor: behind > 0 ? Theme.warning : nil)
+            StatTile(value: "\(goals.count - active.count)", label: "Completed", icon: "checkmark.seal", color: Theme.info)
         }
     }
 }
@@ -115,7 +115,7 @@ private struct GoalCard: View {
                     Text("\(Int(progress * 100))%").font(.callout.weight(.semibold)).monospacedDigit()
                 }
                 .frame(width: 58, height: 58)
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     Text(goal.title).font(.headline).lineLimit(2)
                     HStack(spacing: 6) {
                         Text(paceLabel).font(.caption.weight(.semibold))
@@ -138,7 +138,7 @@ private struct GoalCard: View {
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             }
             Spacer(minLength: 0)
-            HStack(spacing: 8) {
+            HStack(spacing: Space.sm) {
                 Text("Progress").font(.caption).foregroundStyle(.secondary)
                 Slider(value: $progress, in: 0...1, step: 0.05) { editing in
                     if !editing { Task { await patch(GoalPatch(progress: progress)) } }
@@ -170,11 +170,11 @@ private struct GoalCard: View {
 
     private var paceColor: Color {
         switch goal.pace {
-        case .done, .ahead: .green
+        case .done, .ahead: Theme.success
         case .onTrack: .accentColor
         case .noDeadline: .indigo
-        case .behind: .orange
-        case .overdue: .red
+        case .behind: Theme.warning
+        case .overdue: Theme.danger
         }
     }
 
@@ -221,7 +221,7 @@ struct GoalEditor: View {
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
+        .frame(width: SheetWidth.form)
         .sheetTitle(goal == nil ? "New Goal" : "Edit Goal")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

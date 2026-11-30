@@ -1,0 +1,117 @@
+# sudoAI design system
+
+One visual language for every screen of the Mac app. Code: `macos/Sources/PersonalAssistant/Shared/Theme.swift`
+(colours) and `Shared/Components.swift` (tokens and components). **New UI uses these; it doesn't style things
+from scratch.** If something is missing, add it here once and reuse it.
+
+## Principles
+- Dark theme first; Light mode works with the same tokens.
+- Hierarchy through type, spacing and one accent — not extra borders, badges, icons or colours.
+- Colours carry meaning and keep it on every page.
+- Pages keep their own layout, but share the frame: actions row → content cards.
+
+## Colours (`Theme`)
+| Token | Use |
+|---|---|
+| `background` | Window and page background (#1E222A dark) |
+| `sidebar` | Main sidebar column (a step darker) |
+| `surface` | Cards and panels (slightly lighter than the page) |
+| `surfaceSecondary` | Things inside a card: rows, chips, inputs, nested tiles |
+| `elevated` | Popovers and floating panels |
+| `border` | Card outlines, list separators |
+| `line` | Lines between page areas (toolbar, columns) |
+| `textPrimary` / `textSecondary` / `textMuted` | Main text / supporting text / timestamps and hints |
+| `accent` | The macOS accent (system blue): primary buttons, selection, links, progress |
+| `success` | Done, healthy, on schedule |
+| `warning` | Needs attention, paused, waiting, errors you can fix |
+| `danger` | Overdue, failed, destructive |
+| `info` | Neutral highlight (e.g. medium priority, info banners) |
+| `hover`, `selected`, `disabledOpacity` | Interaction states |
+
+`EventColor` is a separate *data* palette (calendar activities, courses, chart series). Don't use it for meaning.
+
+## Typography (`Font`)
+| Style | Use |
+|---|---|
+| `.heroTitle` | Only the Dashboard greeting |
+| `.pageTitle` | A large heading inside a page |
+| `.sectionTitle` / `.cardTitle` | Card and section headings |
+| `.rowTitle` | Main line of a list row |
+| `.bodyText` | Body text |
+| `.secondaryText` | Supporting sentences (with `.secondary`) |
+| `.captionText` | Metadata, timestamps (with `.secondary` or `textMuted`) |
+| `.label` | Form labels, small headings |
+| `.overline` | Uppercase labels inside detail views (`Overline("Findings")`) |
+| `.metric` / `.metricSmall` | Big numbers / numbers in rows (monospaced digits) |
+| `.badge` | Status badges |
+
+The page title itself lives in the window toolbar (`.navigationTitle`).
+
+## Spacing, radius, icons
+- `Space`: `xxs 2 · xs 4 · sm 8 · md 12 · lg 16 · xl 24 · xxl 32`. No other numbers for padding or gaps.
+- `Layout.page` 24 (page margins), `Layout.gap` 16 (between cards), `Layout.cardPadding` 16,
+  `Layout.listColumn` 300 (list in list + detail pages), `Layout.actionsHeight` 52.
+- `Radius`: `sm 6` (chips, small tiles) · `md 8` (rows, inputs, banners) · `lg 12` (cards; `Layout.radius`).
+- `IconSize`: `small 11` · `regular 14` · `large 20` · `empty 30`; icon-only buttons are 26 × 26.
+- `SheetWidth`: `form 480` (standard editors) · `wide 560` (long text).
+
+## Page structure
+1. **Actions row** — `PageActions { filters, tabs, search } trailing: { secondary buttons, one primary }`.
+   Same height and margins on every page.
+2. **Content** — `PageScroll { … }` (aligned with the actions row) or, for list + detail pages, an `HSplitView`
+   whose list column is `Layout.listColumn` wide with the search field first and an icon button for "New".
+3. **Stats** — `StatRow { StatTile(...) }` at the top of overview pages.
+4. **Cards** — `Card(title:icon:actionTitle:action:)`; custom containers use `.cardBackground()`, nested tiles
+   `.insetBackground()`, highlighted panels `.tintedPanel(color)`.
+
+The Dashboard is the one page with an in-page heading (greeting + date) instead of an actions row.
+
+## Components
+| Component | Use |
+|---|---|
+| `Card` | Every boxed section |
+| `PageActions`, `PageTabs`, `PageScroll` | Page frame (see above) |
+| `SectionHeader`, `Overline` | Headings inside pages and detail views |
+| `StatTile`, `StatRow` | Numbers with a label (optional icon, ring, note, value colour) |
+| `StatusBadge`, `PriorityBadge`, `StatusPill` (agent), `StatusDot` | Statuses |
+| `LinkButton` | "All ›" links in card headers |
+| `IconButton` | Icon-only actions (always with a tooltip) |
+| `.primaryAction()` / `.secondaryAction()` / `.tertiaryAction()` | Button roles; `role: .destructive` for deleting |
+| `LoadingLabel` | Button content with a spinner while working |
+| `Banner`, `ErrorBanner` | Inline messages |
+| `EmptyState`, `CardEmpty`, `LoadingState` | Empty and loading areas (pages, lists, cards) |
+| `SearchField` | Every in-page search box |
+| `ListColumn` | Optional wrapper for list columns |
+| `.sheetTitle()`, `.confirmDelete()` | Sheet titles; delete confirmations |
+| `BottomBarButton` | Rows pinned to the bottom of a column |
+
+## Buttons
+- One **primary** action per area (filled accent): "New Task", "New Event", "Save"… Title Case labels.
+- **Secondary** (bordered) for other actions next to it; **tertiary** (plain accent text) for low-emphasis links.
+- **Destructive** actions use `role: .destructive` and always confirm (`confirmDelete`).
+- Icon-only buttons use `IconButton` (26 pt, hover highlight, tooltip).
+- Standard control size everywhere; `.large` only for a screen's single main action (AI start/stop, habit timer).
+
+## Forms and sheets
+- Sheets: `Form { … }.formStyle(.grouped).frame(width: SheetWidth.form)` + `.sheetTitle("Edit Task")` +
+  toolbar Cancel / Save (Save is the default action; disabled until valid).
+- Validation messages go in an `ErrorBanner` at the bottom of the form.
+- Settings pages are grouped `Form` sections with a header and a footer explanation; controls save on change.
+- Toggles are switches on the right (`.trailingSwitch` outside forms).
+
+## Icons
+SF Symbols only, outline style by default (filled for selected/active states). Same symbol for the same idea
+everywhere (e.g. `checklist` tasks, `flame` habits, `target` goals, `calendar` events, `cpu` agent). No decorative
+icons on every row; one per card title at most.
+
+## Navigation
+Sidebar sections: **Today** (Dashboard, AI Assistant, Agent) · **Planning** (Calendar, Tasks, Habits, Goals) ·
+**Knowledge** (Academics, Notes) · **People** (Users); Settings pinned at the bottom. Selected item: accent fill,
+semibold label. Pages with sub-sections use `PageTabs` in the actions row.
+
+## States
+- Loading: `LoadingState` for areas, `ProgressView().controlSize(.small)` inside buttons.
+- Empty: `EmptyState` with a next step (button) when there is one.
+- Errors: `ErrorBanner` near the place it happened, dismissible.
+- Disabled: native disabled controls; custom content uses `Theme.disabledOpacity`.
+- Motion: only system transitions and `contentTransition(.numericText())` for changing numbers.

@@ -49,7 +49,7 @@ struct AIAssistantCard: View {
     // MARK: Pieces
 
     private var statusRow: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.sm) {
             Circle().fill(statusColor).frame(width: 8, height: 8)
             Text(statusTitle).font(.headline)
             if let detail = statusDetail {
@@ -60,16 +60,15 @@ struct AIAssistantCard: View {
                 if phase == .checking { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
             }
             .buttonStyle(.borderless).disabled(busy || phase == .checking).help("Check again")
-            Button { help.toggle() } label: { Image(systemName: "questionmark.circle") }
-                .buttonStyle(.borderless).help("How the AI runs")
+            IconButton(icon: "questionmark.circle", help: "How the AI runs") { help.toggle() }
                 .popover(isPresented: $help, arrowEdge: .bottom) { helpText }
         }
     }
 
     private var statusColor: Color {
         switch phase {
-        case .starting, .loading, .stopping, .switching: .orange
-        default: running ? (status?.modelAvailable == true ? .green : .orange) : Color.secondary.opacity(0.6)
+        case .starting, .loading, .stopping, .switching: Theme.warning
+        default: running ? (status?.modelAvailable == true ? Theme.success : Theme.warning) : Color.secondary.opacity(0.6)
         }
     }
 
@@ -114,17 +113,17 @@ struct AIAssistantCard: View {
                         Text(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
                     }
                     if inMemory {
-                        Text("· in memory").foregroundStyle(.green)
+                        Text("· in memory").foregroundStyle(Theme.success)
                     }
                 }
                 .font(.caption2).foregroundStyle(.tertiary)
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 8)
-                .fill(isSelected ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.04)))
-            .overlay(RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(isSelected ? Color.accentColor.opacity(0.8) : Color.primary.opacity(0.08), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: Radius.md)
+                .fill(isSelected ? Color.accentColor.opacity(0.12) : Theme.surfaceSecondary))
+            .overlay(RoundedRectangle(cornerRadius: Radius.md)
+                .strokeBorder(isSelected ? Color.accentColor.opacity(0.8) : Theme.hover, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -152,7 +151,7 @@ struct AIAssistantCard: View {
             Button { Task { await start() } } label: {
                 Label("Start \(name)", systemImage: "play.fill").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent).controlSize(.large)
+            .primaryAction().controlSize(.large)
             .disabled(selected == nil && !chatModels.isEmpty)
             .help("Open Ollama in the background and load \(selected ?? "the model")")
         }
@@ -169,7 +168,7 @@ struct AIAssistantCard: View {
         }
         .font(.callout)
         .textSelection(.enabled)
-        .padding(16)
+        .padding(Space.lg)
         .frame(width: 380, alignment: .leading)
     }
 

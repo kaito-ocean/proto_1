@@ -83,7 +83,7 @@ struct MaterialsList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.sm) {
                 if courseId == nil { CoursePicker(courses: courses, selection: $filter, noneLabel: "All classes") }
                 Spacer()
                 Picker("Type", selection: $category) {
@@ -127,13 +127,12 @@ struct MaterialsList: View {
             Spacer()
             if d.status != "indexed" {
                 Text(d.status == "failed" ? (d.error ?? "failed") : "Reading…").font(.caption)
-                    .foregroundStyle(d.status == "failed" ? .red : .secondary).lineLimit(1)
+                    .foregroundStyle(d.status == "failed" ? Theme.danger : .secondary).lineLimit(1)
             }
             Button("Open") { opening = d }
-            Button { deleting = d } label: { Image(systemName: "trash") }
-                .buttonStyle(.borderless).foregroundStyle(.secondary).help("Delete")
+            IconButton(icon: "trash", help: "Delete") { deleting = d }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, Space.sm)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { opening = d }
     }
@@ -207,7 +206,7 @@ struct LecturesList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.sm) {
                 if courseId == nil { CoursePicker(courses: courses, selection: $filter, noneLabel: "All classes") }
                 Spacer()
                 Button { pick() } label: { Label(uploading ? "Adding…" : "Add recording", systemImage: "plus") }
@@ -250,16 +249,15 @@ struct LecturesList: View {
             Spacer()
             switch l.status {
             case "done": EmptyView()
-            case "failed": Text(l.error ?? "Failed").font(.caption).foregroundStyle(.red).lineLimit(1)
+            case "failed": Text(l.error ?? "Failed").font(.caption).foregroundStyle(Theme.danger).lineLimit(1)
             default:
                 ProgressView(value: Double(l.progressPercent), total: 100).frame(width: 90)
                 Text(l.status.capitalized).font(.caption).foregroundStyle(.secondary)
             }
             Button("Open") { opening = l }
-            Button { deleting = l } label: { Image(systemName: "trash") }
-                .buttonStyle(.borderless).foregroundStyle(.secondary).help("Delete recording")
+            IconButton(icon: "trash", help: "Delete recording") { deleting = l }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, Space.sm)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { opening = l }
     }
@@ -335,11 +333,11 @@ struct LectureDetail: View {
                 Spacer()
                 CoursePicker(courses: courses, selection: $courseId)
             }
-            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
+            .padding(.horizontal, Space.lg).padding(.top, 14).padding(.bottom, Space.sm)
             if let player {
-                AudioPlayerView(player: player).frame(height: 44).padding(.horizontal, 16)
+                AudioPlayerView(player: player).frame(height: 44).padding(.horizontal, Space.lg)
             } else if lecture.hasAudio == false {
-                Text("The recording file is missing.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16)
+                Text("The recording file is missing.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, Space.lg)
             }
             HStack {
                 Text("Lecture notes").font(.headline)
@@ -351,23 +349,23 @@ struct LectureDetail: View {
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            .padding(.horizontal, 16).padding(.top, 12)
+            .padding(.horizontal, Space.lg).padding(.top, Space.md)
             Group {
                 if editing {
                     TextEditor(text: $notes).font(.body.monospaced()).scrollContentBackground(.hidden)
-                        .padding(8)
+                        .padding(Space.sm)
                         .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Layout.smallRadius))
                 } else if notes.isEmpty {
                     EmptyState(icon: "text.alignleft", title: "No notes yet",
                                message: lecture.status == "done" ? "Switch to Edit to write some." : "Notes appear after the recording is processed.")
                 } else {
-                    ScrollView { MarkdownView(text: notes).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4) }
+                    ScrollView { MarkdownView(text: notes).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, Space.xs) }
                 }
             }
-            .padding(.horizontal, 16).padding(.vertical, 8)
+            .padding(.horizontal, Space.lg).padding(.vertical, Space.sm)
             .frame(maxHeight: .infinity)
-            if let error { ErrorBanner(message: error) { self.error = nil }.padding(.horizontal, 16) }
-            if let info { Text(info).font(.caption).foregroundStyle(.green).padding(.horizontal, 16) }
+            if let error { ErrorBanner(message: error) { self.error = nil }.padding(.horizontal, Space.lg) }
+            if let info { Text(info).font(.caption).foregroundStyle(Theme.success).padding(.horizontal, Space.lg) }
             Divider()
             HStack {
                 Button("Delete recording…", role: .destructive) { confirmDelete = true }
@@ -378,10 +376,10 @@ struct LectureDetail: View {
                 Button("Close") { if changed { confirmDiscard = true } else { dismiss() } }
                     .keyboardShortcut(.cancelAction)
                 Button(saving ? "Saving…" : "Save") { Task { await save() } }
-                    .buttonStyle(.borderedProminent).disabled(!changed || saving || title.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .primaryAction().disabled(!changed || saving || title.trimmingCharacters(in: .whitespaces).isEmpty)
                     .keyboardShortcut("s", modifiers: .command)
             }
-            .padding(12)
+            .padding(Space.md)
         }
         .frame(minWidth: 640, idealWidth: 760, minHeight: 560, idealHeight: 720)
         .onAppear {
@@ -491,7 +489,7 @@ struct ClassNotesList: View {
                                 Spacer()
                                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
                             }
-                            .padding(.vertical, 8)
+                            .padding(.vertical, Space.sm)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -552,7 +550,7 @@ struct GradeHistoryCard: View {
                 let inTerm = d.courses.filter { courseId != nil || term == nil || terms[$0.courseId] == term }
                 let courses = inTerm.filter { courseId != nil || filter == nil || $0.courseId == filter }
                 if courseId == nil && !d.courses.isEmpty {
-                    HStack(spacing: 12) {
+                    HStack(spacing: Space.md) {
                         Picker("Term", selection: $term) {
                             Text("All terms").tag(Term?.none)
                             ForEach(termOptions, id: \.self) { Text($0.label).tag(Optional($0)) }

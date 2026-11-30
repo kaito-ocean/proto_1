@@ -25,7 +25,7 @@ struct MonthGrid: View {
                         .frame(maxWidth: .infinity)
                 }
             }
-            .padding(.bottom, 4)
+            .padding(.bottom, Space.xs)
             ThemeLine()
             GeometryReader { geo in
                 let rowHeight = geo.size.height / 6
@@ -59,7 +59,7 @@ struct MonthGrid: View {
                 .frame(width: 24, height: 24)
                 .background(cal.isDateInToday(day) ? Color.accentColor : .clear, in: Circle())
             ForEach(dayItems.prefix(3)) { item in
-                HStack(spacing: 4) {
+                HStack(spacing: Space.xs) {
                     Circle().fill(color(item)).frame(width: 6, height: 6)
                     Text((item.isAllDay ? "" : AppTime.time(item.startAt) + " ") + item.title).lineLimit(1)
                 }
@@ -71,7 +71,7 @@ struct MonthGrid: View {
                 Text("+\(dayItems.count - 3) more").font(.caption2).foregroundStyle(.secondary)
             }
         }
-        .padding(4)
+        .padding(Space.xs)
         .opacity(inMonth ? 1 : 0.55)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { onSelectDay(day) }
@@ -125,7 +125,7 @@ struct GoogleEventDetailView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
+        .frame(width: SheetWidth.form)
         .sheetTitle(detail.title)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }

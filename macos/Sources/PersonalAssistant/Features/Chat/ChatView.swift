@@ -239,7 +239,7 @@ struct ChatView: View {
 
     var body: some View {
         HSplitView {
-            conversationList.frame(minWidth: 220, idealWidth: 260, maxWidth: 340)
+            conversationList.frame(minWidth: 240, idealWidth: Layout.listColumn, maxWidth: 380)
             ChatPane(model: model).frame(minWidth: 480)
         }
         .navigationTitle("AI Assistant")
@@ -278,7 +278,7 @@ struct ChatView: View {
     private var conversationList: some View {
         VStack(spacing: 0) {
             SearchField(prompt: "Search chats", text: $search)
-                .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 4)
+                .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, Space.xs)
             List(selection: Binding(get: { model.selectedId }, set: { id in Task { await model.select(id) } })) {
                 if filtered.isEmpty {
                     Text(search.isEmpty ? "No chats yet." : "No matching chats.").foregroundStyle(.secondary)
@@ -331,7 +331,7 @@ private struct ChatPane: View {
                 Spacer()
                 ModelSwitcher { _ in Task { await model.checkAI() } }
             }
-            .padding(.horizontal, 14).padding(.top, 8)
+            .padding(.horizontal, 14).padding(.top, Space.sm)
             if let status = model.aiStatus, !status.reachable || !status.modelAvailable {
                 ErrorBanner(message: status.error ?? "AI unavailable") { Task { await model.checkAI() } }
                     .padding([.horizontal, .top])
@@ -349,7 +349,7 @@ private struct ChatPane: View {
                         if model.isStreaming { live }
                         Color.clear.frame(height: 1).id("bottom")
                     }
-                    .padding(.horizontal, 28).padding(.vertical, 24)
+                    .padding(.horizontal, 28).padding(.vertical, Space.xl)
                     .frame(maxWidth: 860)
                     .frame(maxWidth: .infinity)
                 }
@@ -358,7 +358,7 @@ private struct ChatPane: View {
                 .onChange(of: model.actions) { proxy.scrollTo("bottom") }
             }
             if let error = model.error {
-                ErrorBanner(message: error) { model.error = nil }.padding(.horizontal).padding(.bottom, 8)
+                ErrorBanner(message: error) { model.error = nil }.padding(.horizontal).padding(.bottom, Space.sm)
             }
             inputBar
         }
@@ -366,19 +366,19 @@ private struct ChatPane: View {
     }
 
     @ViewBuilder private var live: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: Space.md) {
             AssistantAvatar()
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Space.sm) {
                 if !model.activity.isEmpty {
                     FlowChips(items: model.activity.map { ($0.label, $0.ok) })
                 }
                 if model.streamingText.isEmpty {
-                    HStack(spacing: 8) {
+                    HStack(spacing: Space.sm) {
                         TypingDots()
                         Text(model.isThinking ? "Thinking…" : model.activity.isEmpty ? "Waiting for the model…" : "Working…")
                             .font(.callout).foregroundStyle(.secondary)
                     }
-                    .padding(.top, 4)
+                    .padding(.top, Space.xs)
                 } else {
                     MarkdownView(text: model.streamingText)
                 }
@@ -416,11 +416,11 @@ private struct ChatPane: View {
                 Text(text).multilineTextAlignment(.leading).foregroundStyle(.primary)
                 Spacer(minLength: 0)
             }
-            .padding(12)
+            .padding(Space.md)
             .frame(maxWidth: .infinity, minHeight: 58, alignment: .topLeading)
-            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line))
-            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.md))
+            .overlay(RoundedRectangle(cornerRadius: Radius.md).strokeBorder(Theme.line))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.md))
         }
         .buttonStyle(.plain)
     }
@@ -456,7 +456,7 @@ private struct ChatPane: View {
                     .help("Send (⏎) · new line: ⌥⏎")
             }
         }
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 19))
+        .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 19))
         .overlay(RoundedRectangle(cornerRadius: 19).strokeBorder(inputFocused ? Color.accentColor.opacity(0.6) : Theme.line))
     }
 
@@ -498,7 +498,7 @@ private struct UserBubble: View {
                     .textSelection(.enabled)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: Layout.radius, style: .continuous))
             }
             if let date { Text(ChatTime.text(date)).font(.caption2).foregroundStyle(.tertiary).padding(.trailing, 6) }
         }
@@ -515,7 +515,7 @@ private struct AssistantBlock: View {
     @State private var hovering = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: Space.md) {
             AssistantAvatar()
             VStack(alignment: .leading, spacing: 10) {
                 if let date {
@@ -525,7 +525,7 @@ private struct AssistantBlock: View {
                 }
                 if !text.isEmpty {
                     MarkdownView(text: text)
-                    HStack(spacing: 12) {
+                    HStack(spacing: Space.md) {
                         Button {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(text, forType: .string)
@@ -553,12 +553,12 @@ private struct FlowChips: View {
     let items: [(String, Bool)]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.xs) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, it in
                 Label(it.0, systemImage: it.1 ? "checkmark.circle" : "exclamationmark.circle")
                     .font(.caption)
-                    .foregroundStyle(it.1 ? Color.secondary : Color.orange)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .foregroundStyle(it.1 ? Color.secondary : Theme.warning)
+                    .padding(.horizontal, Space.sm).padding(.vertical, 3)
                     .background(Color.secondary.opacity(0.1), in: Capsule())
             }
         }
@@ -569,7 +569,7 @@ private struct TypingDots: View {
     @State private var phase = 0
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Space.xs) {
             ForEach(0..<3) { i in
                 Circle().fill(Color.secondary).frame(width: 6, height: 6)
                     .opacity(phase == i ? 1 : 0.3)
@@ -593,7 +593,7 @@ private struct ActionCard: View {
 
     var body: some View {
         if let action = model.action(actionId) {
-            HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .center, spacing: Space.md) {
                 Image(systemName: icon(action)).font(.title3).foregroundStyle(color(action))
                     .contentTransition(.symbolEffect(.replace))
                 VStack(alignment: .leading, spacing: 3) {
@@ -602,9 +602,9 @@ private struct ActionCard: View {
                     switch action.status {
                     case "pending": Text(action.destructive ? "Needs your OK · can't be undone" : "Needs your OK")
                             .font(.caption).foregroundStyle(.secondary)
-                    case "executed": Text("Done").font(.caption.weight(.semibold)).foregroundStyle(.green)
+                    case "executed": Text("Done").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
                     case "rejected": Text("Cancelled — nothing was changed").font(.caption).foregroundStyle(.secondary)
-                    default: Text("Failed: \(action.error ?? "unknown error")").font(.caption).foregroundStyle(.red)
+                    default: Text("Failed: \(action.error ?? "unknown error")").font(.caption).foregroundStyle(Theme.danger)
                     }
                 }
                 Spacer(minLength: 8)
@@ -612,24 +612,24 @@ private struct ActionCard: View {
                     if working { ProgressView().controlSize(.small) }
                     Button("Cancel") { run(action, false) }.disabled(working)
                     Button(action.destructive ? "Delete" : "Confirm") { run(action, true) }
-                        .buttonStyle(.borderedProminent)
-                        .tint(action.destructive ? .red : .accentColor)
+                        .primaryAction()
+                        .tint(action.destructive ? Theme.danger : .accentColor)
                         .disabled(working)
                 }
             }
-            .padding(12)
-            .background(color(action).opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(color(action).opacity(action.status == "pending" ? 0.55 : 0.3)))
+            .padding(Space.md)
+            .background(color(action).opacity(0.1), in: RoundedRectangle(cornerRadius: Radius.md))
+            .overlay(RoundedRectangle(cornerRadius: Radius.md).strokeBorder(color(action).opacity(action.status == "pending" ? 0.55 : 0.3)))
             .animation(.easeInOut(duration: 0.25), value: action.status)
         }
     }
 
     private func color(_ a: ActionItem) -> Color {
         switch a.status {
-        case "executed": .green
-        case "failed": .red
+        case "executed": Theme.success
+        case "failed": Theme.danger
         case "rejected": .gray
-        default: a.destructive ? .red : .accentColor
+        default: a.destructive ? Theme.danger : .accentColor
         }
     }
 

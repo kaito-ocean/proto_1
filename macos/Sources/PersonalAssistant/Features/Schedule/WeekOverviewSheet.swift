@@ -62,7 +62,7 @@ struct WeekOverviewSheet: View {
                     LabeledContent("Most free time", value: d.calendar.lightestDay)
                     if d.calendar.conflicts > 0 {
                         Label("\(d.calendar.conflicts) overlapping event\(d.calendar.conflicts == 1 ? "" : "s")", systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Theme.warning)
                     }
                     Chart(d.calendar.days) { day in
                         BarMark(x: .value("Day", String(day.weekday.prefix(3))), y: .value("Hours", Double(day.busyMinutes) / 60))
@@ -70,13 +70,13 @@ struct WeekOverviewSheet: View {
                         BarMark(x: .value("Day", String(day.weekday.prefix(3))), y: .value("Hours", Double(day.freeMinutes) / 60))
                             .foregroundStyle(by: .value("Kind", "Free"))
                     }
-                    .chartForegroundStyleScale(["Busy": Color.orange, "Free": Color.green.opacity(0.6)])
+                    .chartForegroundStyleScale(["Busy": Theme.warning, "Free": Theme.success.opacity(0.6)])
                     .frame(height: 140)
                 } header: { Text(d.week) }
 
                 Section("Workload") {
                     Label(d.workload.note, systemImage: d.workload.fits ? "checkmark.circle" : "exclamationmark.circle")
-                        .foregroundStyle(d.workload.fits ? Color.green : Color.orange)
+                        .foregroundStyle(d.workload.fits ? Theme.success : Theme.warning)
                     LabeledContent("Estimated work", value: String(format: "%.1f h", d.workload.estimatedWorkHours))
                 }
 
@@ -84,7 +84,7 @@ struct WeekOverviewSheet: View {
                     Section("Due") {
                         ForEach(d.deadlines, id: \.self) { x in LabeledContent("\(x.title)\(x.course.map { " · \($0)" } ?? "")", value: x.due) }
                         ForEach(d.tasksDue, id: \.self) { x in LabeledContent(x.title, value: x.due) }
-                        ForEach(d.overdueTasks, id: \.self) { t in LabeledContent(t, value: "overdue").foregroundStyle(.orange) }
+                        ForEach(d.overdueTasks, id: \.self) { t in LabeledContent(t, value: "overdue").foregroundStyle(Theme.warning) }
                     }
                 }
 
