@@ -350,7 +350,6 @@ struct HabitProgressLog: View {
     let habits: [Habit]
     @AppStorage("habitLogSelection") private var selectedId = 0
     @State private var entries: [HabitSession] = []
-    @State private var daily: [SessionDay] = []
     @State private var more = false
     @State private var editing: HabitSession?
     @State private var deleting: HabitSession?
@@ -360,7 +359,7 @@ struct HabitProgressLog: View {
     private var habit: Habit? { habits.first { $0.id == selectedId } ?? habits.first }
 
     var body: some View {
-        Card(title: "Progress log", icon: "list.bullet.rectangle") {
+        Card(title: "Sessions", icon: "list.bullet.rectangle") {
             if habits.isEmpty { EmptyView() } else {
                 Picker("Habit", selection: Binding(get: { habit?.id ?? 0 }, set: { selectedId = $0 })) {
                     ForEach(habits) { Text($0.name).tag($0.id) }
@@ -368,8 +367,7 @@ struct HabitProgressLog: View {
                 .pickerStyle(.segmented).labelsHidden()
                 if let error { ErrorBanner(message: error) { self.error = nil } }
                 if let h = habit {
-                    summary(h)
-                    if daily.contains(where: { $0.sessions > 0 }) { chart(h) }
+                    totals(h)
                     list(h)
                 }
             }
@@ -382,46 +380,16 @@ struct HabitProgressLog: View {
         } message: { _ in Text("It's removed from the log and from the session statistics. Today's check-off isn't changed.") }
     }
 
-    // Totals for the selected habit
-    private func summary(_ h: Habit) -> some View {
+    /// One line of totals for the selected habit (the graph above shows progress over time).
+    private func totals(_ h: Habit) -> some View {
         let s = h.sessionStats
         let unit = h.unit ?? ""
-        return Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
-            GridRow {
-                stat(s.map { fmtAmount($0.totalProgress) } ?? "0", unit.isEmpty ? "total progress" : "total \(unit)")
-                stat(s.map { SessionTime.short($0.totalSeconds) } ?? "0 min", "total time")
-                stat("\(s?.sessions ?? 0)", "sessions")
-                stat(s?.averageSeconds.map(SessionTime.short) ?? "–", "average session")
-            }
-            GridRow {
-                stat(s.map { fmtAmount($0.todayProgress) } ?? "0", "today · \(SessionTime.short(s?.todaySeconds ?? 0))")
-                stat(s.map { fmtAmount($0.weekProgress) } ?? "0", "this week · \(SessionTime.short(s?.weekSeconds ?? 0))")
-                stat(s.map { fmtAmount($0.monthProgress) } ?? "0", "this month · \(SessionTime.short(s?.monthSeconds ?? 0))")
-                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
-            }
-        }
-    }
-
-    private func stat(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(value).font(.title3.weight(.semibold)).monospacedDigit()
-            Text(label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func chart(_ h: Habit) -> some View {
-        let useTime = daily.allSatisfy { $0.progress == 0 }  // nothing measured: show minutes instead
-        return VStack(alignment: .leading, spacing: Space.xs) {
-            Chart(daily, id: \.day) { d in
-                BarMark(x: .value("Day", DayString.date(d.day) ?? .now, unit: .day),
-                        y: .value(useTime ? "Minutes" : "Progress", useTime ? Double(d.seconds) / 60 : d.progress))
-                    .foregroundStyle(Color.accentColor.gradient)
-            }
-            .frame(height: 90)
-            Text(useTime ? "Minutes per day, last 30 days" : "\((h.unit ?? "progress").capitalized) per day, last 30 days")
-                .font(.caption).foregroundStyle(.secondary)
-        }
+        var parts = ["\(s?.sessions ?? 0) session\(s?.sessions == 1 ? "" : "s")",
+                     SessionTime.short(s?.totalSeconds ?? 0) + " in total"]
+        if let p = s?.totalProgress, p > 0 { parts.append("\(fmtAmount(p)) \(unit)".trimmingCharacters(in: .whitespaces)) }
+        if let a = s?.averageSeconds { parts.append("average \(SessionTime.short(a))") }
+        if let w = s?.weekProgress, w > 0 { parts.append("\(fmtAmount(w)) \(unit) this week".replacingOccurrences(of: "  ", with: " ")) }
+        return Text(parts.joined(separator: " · ")).font(.secondaryText).foregroundStyle(.secondary)
     }
 
     @ViewBuilder private func list(_ h: Habit) -> some View {
@@ -471,15 +439,12 @@ struct HabitProgressLog: View {
     }
 
     private func load(append: Bool = false) async {
-        guard let api, let h = habit else { entries = []; daily = []; return }
+        guard let api, let h = habit else { entries = []; return }
         do {
             var q: [String: String?] = ["limit": "\(Self.page)"]
             if append, let last = entries.last { q["before_id"] = "\(last.id)" }
             let page: [HabitSession] = try await api.get("/habits/\(h.id)/sessions", query: q)
-            if append { entries += page } else {
-                entries = page
-                daily = try await api.get("/habits/\(h.id)/sessions/daily", query: ["days": "30"])
-            }
+            if append { entries += page } else { entries = page }
             more = page.count == Self.page
         } catch is CancellationError {
         } catch { self.error = error.localizedDescription }

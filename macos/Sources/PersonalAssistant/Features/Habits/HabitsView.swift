@@ -40,6 +40,7 @@ struct HabitsView: View {
                             HabitCard(habit: h, onEdit: { sheet = .edit(h) })
                         }
                     }
+                    HabitProgressChart(habits: habits)
                     HabitProgressLog(habits: habits)
                 }
             }
