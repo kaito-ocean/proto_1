@@ -345,12 +345,43 @@ def day_facts(db: Session, day: date, tz: ZoneInfo, now: datetime, evening: bool
     }
 
 
+def agent_facts(db: Session, day: date, evening: bool) -> dict:
+    """Extra briefing facts from the agent's analysis (Settings → Agent → briefing insights). All computed."""
+    from app.agent import daily, settings as agent_settings
+    if not agent_settings.get(db).briefing_insights:
+        return {}
+    a = daily.analyze(db, 2)
+    target = (day + timedelta(days=1)) if evening else day
+    out = {"conflicts": [c["conflict"] for c in a["conflicts"] if c["date"] == target.isoformat()],
+           "suggestions": a["suggestions"][:3],
+           "neglected_habits": [h["name"] for h in a["habits"] if h.get("neglected")]}
+    if evening:
+        t = daily.time_allocation(db, day)
+        alloc = [f"{k}: {v} min" for k, v in list(t["calendar_minutes_by_category"].items())[:4]]
+        alloc += [f"{k} sessions: {v} min" for k, v in t["habit_session_minutes"].items()]
+        out["time_allocation"] = alloc
+        if t["calendar_minutes_by_category"]:
+            top = next(iter(t["calendar_minutes_by_category"]))
+            out["observations"] = [f"Most scheduled time today went to {top}."]
+    else:
+        from app.db.models import Discovery
+        since = utcnow() - timedelta(days=2)
+        out["discoveries"] = [f"{d.topic} — {d.description[:100]}" for d in db.scalars(
+            select(Discovery).where(Discovery.dismissed.is_(False), Discovery.created_at >= since)
+            .order_by(Discovery.score.desc()).limit(2))]
+    return {k: v for k, v in out.items() if v}
+
+
 def facts_text(f: dict) -> str:
     lines = [f"Date: {f['date']}"]
     for key, label in (("schedule", "Schedule"), ("due_soon", "Due in the next 48 hours"),
                        ("exams_this_week", "Exams later this week"), ("tasks_due_today", "Tasks due today"),
                        ("overdue_tasks", "Overdue tasks"), ("completed_today", "Completed today"),
-                       ("habits_done", "Habits done"), ("habits_left", "Habits not done yet")):
+                       ("habits_done", "Habits done"), ("habits_left", "Habits not done yet"),
+                       ("conflicts", "Schedule conflicts"), ("time_allocation", "Where time went today"),
+                       ("observations", "Observations"), ("neglected_habits", "Habits slipping lately"),
+                       ("suggestions", "Suggested priorities (computed)"),
+                       ("discoveries", "Recent discoveries by the agent")):
         if key in f:
             lines.append(f"{label}: " + ("; ".join(f[key]) if f[key] else "none"))
     return "\n".join(lines)
@@ -371,6 +402,14 @@ def plain_briefing(f: dict, evening: bool) -> str:
         out.append("**Done today:** " + "; ".join(f["completed_today"]))
     if f["habits_left"]:
         out.append(("**Habits still open today:** " if evening else "**Habits:** ") + ", ".join(f["habits_left"]))
+    if f.get("conflicts"):
+        out.append("**Conflicts:** " + "; ".join(f["conflicts"]))
+    if evening and f.get("time_allocation"):
+        out.append("**Time today:** " + "; ".join(f["time_allocation"]))
+    if f.get("suggestions"):
+        out.append("**Suggested:** " + " ".join(f["suggestions"][:2]))
+    if f.get("discoveries"):
+        out.append("**Discovered:** " + "; ".join(f["discoveries"]))
     return "\n".join(f"- {x}" for x in out) or "- Nothing scheduled or due. Enjoy the free time."
 
 
@@ -396,9 +435,15 @@ async def briefing(app_state, which: str, now: datetime | None = None, force: bo
             tomorrow = day_facts(db, day, tz, now)
             f["schedule"] = tomorrow["schedule"]  # what tomorrow looks like
         name = settings_svc.get_general(db).user_name or "the user"
+        try:
+            f.update(agent_facts(db, local.date(), evening))
+        except Exception:
+            log.exception("Agent briefing insights failed")
     extra = ("It's the evening: briefly acknowledge what got done, mention habits still open today, then what "
              "tomorrow looks like and what to prepare tonight. The Schedule is tomorrow's." if evening else
              "It's the morning: what today looks like and what to do first.")
+    extra += (" If schedule conflicts or suggested priorities are listed, include them; if a recent discovery is "
+              "listed, mention one in a short line. Use the time-allocation facts only as given.")
     text = await write(app_state, BRIEFING_PROMPT.format(name=name, which=which, extra=extra), facts_text(f)) \
         or plain_briefing(f, evening)
     # Weather Today (morning) / Tomorrow's Weather (evening), from the real forecast; skipped if unavailable.
@@ -740,7 +785,9 @@ def desktop_feed(db: Session, after_id: int | None, now: datetime | None = None)
     rows = db.scalars(select(Notification).where(Notification.id > after_id).order_by(Notification.id).limit(20))
     items = []
     for n in rows:
-        if n.kind.startswith("briefing") or (not quiet and (n.kind in ASSISTANT_KINDS or n.kind in FORWARDED_REMINDERS)):
+        from app.agent.notify import PUSH_KINDS  # agent kinds were already filtered (priority, quiet hours, cap)
+        if n.kind.startswith("briefing") or n.kind in PUSH_KINDS or \
+                (not quiet and (n.kind in ASSISTANT_KINDS or n.kind in FORWARDED_REMINDERS)):
             body = (n.body or "").replace("**", "")
             items.append({"id": n.id, "title": n.title, "body": body[:400]})
     return {"items": items, "last_id": last}

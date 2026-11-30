@@ -605,14 +605,14 @@ async def get_weekly_report(ctx: ToolContext, a: WeekArgs) -> dict:
 
 class SaveMemoryArgs(ToolArgs):
     content: str = Field(min_length=3, max_length=500, description="One fact about the user, in third person")
-    category: Literal["preference", "goal", "project", "school", "general"] = "general"
+    category: Literal["preference", "objective", "project", "knowledge", "decision", "observation",
+                      "goal", "school", "general"] = "knowledge"
 
 
 async def save_memory(ctx: ToolContext, a: SaveMemoryArgs) -> dict:
-    m = Memory(content=a.content, category=a.category)
-    ctx.db.add(m)
-    ctx.db.commit()
-    return {"saved_memory": {"id": m.id, "content": m.content}}
+    from app.agent import memory as agent_memory  # same store as the agent: categorised, no duplicates
+    m, what = agent_memory.remember(ctx.db, a.content, a.category, 3, source="chat")
+    return {"saved_memory": {"id": m.id, "content": m.content, "result": what}}
 
 
 def describe_save_memory(ctx, a: SaveMemoryArgs) -> str:
@@ -878,6 +878,7 @@ TOOL_PERMISSIONS: dict[str, tuple[Perm, Category | None]] = {
     "list_telegram_groups": (A, Category.GROUP_SUMMARIES), "get_group_messages": (A, Category.GROUP_SUMMARIES),
     # approved programs: the owner only, always confirmed, never in group chats
     "list_programs": (R, None), "run_program": (Perm.OWNER_EXECUTE, None),
+    "start_agent_task": (W, None),
     # Canvas LMS (read-only). Grades are stripped for anyone but the owner in a private chat. The workload view
     # mixes Canvas with the owner's calendar, so it is owner-only like plan_week.
     "canvas_courses": (A, Category.ACADEMICS), "canvas_assignments": (A, Category.ACADEMICS),

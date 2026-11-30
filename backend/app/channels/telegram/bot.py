@@ -812,6 +812,20 @@ class TelegramBot:
                     await self._notify_user(tg, "You've been approved. Send /help to see what I can do.")
                     await self.client.send(chat_id, text, buttons=buttons)
                 await self.client.answer_callback(cq["id"])
+            elif kind == "agt":  # agent approval (owner only, checked above)
+                _, aid, choice = data.split(":")
+                from app.agent.runner import resolve_approval
+                try:
+                    a = await resolve_approval(self.app, int(aid), choice == "a", via="telegram")
+                    label = {"approved": "✅ Approved — done", "rejected": "✖️ Rejected — nothing was done"}.get(
+                        a.status, a.status)
+                    if a.status == "approved" and (a.result or "").startswith("Error"):
+                        label = f"⚠️ Approved, but it failed: {esc(a.result[:200])}"
+                    text = f"{esc(a.summary)}\n<b>{label}</b>"
+                except (LookupError, ValueError) as e:
+                    text = f"<b>{esc(str(e))}</b>"
+                await self.client.edit(chat_id, message_id, text)
+                await self.client.answer_callback(cq["id"])
             elif kind == "fc":  # flashcard review: show answer / grade
                 text, buttons = academic_commands.flashcard_callback(data)
                 await self.client.edit(chat_id, message_id, text, buttons)

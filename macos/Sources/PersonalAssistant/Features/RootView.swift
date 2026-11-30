@@ -52,13 +52,14 @@ private struct StartupErrorView: View {
 }
 
 enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
-    case dashboard, assistant, schedule, tasks, school, academics, notes, habits, goals, users, settings
+    case dashboard, assistant, agent, schedule, tasks, school, academics, notes, habits, goals, users, settings
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .dashboard: "Dashboard"
         case .assistant: "AI Assistant"
+        case .agent: "Agent"
         case .schedule: "Calendar"
         case .tasks: "Tasks"
         case .school: "School"
@@ -75,6 +76,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .dashboard: "square.grid.2x2"
         case .assistant: "sparkles"
+        case .agent: "cpu"
         case .schedule: "calendar"
         case .tasks: "checklist"
         case .school: "graduationcap"
@@ -95,6 +97,7 @@ struct MainView: View {
     @State private var selection: SidebarItem? = SidebarItem(rawValue: UserDefaults.standard.string(forKey: "lastSection") ?? "")
         .flatMap { $0 == .school ? .academics : $0 } ?? .dashboard  // reopen where you left off
     @State private var showQuickAdd = false
+    @State private var agentApprovals = 0  // approvals waiting for you (badge on "Agent")
     @State private var selectedNote: Int?
     @AppStorage("remindersPanelOpen") private var remindersOpen = false
 
@@ -103,6 +106,7 @@ struct MainView: View {
             List(selection: $selection) {
                 ForEach(SidebarItem.allCases.filter { $0 != .settings && $0 != .school }) { item in
                     Label(item.title, systemImage: item.icon).tag(item)
+                        .badge(item == .agent ? agentApprovals : 0)
                 }
             }
             .themedScroll()
@@ -164,12 +168,20 @@ struct MainView: View {
                 await events.refreshUnread(api)
             }
         }
+        .task(id: events.dataVersion) {
+            while !Task.isCancelled {
+                struct Pending: Decodable { let pendingApprovals: Int }
+                if let p: Pending = try? await api?.get("/agent/status") { agentApprovals = p.pendingApprovals }
+                try? await Task.sleep(for: .seconds(15))
+            }
+        }
     }
 
     @ViewBuilder private var detail: some View {
         switch selection ?? .dashboard {
         case .dashboard: DashboardView(openSection: { selection = $0 })
         case .assistant: ChatView()
+        case .agent: AgentView()
         case .tasks: TasksView()
         case .settings: SettingsView()
         case .schedule: ScheduleView()

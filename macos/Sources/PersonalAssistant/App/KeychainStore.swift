@@ -13,6 +13,8 @@ enum KeychainStore {
         case googleRefreshToken = "google-refresh-token"
         case telegramBotToken = "telegram-bot-token"
         case canvasCredentials = "canvas-credentials"        // {"base_url", "token"} for Canvas LMS
+        case youtubeKey = "youtube-api-key"                  // YouTube Data API key for the agent's video search
+        case braveKey = "brave-search-api-key"               // optional Brave Search API key for the agent's web search
     }
 
     /// Whether a secret is saved, without reading it (Settings → Privacy shows only this).

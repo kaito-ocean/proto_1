@@ -1,0 +1,36 @@
+{
+ "categories": {
+  "preference": "Preferences",
+  "objective": "Long-term objectives",
+  "project": "Projects",
+  "research": "Research",
+  "knowledge": "Knowledge",
+  "decision": "Decisions",
+  "agent_task": "Previous agent tasks",
+  "observation": "Observations"
+ },
+ "items": [
+  {
+   "id": 2,
+   "content": "User prefers short bullet summaries",
+   "category": "preference",
+   "importance": 3,
+   "source": "you",
+   "use_count": 0,
+   "last_used_at": null,
+   "created_at": "2026-11-30T07:34:32.611149+00:00",
+   "updated_at": "2026-11-30T07:34:32.611150+00:00"
+  },
+  {
+   "id": 1,
+   "content": "Agent researched \u201cResearch autonomous agents and write a report\u201d on 2026-11-30: Agents plan in loops.",
+   "category": "agent_task",
+   "importance": 2,
+   "source": "agent task 1",
+   "use_count": 0,
+   "last_used_at": null,
+   "created_at": "2026-11-30T07:34:32.570453+00:00",
+   "updated_at": "2026-11-30T07:34:32.570454+00:00"
+  }
+ ]
+}

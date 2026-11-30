@@ -5,7 +5,7 @@ import SwiftUI
 /// call and saves on its own (only the AI connection has an explicit Save, so a typo can't break chat).
 struct SettingsView: View {
     enum Page: String, CaseIterable, Identifiable {
-        case general = "General", ai = "AI Assistant", assistant = "Daily Assistant & Check-ins", notifications = "Notifications", weather = "Weather",
+        case general = "General", ai = "AI Assistant", agent = "Agent", assistant = "Daily Assistant & Check-ins", notifications = "Notifications", weather = "Weather",
              calendar = "Calendar & Scheduling", academics = "Academics & Canvas", notion = "Notion", telegram = "Telegram",
              programs = "Programs", data = "Data & Storage", privacy = "Privacy & Security", about = "About"
         var id: String { rawValue }
@@ -13,6 +13,7 @@ struct SettingsView: View {
             switch self {
             case .general: "gearshape"
             case .ai: "sparkles"
+            case .agent: "cpu"
             case .assistant: "sun.max"
             case .notifications: "bell"
             case .weather: "cloud.sun"
@@ -27,7 +28,7 @@ struct SettingsView: View {
             }
         }
         static let groups: [(String, [Page])] = [
-            ("App", [.general, .ai, .assistant, .notifications, .weather]),
+            ("App", [.general, .ai, .agent, .assistant, .notifications, .weather]),
             ("Integrations", [.calendar, .academics, .notion, .telegram]),
             ("System", [.programs, .data, .privacy, .about]),
         ]
@@ -53,6 +54,7 @@ struct SettingsView: View {
                 case .ai:
                     AISettingsSection()
                     MemorySettingsSection()
+                case .agent: AgentSettingsSection()
                 case .assistant: AssistantSettingsSection()
                 case .notifications: NotificationSettingsSection()
                 case .weather: WeatherSettingsSection()

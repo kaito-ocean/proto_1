@@ -1,5 +1,38 @@
 # Changelog
 
+## v3.3.0 — 2026-11-29
+**Autonomous agent.**
+- **Agent loop:** understands the objective, plans (2–6 steps), calls one tool at a time, observes, adjusts, and
+  finishes with a summary; checkpoints after every step so tasks resume after a restart, a pause or an approval;
+  hard limits on tool calls, webpages and minutes (default 15 / 8 / 10), then it must report what it has.
+  Quick tasks, research (with report and research note), analysis, discovery and scheduled tasks. Uses your Ollama
+  model (background work uses the Light model); the model layer is provider-independent.
+- **Tools:** web search (DuckDuckGo → Brave Search API or Wikipedia when DuckDuckGo shows a bot check), reading
+  pages and PDFs, papers (OpenAlex, Semantic Scholar, arXiv), YouTube (with your API key), files in allowed folders
+  (read, search, create, edit with backups, folders, move, Trash), approved scripts and Python scripts (Settings →
+  Programs), allow-listed commands without a shell, Mac app control (off by default), research notes, memory, the
+  app's tasks/calendar/habits/school/Notion/Canvas tools, and a life analysis (conflicts, overloaded days, free
+  time, deadlines, neglected habits, goals).
+- **Browsing limits in code:** one request at a time for the whole agent, at most 3 pages kept in memory, a page
+  limit per task, public addresses only (local network and odd ports refused, redirects re-checked), current page
+  shown live.
+- **Permissions (Settings → Agent):** Observer / Assistant / Autonomous / Restricted modes plus 15 categories set to
+  default / off / ask / allow; Trash, commands, app control and system changes always ask; messages only to you.
+  Folders read-only / read & write / restricted. Approval queue in the app with a badge, and Approve/Reject buttons
+  on Telegram. Webpages, files and tool results are wrapped as untrusted data.
+- **Agent tab:** Overview, Tasks (details with every tool call, plan, sources, approvals; pause, resume, cancel,
+  retry), Journal (timeline by day or filtered list), research Notes (revisions kept), Reports, Discoveries
+  (threshold, real sources only, no duplicates, digest instead of separate notifications), Memory (categories,
+  importance, dedupe; edit and delete). Search across everything; projects.
+- **Background:** stored schedules — discovery (every 2 hours outside quiet hours, adjustable), discovery digest,
+  weekly report, morning deadline/conflict check, evening habit check, and your own monitoring topics.
+- **Notifications:** priorities, quiet hours (10 PM–7 AM; approvals and urgent deadlines still come through), a
+  daily cap.
+- **Briefings:** the morning briefing adds conflicts, suggested priorities and recent discoveries; the evening review
+  adds where your time went, slipping habits and suggestions.
+- **Habits:** focus timer, progress recording and a session log (from v3.2.x).
+- **Time zone** follows the Mac automatically (Settings → General).
+
 ## v3.2.0 — 2026-11-29
 **Weather Intelligence and a choice of AI model.**
 - **Weather** (Open-Meteo, with US National Weather Service alerts and backup forecast; no account or key): current

@@ -1,0 +1,271 @@
+{
+ "enabled": true,
+ "mode": "assistant",
+ "permissions": {},
+ "folders": [
+  {
+   "path": "/var/folders/x1/7gx851991lj15_1ncvg489fr0000gn/T/tmpcu8zowsi/ws",
+   "mode": "readwrite"
+  }
+ ],
+ "workspace_free": true,
+ "limits": {
+  "max_pages": 8,
+  "max_tool_calls": 15,
+  "max_minutes": 10,
+  "page_window": 3,
+  "max_background": 1,
+  "command_timeout": 30
+ },
+ "discovery": {
+  "enabled": true,
+  "every_hours": 2,
+  "interests": [
+   "AI and autonomous agents",
+   "Hockey and fitness",
+   "My school subjects",
+   "Reading and books"
+  ],
+  "threshold": 7,
+  "light_model": true,
+  "digest": "daily"
+ },
+ "notify": {
+  "approvals": true,
+  "discoveries": true,
+  "research_done": true,
+  "failures": true,
+  "max_per_day": 8,
+  "quiet_start": "22:00",
+  "quiet_end": "07:00",
+  "telegram_approvals": true
+ },
+ "rules": {
+  "personal_rules": "",
+  "guidelines": "",
+  "research_preferences": "",
+  "priorities": "",
+  "restrictions": ""
+ },
+ "allowed_commands": [
+  "ls",
+  "wc",
+  "head",
+  "tail",
+  "date",
+  "cal",
+  "du",
+  "file",
+  "mdls",
+  "sw_vers",
+  "uptime",
+  "pandoc",
+  "textutil"
+ ],
+ "app_control": false,
+ "allowed_apps": [],
+ "blocked_domains": [],
+ "briefing_insights": true,
+ "categories": {
+  "internet": "Internet search (web, papers, videos)",
+  "browser": "Reading webpages and PDFs",
+  "file_read": "Reading files in allowed folders",
+  "file_write": "Creating and editing files in read/write folders",
+  "deletion": "Moving files to the Trash",
+  "scripts": "Running approved scripts and programs",
+  "terminal": "Running allow-listed commands",
+  "apps": "Controlling other apps (keyboard, mouse, menus)",
+  "calendar": "Changing the calendar",
+  "personal_data": "Changing tasks, habits, goals, notes and school items",
+  "notion": "Changing Notion",
+  "canvas": "Reading Canvas",
+  "telegram": "Reading Telegram groups",
+  "messaging": "Sending you messages",
+  "system": "Changing app or system settings"
+ },
+ "effective": {
+  "internet": {
+   "label": "Internet search (web, papers, videos)",
+   "level": "default",
+   "read": "allow",
+   "write": "ask"
+  },
+  "browser": {
+   "label": "Reading webpages and PDFs",
+   "level": "default",
+   "read": "allow",
+   "write": "ask"
+  },
+  "file_read": {
+   "label": "Reading files in allowed folders",
+   "level": "default",
+   "read": "allow",
+   "write": "ask"
+  },
+  "file_write": {
+   "label": "Creating and editing files in read/write folders",
+   "level": "default",
+   "read": "allow",
+   "write": "ask"
+  },
+  "deletion": {
+   "label": "Moving files to the Trash",
+   "level": "default",
+   "read": "allow",
+   "write": "ask"
+  },
+  "scripts": {
+   "label": "Running approved scripts and programs",
+   "level": "default",
+   "read": "allow",
+   "write": "ask"
+  },
+  "terminal": {
+   "label": "Running allow-listed commands",
+   "level": "default",
+   "read": "allow",
+   "write": "ask"
+  },
+  "apps": {
+   "label": "Controlling other apps (keyboard, mouse, menus)",
+   "level": "default",
+   "read": "deny",
+   "write": "deny"
+  },
+  "calendar": {
+   "label": "Changing the calendar",
+   "level": "default",
+   "read": "allow",
+   "write": "ask"
+  },
+  "personal_data": {
+   "label": "Changing tasks, habits, goals, notes and school items",
+   "level": "default",
+   "read": "allow",
+   "write": "ask"
+  },
+  "notion": {
+   "label": "Changing Notion",
+   "level": "default",
+   "read": "allow",
+   "write": "ask"
+  },
+  "canvas": {
+   "label": "Reading Canvas",
+   "level": "default",
+   "read": "allow",
+   "write": "ask"
+  },
+  "telegram": {
+   "label": "Reading Telegram groups",
+   "level": "default",
+   "read": "allow",
+   "write": "ask"
+  },
+  "messaging": {
+   "label": "Sending you messages",
+   "level": "default",
+   "read": "allow",
+   "write": "ask"
+  },
+  "system": {
+   "label": "Changing app or system settings",
+   "level": "default",
+   "read": "allow",
+   "write": "ask"
+  }
+ },
+ "blocked_commands": [
+  "at",
+  "awk",
+  "bash",
+  "brew",
+  "chflags",
+  "chmod",
+  "chown",
+  "cp",
+  "crontab",
+  "csh",
+  "csrutil",
+  "curl",
+  "dash",
+  "dd",
+  "defaults",
+  "diskutil",
+  "doas",
+  "emacs",
+  "env",
+  "eval",
+  "exec",
+  "find",
+  "fish",
+  "ftp",
+  "git",
+  "halt",
+  "installer",
+  "kill",
+  "killall",
+  "ksh",
+  "launchctl",
+  "ln",
+  "mkdir",
+  "mkfs",
+  "mv",
+  "nano",
+  "nc",
+  "ncat",
+  "networksetup",
+  "node",
+  "nohup",
+  "npm",
+  "npx",
+  "nvram",
+  "open",
+  "osascript",
+  "perl",
+  "php",
+  "pip",
+  "pip3",
+  "pkill",
+  "pmset",
+  "python",
+  "python3",
+  "reboot",
+  "rm",
+  "rmdir",
+  "rsync",
+  "ruby",
+  "scp",
+  "screen",
+  "script",
+  "scutil",
+  "security",
+  "sed",
+  "sftp",
+  "sh",
+  "shutdown",
+  "softwareupdate",
+  "source",
+  "spctl",
+  "srm",
+  "ssh",
+  "su",
+  "sudo",
+  "systemsetup",
+  "tccutil",
+  "tcsh",
+  "tee",
+  "telnet",
+  "time",
+  "timeout",
+  "tmux",
+  "touch",
+  "vi",
+  "vim",
+  "watch",
+  "wget",
+  "xargs",
+  "zsh"
+ ],
+ "workspace": "/var/folders/x1/7gx851991lj15_1ncvg489fr0000gn/T/tmpcu8zowsi/ws"
+}

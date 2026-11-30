@@ -81,7 +81,25 @@ def describe_run_program(ctx: ToolContext, a: RunProgramArgs) -> str:
     return f"Run approved program “{p.name}”: {shlex.join(programs.command(p))}"
 
 
+class AgentTaskArgs(ToolArgs):
+    objective: str = Field(min_length=5, max_length=2000, description="What the agent should do, in full")
+    research: bool = Field(default=False, description="True for long multi-step research with a report")
+
+
+async def start_agent_task(ctx: ToolContext, a: AgentTaskArgs) -> dict:
+    from app.agent.runner import create_task
+    t = create_task(ctx.db, a.objective, kind="research" if a.research else "auto", origin="chat")
+    return {"agent_task_id": t.id, "title": t.title, "status": t.status,
+            "note": "The agent works in the background; progress and results are in the Agent tab."}
+
+
+def describe_start_agent_task(ctx: ToolContext, a: AgentTaskArgs) -> str:
+    return f"Hand to the agent{' (research)' if a.research else ''}: {a.objective[:200]}"
+
+
 EXTRA_TOOLS = [
+    Tool("start_agent_task", "Propose handing a bigger job (web research, file work, multi-step tasks) to the "
+         "background agent (user confirms).", AgentTaskArgs, "write", start_agent_task, describe_start_agent_task),
     Tool("list_telegram_groups", "Telegram groups whose messages can be summarised.", NoArgs, "read",
          list_telegram_groups),
     Tool("get_group_messages", "Recent messages from a Telegram group, to summarise them.", GroupMessagesArgs, "read",

@@ -1,0 +1,24 @@
+[
+ {
+  "id": 1,
+  "topic": "Small models",
+  "description": "Laptop-sized models",
+  "why": "You run local AI",
+  "sources": [
+   {
+    "title": "A",
+    "url": "https://example.com/a"
+   }
+  ],
+  "related_topics": [
+   "Ollama"
+  ],
+  "interest": "AI",
+  "score": 8,
+  "saved": false,
+  "dismissed": false,
+  "created_at": "2026-11-30T07:34:32.609636+00:00",
+  "task_id": null,
+  "deeper_task_id": null
+ }
+]

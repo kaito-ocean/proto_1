@@ -131,6 +131,11 @@ class Memory(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     content: Mapped[str] = mapped_column(Text)
     category: Mapped[str] = mapped_column(String(50), default="general")
+    # Agent memory: preference | objective | project | research | knowledge | decision | agent_task | observation
+    importance: Mapped[int | None] = mapped_column(Integer)          # 1..5 (None = 3)
+    source: Mapped[str | None] = mapped_column(String(100))          # "user", "chat", "agent task 12" …
+    use_count: Mapped[int | None] = mapped_column(Integer)
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
 
 # ---------- School ----------
@@ -814,3 +819,182 @@ class AcademicJob(TimestampMixin, Base):
     progress: Mapped[float] = mapped_column(Float, default=0)
     message: Mapped[str | None] = mapped_column(String(500))
     attempts: Mapped[int] = mapped_column(Integer, default=0)
+
+
+# ---------- Autonomous agent ----------
+# Everything the agent does is a row: tasks, each step it took, the journal, its notes (with revisions), reports,
+# sources it read, discoveries, approvals and schedules. Timestamps are real execution times.
+
+class AgentTask(TimestampMixin, Base):
+    __tablename__ = "agent_tasks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    objective: Mapped[str] = mapped_column(Text)
+    # quick (a few tool calls) | research (long, multi-step, report) | discovery (autonomous) | scheduled | analysis
+    kind: Mapped[str] = mapped_column(String(20), default="quick", index=True)
+    # queued | running | paused | waiting_approval | completed | failed | canceled
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    origin: Mapped[str] = mapped_column(String(30), default="user")   # user | chat | schedule | discovery | retry
+    project: Mapped[str | None] = mapped_column(String(100), index=True)  # optional grouping (project / objective)
+    plan: Mapped[list | None] = mapped_column(JSON)                   # [{"step": str, "done": bool}]
+    current_action: Mapped[str | None] = mapped_column(String(300))
+    state: Mapped[dict | None] = mapped_column(JSON)                  # checkpoint: messages, working pages, counters
+    limits: Mapped[dict | None] = mapped_column(JSON)                 # pages, tool_calls, minutes (snapshot)
+    tool_calls: Mapped[int] = mapped_column(Integer, default=0)
+    pages_read: Mapped[int] = mapped_column(Integer, default=0)
+    seconds_used: Mapped[float] = mapped_column(Float, default=0)
+    model: Mapped[str | None] = mapped_column(String(100))
+    result: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    last_activity_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    retry_of: Mapped[int | None] = mapped_column(Integer)
+    schedule_id: Mapped[int | None] = mapped_column(Integer)
+    steps: Mapped[list[AgentStep]] = relationship(back_populates="task", cascade="all, delete-orphan",
+                                                  order_by="AgentStep.id")
+
+
+class AgentStep(Base):
+    """One tool call (or model decision) inside a task, with its real result."""
+    __tablename__ = "agent_steps"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("agent_tasks.id", ondelete="CASCADE"), index=True)
+    tool: Mapped[str] = mapped_column(String(64))
+    arguments: Mapped[dict | None] = mapped_column(JSON)
+    purpose: Mapped[str | None] = mapped_column(String(500))
+    # ok | error | denied | waiting_approval | rejected | limit
+    status: Mapped[str] = mapped_column(String(20))
+    output: Mapped[str | None] = mapped_column(Text)                  # trimmed result (what the model saw)
+    error: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    task: Mapped[AgentTask] = relationship(back_populates="steps")
+
+
+class AgentJournal(Base):
+    """The journal: one row per meaningful action (not per token or per internal thought)."""
+    __tablename__ = "agent_journal"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+    category: Mapped[str] = mapped_column(String(30), index=True)    # research, files, planning, analysis, …
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("agent_tasks.id", ondelete="SET NULL"), index=True)
+    task_title: Mapped[str | None] = mapped_column(String(200))
+    action: Mapped[str] = mapped_column(String(500))
+    purpose: Mapped[str | None] = mapped_column(String(500))
+    outcome: Mapped[str | None] = mapped_column(Text)
+    sources: Mapped[list | None] = mapped_column(JSON)               # [{"title", "url"|"path"}]
+    status: Mapped[str] = mapped_column(String(20), index=True)      # completed | in_progress | failed | canceled | awaiting_approval | attempted
+    details: Mapped[str | None] = mapped_column(Text)
+    project: Mapped[str | None] = mapped_column(String(100))
+
+
+class AgentNote(TimestampMixin, Base):
+    __tablename__ = "agent_notes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    topic: Mapped[str | None] = mapped_column(String(100), index=True)
+    category: Mapped[str | None] = mapped_column(String(50), index=True)
+    objective: Mapped[str | None] = mapped_column(Text)
+    summary: Mapped[str | None] = mapped_column(Text)
+    findings: Mapped[str | None] = mapped_column(Text)                # Markdown; appended, never silently replaced
+    sources: Mapped[list | None] = mapped_column(JSON)                # [{"title", "url", "accessed"}]
+    related_topics: Mapped[list | None] = mapped_column(JSON)
+    linked_note_ids: Mapped[list | None] = mapped_column(JSON)
+    conclusions: Mapped[str | None] = mapped_column(Text)
+    follow_ups: Mapped[list | None] = mapped_column(JSON)
+    project: Mapped[str | None] = mapped_column(String(100))
+    task_id: Mapped[int | None] = mapped_column(Integer)
+    revisions: Mapped[list[AgentNoteRevision]] = relationship(back_populates="note", cascade="all, delete-orphan",
+                                                              order_by="AgentNoteRevision.id")
+
+
+class AgentNoteRevision(Base):
+    """The note as it was before each change (history is never lost)."""
+    __tablename__ = "agent_note_revisions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    note_id: Mapped[int] = mapped_column(ForeignKey("agent_notes.id", ondelete="CASCADE"), index=True)
+    at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    by: Mapped[str] = mapped_column(String(30))                       # agent | user
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    note: Mapped[AgentNote] = relationship(back_populates="revisions")
+
+
+class AgentReport(TimestampMixin, Base):
+    __tablename__ = "agent_reports"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("agent_tasks.id", ondelete="SET NULL"), index=True)
+    kind: Mapped[str] = mapped_column(String(20), default="task")    # task | discovery_digest | weekly | review
+    title: Mapped[str] = mapped_column(String(200))
+    objective: Mapped[str | None] = mapped_column(Text)
+    plan: Mapped[list | None] = mapped_column(JSON)
+    actions: Mapped[list | None] = mapped_column(JSON)                # from the real steps, not from the model
+    sources: Mapped[list | None] = mapped_column(JSON)
+    findings: Mapped[str | None] = mapped_column(Text)
+    outcome: Mapped[str | None] = mapped_column(Text)
+    errors: Mapped[list | None] = mapped_column(JSON)
+    next_steps: Mapped[list | None] = mapped_column(JSON)
+    project: Mapped[str | None] = mapped_column(String(100))
+
+
+class AgentSource(Base):
+    """A page or file the agent actually read (fetched successfully), with when."""
+    __tablename__ = "agent_sources"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("agent_tasks.id", ondelete="CASCADE"), index=True)
+    url: Mapped[str] = mapped_column(String(2000))
+    title: Mapped[str | None] = mapped_column(String(500))
+    kind: Mapped[str] = mapped_column(String(20), default="web")     # web | pdf | paper | video | file
+    accessed_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    excerpt: Mapped[str | None] = mapped_column(Text)
+
+
+class Discovery(TimestampMixin, Base):
+    __tablename__ = "agent_discoveries"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    topic: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text)
+    why: Mapped[str | None] = mapped_column(Text)
+    sources: Mapped[list | None] = mapped_column(JSON)
+    related_topics: Mapped[list | None] = mapped_column(JSON)
+    interest: Mapped[str | None] = mapped_column(String(100))
+    score: Mapped[int] = mapped_column(Integer, default=0)            # 1..10 quality/relevance
+    saved: Mapped[bool] = mapped_column(Boolean, default=False)
+    dismissed: Mapped[bool] = mapped_column(Boolean, default=False)
+    reported: Mapped[bool] = mapped_column(Boolean, default=False)    # included in a digest already
+    task_id: Mapped[int | None] = mapped_column(Integer)
+    deeper_task_id: Mapped[int | None] = mapped_column(Integer)
+
+
+class AgentApproval(TimestampMixin, Base):
+    """A sensitive action the agent wants to take, waiting for the user. The task pauses until it's decided."""
+    __tablename__ = "agent_approvals"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("agent_tasks.id", ondelete="CASCADE"), index=True)
+    step_id: Mapped[int | None] = mapped_column(Integer)
+    tool: Mapped[str] = mapped_column(String(64))
+    arguments: Mapped[dict] = mapped_column(JSON)
+    category: Mapped[str] = mapped_column(String(30))
+    summary: Mapped[str] = mapped_column(String(1000))
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)  # pending | approved | rejected | expired
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    decided_via: Mapped[str | None] = mapped_column(String(20))      # app | telegram
+    result: Mapped[str | None] = mapped_column(Text)
+
+
+class AgentSchedule(TimestampMixin, Base):
+    __tablename__ = "agent_schedules"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    # discovery | discovery_digest | weekly_report | deadline_check | habit_analysis | day_review | monitor | custom
+    kind: Mapped[str] = mapped_column(String(30))
+    objective: Mapped[str | None] = mapped_column(Text)               # for monitor / custom
+    every_minutes: Mapped[int | None] = mapped_column(Integer)        # interval schedules
+    at_time: Mapped[str | None] = mapped_column(String(5))            # "HH:MM" daily schedules
+    weekday: Mapped[int | None] = mapped_column(Integer)              # 0=Mon … 6=Sun (weekly)
+    respect_quiet: Mapped[bool] = mapped_column(Boolean, default=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    builtin: Mapped[bool] = mapped_column(Boolean, default=False)
+    next_run_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), index=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    last_status: Mapped[str | None] = mapped_column(String(300))

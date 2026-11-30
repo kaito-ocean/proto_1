@@ -31,6 +31,7 @@ from app.channels.telegram.bot import TelegramBot
 from app.api import canvas as canvas_api
 from app.api import assistant as assistant_api
 from app.api import academic as academic_api
+from app.api import agent as agent_api
 from app.integrations.canvas.state import CanvasState
 
 log = logging.getLogger("sudoai")
@@ -107,8 +108,28 @@ async def _calendar_loop(app, interval: float = 300.0) -> None:
         await asyncio.sleep(interval)
 
 
+async def _agent_loop(app) -> None:
+    """The agent: runs queued tasks (max 1–2 at a time) and sends queued Telegram messages promptly."""
+    from app.services import assistant
+    runner = app.state.agent_runner
+    await asyncio.sleep(2)
+    runner.recover()
+    from app.agent.files import ensure_workspace
+    ensure_workspace()
+    while True:
+        try:
+            runner.start_queued()
+            await assistant.flush_telegram(app.state)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Agent loop failed")
+        await asyncio.sleep(3)
+
+
 def create_app(config: Config | None = None, db_url: str | None = None, notion_transport=None,
-               google_transport=None, telegram_transport=None, weather_transport=None, canvas_transport=None) -> FastAPI:
+               google_transport=None, telegram_transport=None, weather_transport=None, canvas_transport=None,
+               agent_transport=None) -> FastAPI:
     config = config or get_config()
     instance_id = uuid.uuid4().hex
 
@@ -150,6 +171,14 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
             notifications_svc.CHANNELS.append(assistant_svc.TelegramForward())
         assistant_task = asyncio.create_task(_assistant_loop(app)) if config.reminders else None
         jobs_task = asyncio.create_task(_academic_jobs_loop(app)) if config.reminders else None
+        from app.agent.runner import Runner
+        from app.agent import scheduler as agent_scheduler
+        from app.agent import tools as agent_tools
+        agent_tools.register_app_tools()
+        app.state.agent_transport = agent_transport
+        app.state.agent_runner = Runner(app.state)
+        agent_task = asyncio.create_task(_agent_loop(app)) if config.reminders else None
+        agent_sched = asyncio.create_task(agent_scheduler.loop(app.state)) if config.reminders else None
         log.info("Backend started (instance %s, dev=%s)", instance_id[:8], config.dev)
         yield
         if reminders:
@@ -162,6 +191,11 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
             assistant_task.cancel()
         if jobs_task:
             jobs_task.cancel()
+        for t in (agent_task, agent_sched):
+            if t:
+                t.cancel()
+        for t in list(app.state.agent_runner.running.values()):
+            t.cancel()  # tasks keep status "running" and resume from their checkpoint next start
         await app.state.telegram.aclose()
         await app.state.weather.aclose()
         await app.state.canvas.aclose()
@@ -231,7 +265,7 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
 
     for router in (tasks.router, chat.router, ai.router, settings.router, schedule.router, school.router,
                    habits.router, dashboard.router, notion.router, notifications.router, google.router, calendar.router, users.router, telegram.router, programs.router, data.router, weather.router,
-                   canvas_api.router, assistant_api.router, academic_api.router):
+                   canvas_api.router, assistant_api.router, academic_api.router, agent_api.router):
         app.include_router(router, prefix="/api")
     app.include_router(google.callback_router)  # Google's sign-in redirect (public, state-checked)
     return app

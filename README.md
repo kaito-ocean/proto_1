@@ -1,11 +1,12 @@
 # Personal AI Productivity Assistant
 
-A local-first Mac app: an AI assistant (running on your Mac through Ollama) plus a dashboard, tasks,
-calendar, academics (classes, assignments, exams, grades), notes, habits, goals, weather, reminders, and optional
-Google Calendar, Canvas, Notion and Telegram connections.
+A local-first Mac app: an AI assistant (running on your Mac through Ollama) plus an autonomous **agent** that
+researches, organizes and works in the background under your rules, a dashboard, tasks, calendar, academics
+(classes, assignments, exams, grades), notes, habits, goals, weather, reminders, and optional Google Calendar,
+Canvas, Notion and Telegram connections.
 Your data stays in a local SQLite database; nothing is sent to an AI service on the internet.
 
-**Version 3.2.0** (Weather Intelligence, choice of AI model) — see [CHANGELOG.md](CHANGELOG.md).
+**Version 3.3.0** (autonomous agent) — see [CHANGELOG.md](CHANGELOG.md) and [docs/AGENT.md](docs/AGENT.md).
 See [CHECKLIST.md](CHECKLIST.md) for details and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it works.
 
 ## Install (everyday use)
@@ -74,6 +75,16 @@ reinstalling keeps it. Your Notion token (if any) is in the macOS Keychain.
   approved programs (always confirmed). **Disconnect** stops the bot without affecting the assistant in the app.
   See [docs/TELEGRAM_SETUP.md](docs/TELEGRAM_SETUP.md). **Users** in the sidebar shows everyone, their access,
   conversations and an access log.
+- **Agent** (sidebar): give it a task ("Explore current open-source AI agents, compare their architectures and
+  prepare a report") or let it explore your interests on a schedule. It plans, uses tools one step at a time,
+  checks each result, and finishes with a summary, a research note and a report. Tabs: **Overview** (status,
+  approvals, active tasks with real counters, today's timeline) · **Tasks** · **Journal** (every action with time,
+  purpose, outcome, sources; timeline or filtered list) · **Notes** (its research notes, with history) ·
+  **Reports** · **Discoveries** · **Memory**. Everything it may do is set in **Settings → Agent** (mode,
+  permissions, folders, limits, rules, schedules) and enforced by the backend before every action; sensitive
+  actions wait for **Approve / Reject** in the app or on Telegram. The AI chat can hand bigger jobs to the agent.
+  Details: [docs/AGENT.md](docs/AGENT.md).
+- **Habits:** a focus timer per habit; record what you did after each session; a progress log with totals.
 - **Tasks:** Start / Pause / Resume / Complete with a live timer; estimated vs actual time.
 - **Settings:** AI model and connection test, weather (units °F/mph or °C/km/h, location, briefings), time zone,
   theme, Google Calendar, Canvas, Telegram, Daily Assistant (briefing times, check-in frequency), scheduling
@@ -136,12 +147,12 @@ Drives the installed app: startup, chat, persistence, Ollama failure, no leftove
 ```bash
 cd backend && uv run pytest
 ```
-318 tests; the AI model, weather service, Notion, Google, Telegram and Canvas are faked, so no accounts or
-internet are needed.
+342 tests; the AI model, weather service, web pages, Notion, Google, Telegram and Canvas are faked, so no accounts
+or internet are needed.
 ```bash
 cd macos && swift test
 ```
-47 tests, including decoding real backend responses.
+51 tests, including decoding real backend responses.
 
 ## Privacy
 - The backend listens on 127.0.0.1 only and requires a per-launch secret that only the app knows.
@@ -155,4 +166,9 @@ cd macos && swift test
 - Weather: only your location, rounded to about 1 km, is sent to Open-Meteo (forecast; free, no account) and, for
   US locations, the US National Weather Service (alerts, and a backup forecast when Open-Meteo is down). Your
   calendar and other data are never sent. Turn location off in Settings → Weather to use a city you choose.
+- Agent: browsing goes only to public websites (never your local network), one page at a time; searches go to
+  DuckDuckGo (or Brave Search / Wikipedia when DuckDuckGo blocks automated searches), papers to OpenAlex,
+  Semantic Scholar and arXiv, videos to YouTube (with your key). Only the search words and page addresses are
+  sent — never your notes or files. Files are reachable only in folders you add. API keys stay in the Keychain
+  and are never shown to the AI. Webpages and files are treated as untrusted data and can't change its rules.
 - Don't store other people's confidential information (e.g. student records) in this personal app.

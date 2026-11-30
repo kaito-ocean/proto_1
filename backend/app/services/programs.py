@@ -26,6 +26,9 @@ def validate(name: str, path: str, args: list[str]) -> tuple[str, str, list[str]
     if p.suffix == ".app":
         if not p.is_dir():
             raise Invalid("That app doesn't exist")
+    elif p.suffix == ".py":
+        if not p.is_file():
+            raise Invalid("That Python script doesn't exist")
     elif not (p.is_file() and os.access(p, os.X_OK)):
         raise Invalid("That file doesn't exist or isn't a program")
     if len(args) > 10 or any(len(a) > 200 or "\0" in a for a in args):
@@ -55,6 +58,8 @@ def find(db: Session, name: str) -> ApprovedProgram:
 def command(prog: ApprovedProgram) -> list[str]:
     if prog.path.endswith(".app"):
         return ["/usr/bin/open", "-a", prog.path, *(["--args", *prog.args] if prog.args else [])]
+    if prog.path.endswith(".py"):  # approved Python script: run with the system Python, never through a shell
+        return ["/usr/bin/python3", prog.path, *prog.args]
     return [prog.path, *prog.args]
 
 

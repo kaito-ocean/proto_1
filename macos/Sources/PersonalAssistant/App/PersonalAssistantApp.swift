@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await GoogleSecrets.handOver(to: api)
             await TelegramSecrets.handOver(to: api)
             await CanvasSecrets.handOver(to: api)
+            await AgentSecrets.handOver(to: api)
             notifier.start(api: api)
             WeatherLocation.shared.start(api: api)  // the Mac's location for weather, if allowed
             if let s: AllSettings = try? await api.get("/settings") { events.applyTime(s.general) }

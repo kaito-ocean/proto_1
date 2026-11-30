@@ -293,7 +293,7 @@ private struct FlowChips: View {
     }
 }
 
-private struct FlowLayout: SwiftUI.Layout {
+struct FlowLayout: SwiftUI.Layout {
     var spacing: CGFloat = 6
     func sizeThatFits(proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? .infinity

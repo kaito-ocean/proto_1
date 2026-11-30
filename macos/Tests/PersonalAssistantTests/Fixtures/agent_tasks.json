@@ -1,0 +1,75 @@
+[
+ {
+  "id": 2,
+  "title": "Delete the readme",
+  "objective": "Delete the readme",
+  "kind": "quick",
+  "status": "waiting_approval",
+  "origin": "user",
+  "project": null,
+  "plan": null,
+  "current_action": "Waiting for your approval: Move README.txt to the Trash",
+  "tool_calls": 1,
+  "pages_read": 0,
+  "seconds_used": 0,
+  "limits": {
+   "max_pages": 8,
+   "max_tool_calls": 15,
+   "max_minutes": 10,
+   "page_window": 3,
+   "max_background": 1,
+   "command_timeout": 30
+  },
+  "model": "qwen3.5:9b",
+  "result": null,
+  "error": null,
+  "created_at": "2026-11-30T07:34:32.582944+00:00",
+  "started_at": "2026-11-30T07:34:32.584403+00:00",
+  "finished_at": null,
+  "last_activity_at": "2026-11-30T07:34:32.607076+00:00",
+  "retry_of": null
+ },
+ {
+  "id": 1,
+  "title": "Research autonomous agents and write a report",
+  "objective": "Research autonomous agents and write a report",
+  "kind": "research",
+  "status": "completed",
+  "origin": "user",
+  "project": null,
+  "plan": [
+   {
+    "step": "Search",
+    "done": false
+   },
+   {
+    "step": "Read",
+    "done": false
+   },
+   {
+    "step": "Note",
+    "done": false
+   }
+  ],
+  "current_action": null,
+  "tool_calls": 5,
+  "pages_read": 1,
+  "seconds_used": 0,
+  "limits": {
+   "max_pages": 8,
+   "max_tool_calls": 15,
+   "max_minutes": 10,
+   "page_window": 3,
+   "max_background": 1,
+   "command_timeout": 30
+  },
+  "model": "qwen3.5:9b",
+  "result": "Agents plan in loops.",
+  "error": null,
+  "created_at": "2026-11-30T07:34:32.496275+00:00",
+  "started_at": "2026-11-30T07:34:32.499092+00:00",
+  "finished_at": "2026-11-30T07:34:32.568287+00:00",
+  "last_activity_at": "2026-11-30T07:34:32.558527+00:00",
+  "retry_of": null
+ }
+]
