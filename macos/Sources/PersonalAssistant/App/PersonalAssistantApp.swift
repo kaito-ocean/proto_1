@@ -30,6 +30,25 @@ struct PersonalAssistantApp: App {
     }
 }
 
+/// Finds the app's main window wherever it is — behind other apps, minimized, or created but never put on
+/// screen (which happened after relaunches) — and brings it to the front. False if there is none.
+@MainActor
+enum MainWindow {
+    @discardableResult
+    static func bringToFront() -> Bool {
+        NSApp.activate()
+        let candidates = NSApp.windows.filter { w in
+            w.identifier?.rawValue.hasPrefix("main") == true || (w.canBecomeMain && !(w is NSPanel))
+        }
+        guard let w = candidates.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }) ?? candidates.first
+        else { return false }
+        if w.isMiniaturized { w.deminiaturize(nil) }
+        w.makeKeyAndOrderFront(nil)
+        w.orderFrontRegardless()
+        return true
+    }
+}
+
 private struct MenuBarContent: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(BackendManager.self) private var backend
@@ -37,12 +56,7 @@ private struct MenuBarContent: View {
 
     var body: some View {
         Button("Open sudoAI") {
-            NSApp.activate()
-            if let w = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true && $0.isVisible }) {
-                w.makeKeyAndOrderFront(nil)
-            } else {
-                openWindow(id: "main")
-            }
+            if !MainWindow.bringToFront() { openWindow(id: "main") }
         }
         if events.unreadReminders > 0 { Text("\(events.unreadReminders) unread reminders") }
         Divider()
@@ -69,6 +83,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Needed when running the raw executable from Xcode/SwiftPM (no .app bundle yet).
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
+        // Make sure the window really appears on launch (it could be created without being put on screen).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MainWindow.bringToFront() }
         TitleBarDoubleClick.install()
         backend.onReady = { [events, notifier] api in
             await NotionSecrets.handOver(to: api)
@@ -82,6 +98,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             TimeZoneWatcher.start(api: api, events: events)
         }
         Task { await backend.start() }
+    }
+
+    /// Clicking the Dock icon: show the existing window (wherever it is); only make a new one if there's none.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        !MainWindow.bringToFront()
     }
 
     /// With "Keep running in the menu bar" on (default), closing the window leaves the assistant working.
