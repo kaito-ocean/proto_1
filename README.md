@@ -1,12 +1,12 @@
 # Personal AI Productivity Assistant
 
 A local-first Mac app: an AI assistant (running on your Mac through Ollama) plus an autonomous **agent** that
-researches, organizes and works in the background under your rules, a dashboard, tasks, calendar, academics
-(classes, assignments, exams, grades), notes, habits, goals, weather, reminders, and optional Google Calendar,
-Canvas, Notion and Telegram connections.
+researches, organizes and works in the background under your rules, a dashboard, a to-do list, calendar, academics
+(classes, assignments, exams, grades), notes, habits, goals, a video watch-later library, weather, reminders, four
+themes, and optional Google Calendar, Canvas, Notion and Telegram connections.
 Your data stays in a local SQLite database; nothing is sent to an AI service on the internet.
 
-**Version 3.5.0** (video watch-later library) — see [CHANGELOG.md](CHANGELOG.md) and [docs/AGENT.md](docs/AGENT.md).
+**Version 3.6.0** (To-Do List) — see [CHANGELOG.md](CHANGELOG.md) and [docs/AGENT.md](docs/AGENT.md).
 See [CHECKLIST.md](CHECKLIST.md) for details, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it works and
 [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) for the UI design system.
 
@@ -54,7 +54,28 @@ reinstalling keeps it. Your Notion token (if any) is in the macOS Keychain.
   activity; **New Event** with a duration picker; **Find time**
   (ranked free slots) and **Week overview** (load, deadlines, suggestions). Connect Google in
   **Settings → Google Calendar** — see [docs/GOOGLE_CALENDAR_SETUP.md](docs/GOOGLE_CALENDAR_SETUP.md).
-- **⌘N** adds a task, event, note or habit from anywhere. The **bell** shows reminders.
+- **To-Do List** (Planning): three parts — navigation (Inbox, Today, Upcoming, All Tasks, Completed, and your
+  Projects with icon, colour and counts), the list, and a details panel.
+  - **Today** opens with a short overview (tasks left, high priority, overdue, next deadline, done today, this
+    week's progress, time tracked) and sections Overdue · Priorities · Scheduled Today · Anytime Today.
+    **Upcoming** is an agenda grouped by day; **Completed** is grouped by the day you finished.
+  - **Quick add (⇧⌘N):** type naturally — “Finance homework tomorrow 5pm !high #university every week” — and see
+    what was understood before adding. Enter adds, Esc cancels, Tab moves between fields.
+  - **Details panel:** notes, due date (with or without a time), priority (Low / Normal / High / Urgent), project,
+    repeat, reminder, tags, subtasks with “3 of 5” progress (finishing the last one completes the task), and the
+    timer with estimated vs actual time.
+  - Right-click a task to change priority, due date or project, duplicate, complete or delete it. Completing,
+    deleting and moving show **Undo**. Drag to reorder in Inbox, All Tasks and projects. Search covers titles,
+    notes, projects and tags; filter by priority, due date or status; sort by Smart, Manual, Due, Priority,
+    Newest or Alphabetical.
+  - **Repeating tasks** add the next one when completed; **reminders** arrive as Mac notifications and on Telegram.
+  - **AI helpers** (local, suggestions only): Suggest Steps, Suggest Priority, What Next?, and Plan My Day, which
+    fits today's tasks into your free time and can add them to the calendar.
+  - The AI chat and Telegram use the same tasks: “add buy milk to my Home project”, “break my essay into steps”.
+- **⌘N** adds a task, event, note or habit from anywhere (in the To-Do List, **⇧⌘N** opens quick add). The
+  **bell** shows reminders.
+- **Sidebar:** Today (Dashboard, AI Assistant, Agent) · Planning (Calendar, To-Do List, Habits, Goals) · Knowledge
+  (Academics, Notes) · Entertainment (Video) · People (Users), with Settings at the bottom.
 - **AI Assistant:** every message and check-in shows its time. Ask in plain language — "What's due this week?", "Plan my day",
   "I went to the gym and studied two hours", "Summarize my accounting notes and make 10 flashcards",
   "Give me my weekly report". The assistant looks things up itself; anything that would change your data
@@ -91,14 +112,13 @@ reinstalling keeps it. Your Notion token (if any) is in the macOS Keychain.
   replies where it went; “undo” removes it. A bare link is never saved. The Video page has search, topic filters,
   watched/unwatched, a thumbnail grid, change topic, Sort with AI, Refresh Details, remove, and Manage topics
   (rename, merge, delete). Clicking a video opens the original link in your browser. YouTube only for now.
-- **Habits:** a focus timer per habit; record what you did after each session; a progress log with totals.
-- **To-Do List:** Inbox, Today (overview + Overdue / Priorities / Scheduled / Anytime), Upcoming agenda, All Tasks,
-  Completed, and Projects (icon + colour). Natural-language quick add (⇧⌘N, e.g. “Essay tomorrow 5pm !high
-  #university every week”), subtasks with progress, repeats, reminders, tags, search/filter/sort, drag to reorder,
-  undo, and a details panel with the timer and estimates. Local AI helpers suggest steps and priority, pick what to
-  do next and plan your day into free time — suggestions only.
-- **Settings:** AI model and connection test, weather (units °F/mph or °C/km/h, location, briefings), time zone,
-  theme, Google Calendar, Canvas, Telegram, Daily Assistant (briefing times, check-in frequency), scheduling
+- **Habits:** a focus timer per habit; record what you did after each session; one progress graph for every habit
+  and a session log with totals.
+- **Themes** (Settings → General → Appearance): **Default**, **Terminal** (amber retro terminal), **Orbit**
+  (deep-space navy with a blue glow) and **Terminal Blue** (the Terminal look in Orbit's blues). Graphs and
+  calendar blocks use one 10-colour palette in every theme.
+- **Settings:** AI model and connection test, weather (units °F/mph or °C/km/h, location, briefings), time zone
+  (follows the Mac automatically), theme, Google Calendar, Canvas, Telegram, Daily Assistant (briefing times, check-in frequency), scheduling
   preferences, reminders, saved memories, data export/backup/restore, Notion
   ([setup guide](docs/NOTION_SETUP.md)).
 
@@ -158,12 +178,12 @@ Drives the installed app: startup, chat, persistence, Ollama failure, no leftove
 ```bash
 cd backend && uv run pytest
 ```
-342 tests; the AI model, weather service, web pages, Notion, Google, Telegram and Canvas are faked, so no accounts
+358 tests; the AI model, weather service, web pages, Notion, Google, Telegram and Canvas are faked, so no accounts
 or internet are needed.
 ```bash
 cd macos && swift test
 ```
-51 tests, including decoding real backend responses.
+55 tests, including decoding real backend responses.
 
 ## Privacy
 - The backend listens on 127.0.0.1 only and requires a per-launch secret that only the app knows.
@@ -180,6 +200,8 @@ cd macos && swift test
 - Video library: only the public YouTube details (title, channel, thumbnail; description if you added a YouTube key)
   are fetched; one small thumbnail is stored locally. Topics are chosen by the local AI; nothing about your library
   is sent anywhere else.
+- To-Do List: everything stays on this Mac; the AI helpers use the local model only. Reminders you set go to Telegram
+  only if Telegram is connected.
 - Agent: browsing goes only to public websites (never your local network), one page at a time; searches go to
   DuckDuckGo (or Brave Search / Wikipedia when DuckDuckGo blocks automated searches), papers to OpenAlex,
   Semantic Scholar and arXiv, videos to YouTube (with your key). Only the search words and page addresses are
