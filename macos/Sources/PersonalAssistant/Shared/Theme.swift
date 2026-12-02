@@ -3,15 +3,27 @@ import SwiftUI
 
 /// The app's visual theme (Settings → General → Appearance). Default is the standard sudoAI look; Terminal is an
 /// amber-on-black retro terminal (monospaced type, dashed outlines, square corners, faint CRT scanlines); Orbit is
-/// deep-space navy with glowing blue (soft glow on cards, rounded corners, a faint starfield and nebula).
+/// deep-space navy with glowing blue (soft glow on cards, rounded corners, a faint starfield and nebula); Terminal Blue
+/// is the Terminal look in Orbit's colours.
 enum AppStyle: String, CaseIterable, Identifiable, Sendable {
-    case standard, terminal, orbit
+    case standard, terminal, orbit, terminalBlue
     var id: String { rawValue }
     var label: String {
         switch self {
         case .standard: "Default"
         case .terminal: "Terminal"
         case .orbit: "Orbit"
+        case .terminalBlue: "Terminal Blue"
+        }
+    }
+
+    /// Each theme = a look (shapes, type, overlay) + a colour set. Terminal Blue is the Terminal look in Orbit colours.
+    enum Colors { case standard, amber, space }
+    var colors: Colors {
+        switch self {
+        case .standard: .standard
+        case .terminal: .amber
+        case .orbit, .terminalBlue: .space
         }
     }
 
@@ -19,7 +31,9 @@ enum AppStyle: String, CaseIterable, Identifiable, Sendable {
     /// Set at launch and whenever the setting changes (the root view re-renders everything on change).
     nonisolated(unsafe) static var current: AppStyle =
         AppStyle(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .standard
-    static var isTerminal: Bool { current == .terminal }
+    /// Terminal look: monospaced type, dashed outlines, square corners, CRT scanlines.
+    static var isTerminal: Bool { current == .terminal || current == .terminalBlue }
+    /// Orbit look: rounded cards with a soft glow, starfield.
     static var isOrbit: Bool { current == .orbit }
     /// Themed looks are always dark; only Default follows the Mode setting.
     static var alwaysDark: Bool { current != .standard }
@@ -32,11 +46,11 @@ enum AppStyle: String, CaseIterable, Identifiable, Sendable {
 /// info = neutral highlight. The accent is the macOS accent colour in Default and amber in Terminal.
 enum Theme {
     /// The value for the active theme.
-    private static func v(_ standard: Color, _ terminal: Color, _ orbit: Color) -> Color {
-        switch AppStyle.current {
+    private static func v(_ standard: Color, _ amber: Color, _ space: Color) -> Color {
+        switch AppStyle.current.colors {
         case .standard: standard
-        case .terminal: terminal
-        case .orbit: orbit
+        case .amber: amber
+        case .space: space
         }
     }
 
@@ -187,7 +201,12 @@ enum EventColor {
     static func series(_ n: Int) -> Color { palette[n % palette.count] }
 
     private static func pick(_ standard: Int, _ terminal: Int, _ orbit: Int) -> Color {
-        let v = AppStyle.isTerminal ? terminal : AppStyle.isOrbit ? orbit : standard
+        let v: Int
+        switch AppStyle.current.colors {
+        case .standard: v = standard
+        case .amber: v = terminal
+        case .space: v = orbit
+        }
         return Color(.displayP3, red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255,
                      blue: Double(v & 0xFF) / 255)
     }

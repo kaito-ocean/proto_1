@@ -162,12 +162,12 @@ private struct StyleEnvironment: ViewModifier {
             .id(s)
             .tint(Theme.accent)
             .accentColor(Theme.accent)  // older API that macOS still uses for some list selections
-            .fontDesign(s == .terminal ? .monospaced : .default)
+            .fontDesign(AppStyle.isTerminal ? .monospaced : .default)
             .foregroundStyle(Theme.textPrimary)
             .preferredColorScheme(AppStyle.alwaysDark ? .dark : Appearance(rawValue: appearance)?.colorScheme)
             .overlay {
                 switch s {
-                case .terminal: CRTOverlay().allowsHitTesting(false).ignoresSafeArea()
+                case .terminal, .terminalBlue: CRTOverlay().allowsHitTesting(false).ignoresSafeArea()
                 case .orbit: StarfieldOverlay().allowsHitTesting(false).ignoresSafeArea()
                 case .standard: EmptyView()
                 }
@@ -187,7 +187,7 @@ struct CRTOverlay: View {
                 }
             }
             RadialGradient(colors: [.clear, .black.opacity(0.35)], center: .center, startRadius: 380, endRadius: 1100)
-            Theme.amber.opacity(0.025)  // a little phosphor glow over everything
+            Theme.accent.opacity(0.025)  // a little phosphor glow over everything (amber or blue)
         }
         .drawingGroup()
     }

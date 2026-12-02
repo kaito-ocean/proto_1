@@ -14,7 +14,9 @@ from scratch.** If something is missing, add it here once and reuse it.
 Settings → General → Appearance → Theme: **Default** (the standard look; Mode: System / Dark / Light) or
 **Terminal** (amber phosphor on near-black, monospaced type, dashed outlines, square corners, faint CRT scanlines;
 always dark) or **Orbit** (deep-space navy with glowing blue accents, rounded cards with a soft blue glow, a faint
-starfield and nebula; always dark). Every token below returns the active theme's value, and changing the theme re-renders the window,
+starfield and nebula; always dark) or **Terminal Blue** (the Terminal look in Orbit's colours). Each theme is a
+*look* (`AppStyle.isTerminal` / `isOrbit`: shapes, type, overlay) plus a *colour set* (`AppStyle.colors`:
+standard / amber / space), so new themes can mix them. Every token below returns the active theme's value, and changing the theme re-renders the window,
 so screens built from tokens and components follow automatically. Never hard-code a colour: it won't follow the
 theme. `Theme.onAccent` is the text/icon colour on an accent fill. The main sidebar uses the app's own
 `SidebarRow`s (not a system List), so its selection follows the theme.

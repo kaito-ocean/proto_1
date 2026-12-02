@@ -1,6 +1,7 @@
 # Changelog
 
 ## v3.4.0 — 2026-12-02
+- **Terminal Blue theme:** the Terminal look in Orbit's deep-space blues.
 - **Orbit theme:** deep-space navy with glowing blue, rounded cards with a soft glow, a faint starfield and nebula.
 - Schedule colours: green is reserved for free time, blue for sleep.
 - **Themes:** Settings → General → Appearance → Theme: Default or **Terminal** — an amber retro-terminal look

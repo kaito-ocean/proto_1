@@ -177,6 +177,8 @@ private struct GeneralSettingsPage: View {
         } footer: {
             Text(style == AppStyle.terminal.rawValue
                  ? "Terminal: amber on black, monospaced text, dashed outlines and faint scanlines. It's always dark."
+                 : style == AppStyle.terminalBlue.rawValue
+                 ? "Terminal Blue: the Terminal look — monospaced text, dashed outlines, scanlines — in Orbit's deep-space blues. It's always dark."
                  : style == AppStyle.orbit.rawValue
                  ? "Orbit: deep-space navy with glowing blue, rounded cards and a faint starfield. It's always dark."
                  : "Default is the standard sudoAI look, in dark, light or following your Mac.")
