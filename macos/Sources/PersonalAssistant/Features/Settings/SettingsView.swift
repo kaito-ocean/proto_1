@@ -171,12 +171,14 @@ private struct GeneralSettingsPage: View {
                 ForEach(Appearance.allCases) { Text($0.label).tag($0.rawValue) }
             }
             .pickerStyle(.segmented)
-            .disabled(style == AppStyle.terminal.rawValue)
+            .disabled(style != AppStyle.standard.rawValue)
         } header: {
             Text("Appearance")
         } footer: {
             Text(style == AppStyle.terminal.rawValue
                  ? "Terminal: amber on black, monospaced text, dashed outlines and faint scanlines. It's always dark."
+                 : style == AppStyle.orbit.rawValue
+                 ? "Orbit: deep-space navy with glowing blue, rounded cards and a faint starfield. It's always dark."
                  : "Default is the standard sudoAI look, in dark, light or following your Mac.")
                 .font(.caption).foregroundStyle(.secondary)
         }

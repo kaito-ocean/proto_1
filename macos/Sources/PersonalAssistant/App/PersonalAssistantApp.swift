@@ -158,15 +158,20 @@ private struct StyleEnvironment: ViewModifier {
     func body(content: Content) -> some View {
         let s = AppStyle(rawValue: style) ?? .standard
         AppStyle.current = s  // tokens read this while the views below render
-        let terminal = s == .terminal
         return content
             .id(s)
             .tint(Theme.accent)
             .accentColor(Theme.accent)  // older API that macOS still uses for some list selections
-            .fontDesign(terminal ? .monospaced : .default)
-            .foregroundStyle(terminal ? Theme.amber : Color.primary)
-            .preferredColorScheme(terminal ? .dark : Appearance(rawValue: appearance)?.colorScheme)
-            .overlay { if terminal { CRTOverlay().allowsHitTesting(false).ignoresSafeArea() } }
+            .fontDesign(s == .terminal ? .monospaced : .default)
+            .foregroundStyle(Theme.textPrimary)
+            .preferredColorScheme(AppStyle.alwaysDark ? .dark : Appearance(rawValue: appearance)?.colorScheme)
+            .overlay {
+                switch s {
+                case .terminal: CRTOverlay().allowsHitTesting(false).ignoresSafeArea()
+                case .orbit: StarfieldOverlay().allowsHitTesting(false).ignoresSafeArea()
+                case .standard: EmptyView()
+                }
+            }
     }
 }
 
@@ -183,6 +188,33 @@ struct CRTOverlay: View {
             }
             RadialGradient(colors: [.clear, .black.opacity(0.35)], center: .center, startRadius: 380, endRadius: 1100)
             Theme.amber.opacity(0.025)  // a little phosphor glow over everything
+        }
+        .drawingGroup()
+    }
+}
+
+/// Orbit theme: a faint starfield and a soft blue-violet nebula over everything. Fixed star positions (seeded), so it
+/// doesn't flicker; purely visual, clicks pass through.
+struct StarfieldOverlay: View {
+    var body: some View {
+        ZStack {
+            RadialGradient(colors: [Color(red: 0.35, green: 0.25, blue: 0.75).opacity(0.10), .clear],
+                           center: .bottomLeading, startRadius: 40, endRadius: 900)
+            RadialGradient(colors: [Theme.glow.opacity(0.06), .clear], center: .topTrailing, startRadius: 30, endRadius: 800)
+            Canvas { ctx, size in
+                var seed: UInt64 = 0x5EED
+                func next() -> Double {
+                    seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                    return Double(seed >> 33) / Double(1 << 31)
+                }
+                for _ in 0..<Int(size.width * size.height / 9000) {
+                    let x = next() * size.width, y = next() * size.height
+                    let r = next() < 0.92 ? 0.6 : 1.2
+                    ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r, height: r)),
+                             with: .color(.white.opacity(0.10 + next() * 0.25)))
+                }
+            }
+            RadialGradient(colors: [.clear, .black.opacity(0.25)], center: .center, startRadius: 450, endRadius: 1200)
         }
         .drawingGroup()
     }

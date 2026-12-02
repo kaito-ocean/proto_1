@@ -2,57 +2,75 @@ import AppKit
 import SwiftUI
 
 /// The app's visual theme (Settings → General → Appearance). Default is the standard sudoAI look; Terminal is an
-/// amber-on-black retro terminal (monospaced type, dashed outlines, square corners, faint CRT scanlines).
+/// amber-on-black retro terminal (monospaced type, dashed outlines, square corners, faint CRT scanlines); Orbit is
+/// deep-space navy with glowing blue (soft glow on cards, rounded corners, a faint starfield and nebula).
 enum AppStyle: String, CaseIterable, Identifiable, Sendable {
-    case standard, terminal
+    case standard, terminal, orbit
     var id: String { rawValue }
-    var label: String { self == .standard ? "Default" : "Terminal" }
+    var label: String {
+        switch self {
+        case .standard: "Default"
+        case .terminal: "Terminal"
+        case .orbit: "Orbit"
+        }
+    }
 
     static let key = "appTheme"
     /// Set at launch and whenever the setting changes (the root view re-renders everything on change).
     nonisolated(unsafe) static var current: AppStyle =
         AppStyle(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .standard
     static var isTerminal: Bool { current == .terminal }
+    static var isOrbit: Bool { current == .orbit }
+    /// Themed looks are always dark; only Default follows the Mode setting.
+    static var alwaysDark: Bool { current != .standard }
 }
 
 /// Colour tokens — the only colours screens should use (see docs/DESIGN_SYSTEM.md).
-/// Default theme: dark first, with matching Light mode values. Terminal theme: one amber phosphor palette (always dark).
+/// Default theme: dark first, with matching Light mode values. Terminal: amber phosphor. Orbit: space blue. Themes
+/// other than Default are always dark.
 /// Meanings are fixed in both: success = done/healthy, warning = needs attention, danger = overdue/failed/destructive,
 /// info = neutral highlight. The accent is the macOS accent colour in Default and amber in Terminal.
 enum Theme {
-    private static var t: Bool { AppStyle.isTerminal }
+    /// The value for the active theme.
+    private static func v(_ standard: Color, _ terminal: Color, _ orbit: Color) -> Color {
+        switch AppStyle.current {
+        case .standard: standard
+        case .terminal: terminal
+        case .orbit: orbit
+        }
+    }
 
     // MARK: Surfaces (back to front)
 
     /// Window and page background. #1E222A in dark mode; near-black in Terminal.
-    static var background: Color { t ? hex(0x0E0B06) : _background }
+    static var background: Color { v(_background, hex(0x0E0B06), hex(0x070A12)) }
     /// Sidebar column, a step darker so the navigation reads as its own area.
-    static var sidebar: Color { t ? hex(0x0A0804) : _sidebar }
+    static var sidebar: Color { v(_sidebar, hex(0x0A0804), hex(0x05070D)) }
     /// Cards and panels: slightly lighter than the page.
-    static var surface: Color { t ? hex(0x14100A) : _surface }
+    static var surface: Color { v(_surface, hex(0x14100A), hex(0x0D1424)) }
     /// Things inside a card (rows, chips, tiles, inputs).
-    static var surfaceSecondary: Color { t ? hex(0x1D170E) : _surface2 }
+    static var surfaceSecondary: Color { v(_surface2, hex(0x1D170E), hex(0x131C30)) }
     /// Popovers, menus and floating panels.
-    static var elevated: Color { t ? hex(0x221B10) : _elevated }
+    static var elevated: Color { v(_elevated, hex(0x221B10), hex(0x182238)) }
 
     // MARK: Lines
 
     /// Card outlines and list separators.
-    static var border: Color { t ? amber.opacity(0.42) : _border }
+    static var border: Color { v(_border, amber.opacity(0.42), glow.opacity(0.28)) }
     /// Dividing lines between page areas (toolbar, columns).
-    static var line: Color { t ? amber.opacity(0.30) : _line }
+    static var line: Color { v(_line, amber.opacity(0.30), glow.opacity(0.20)) }
 
     // MARK: Text
 
-    static var textPrimary: Color { t ? amber : .primary }
-    static var textSecondary: Color { t ? amber.opacity(0.72) : .secondary }
-    static var textMuted: Color { t ? amber.opacity(0.48) : _muted }
+    static var textPrimary: Color { v(.primary, amber, hex(0xD6E9FF)) }
+    static var textSecondary: Color { v(.secondary, amber.opacity(0.72), hex(0x8FB3DB)) }
+    static var textMuted: Color { v(_muted, amber.opacity(0.48), hex(0x5D7899)) }
 
     // MARK: Meaning
 
-    static var accent: Color { t ? amber : .accentColor }
+    static var accent: Color { v(.accentColor, amber, glow) }
     /// Text and icons on an accent fill (selected sidebar item, primary buttons).
-    static var onAccent: Color { t ? hex(0x0E0B06) : .white }
+    static var onAccent: Color { v(.white, hex(0x0E0B06), hex(0x041022)) }
     // Meaning colours come from the data palette (one colour system): green, orange, red, blue.
     static var success: Color { EventColor.green }
     static var warning: Color { EventColor.orange }
@@ -62,7 +80,7 @@ enum Theme {
     // MARK: States
 
     /// Hover background for rows and plain buttons.
-    static var hover: Color { t ? amber.opacity(0.10) : _hover }
+    static var hover: Color { v(_hover, amber.opacity(0.10), glow.opacity(0.10)) }
     /// Selected row / active segment background (accent-tinted).
     static var selected: Color { accent.opacity(0.16) }
     /// Opacity for disabled content.
@@ -70,6 +88,8 @@ enum Theme {
 
     /// The Terminal theme's phosphor amber.
     static let amber = Color(nsColor: NSColor(displayP3Red: 1.0, green: 0.69, blue: 0.16, alpha: 1))
+    /// The Orbit theme's glowing blue.
+    static let glow = Color(nsColor: NSColor(displayP3Red: 0.30, green: 0.72, blue: 1.0, alpha: 1))
 
     // MARK: Default theme values (dark / light)
 
@@ -138,16 +158,17 @@ extension Color {
 enum EventColor {
     // The data palette — the only colours for graphs and calendar/schedule blocks (docs/DESIGN_SYSTEM.md).
     // Default theme: the ten brand colours below. Terminal: brighter "phosphor" versions of the same hues.
-    static var blue: Color { pick(0x3478F6, 0x6FA8FF) }
-    static var teal: Color { pick(0x00A6A6, 0x34D1C4) }
-    static var green: Color { pick(0x34A853, 0x6FDC8C) }
-    static var amber: Color { pick(0xF5B800, 0xFFB000) }
-    static var orange: Color { pick(0xFF7A24, 0xFF8A3D) }
-    static var red: Color { pick(0xF04452, 0xFF5A5F) }
-    static var purple: Color { pick(0xA855F7, 0xC084FC) }
-    static var pink: Color { pick(0xEC4899, 0xF472B6) }
-    static var indigo: Color { pick(0x6366F1, 0x8B8FFF) }
-    static var lime: Color { pick(0x84CC16, 0xA3E635) }
+    // (Default, Terminal, Orbit)
+    static var blue: Color { pick(0x3478F6, 0x6FA8FF, 0x4DB8FF) }
+    static var teal: Color { pick(0x00A6A6, 0x34D1C4, 0x2ED8D8) }
+    static var green: Color { pick(0x34A853, 0x6FDC8C, 0x4ADE80) }
+    static var amber: Color { pick(0xF5B800, 0xFFB000, 0xFACC15) }
+    static var orange: Color { pick(0xFF7A24, 0xFF8A3D, 0xFB923C) }
+    static var red: Color { pick(0xF04452, 0xFF5A5F, 0xF87171) }
+    static var purple: Color { pick(0xA855F7, 0xC084FC, 0xB794F6) }
+    static var pink: Color { pick(0xEC4899, 0xF472B6, 0xF472B6) }
+    static var indigo: Color { pick(0x6366F1, 0x8B8FFF, 0x818CF8) }
+    static var lime: Color { pick(0x84CC16, 0xA3E635, 0xA3E635) }
 
     /// In this order everywhere (series 1 is blue, 2 teal, …).
     static var palette: [Color] { [blue, teal, green, amber, orange, red, purple, pink, indigo, lime] }
@@ -165,8 +186,8 @@ enum EventColor {
     /// The palette colour for the n-th series of a chart (wraps around).
     static func series(_ n: Int) -> Color { palette[n % palette.count] }
 
-    private static func pick(_ standard: Int, _ terminal: Int) -> Color {
-        let v = AppStyle.isTerminal ? terminal : standard
+    private static func pick(_ standard: Int, _ terminal: Int, _ orbit: Int) -> Color {
+        let v = AppStyle.isTerminal ? terminal : AppStyle.isOrbit ? orbit : standard
         return Color(.displayP3, red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255,
                      blue: Double(v & 0xFF) / 255)
     }

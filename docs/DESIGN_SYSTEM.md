@@ -13,7 +13,8 @@ from scratch.** If something is missing, add it here once and reuse it.
 ## Themes (`AppStyle`)
 Settings → General → Appearance → Theme: **Default** (the standard look; Mode: System / Dark / Light) or
 **Terminal** (amber phosphor on near-black, monospaced type, dashed outlines, square corners, faint CRT scanlines;
-always dark). Every token below returns the active theme's value, and changing the theme re-renders the window,
+always dark) or **Orbit** (deep-space navy with glowing blue accents, rounded cards with a soft blue glow, a faint
+starfield and nebula; always dark). Every token below returns the active theme's value, and changing the theme re-renders the window,
 so screens built from tokens and components follow automatically. Never hard-code a colour: it won't follow the
 theme. `Theme.onAccent` is the text/icon colour on an accent fill. The main sidebar uses the app's own
 `SidebarRow`s (not a system List), so its selection follows the theme.
@@ -39,7 +40,7 @@ theme. `Theme.onAccent` is the text/icon colour on an accent fill. The main side
 **Data palette (rule): every graph and every calendar/schedule block uses `EventColor` — nothing else.**
 In order (series 1, 2, …): Blue `#3478F6` · Teal `#00A6A6` · Green `#34A853` · Amber `#F5B800` · Orange `#FF7A24` ·
 Red `#F04452` · Purple `#A855F7` · Pink `#EC4899` · Indigo `#6366F1` · Lime `#84CC16` (Default theme). Terminal uses
-brighter phosphor versions of the same hues: `#6FA8FF · #34D1C4 · #6FDC8C · #FFB000 · #FF8A3D · #FF5A5F · #C084FC ·
+brighter phosphor versions of the same hues (Orbit uses cool, slightly brighter versions defined in `EventColor`): `#6FA8FF · #34D1C4 · #6FDC8C · #FFB000 · #FF8A3D · #FF5A5F · #C084FC ·
 #F472B6 · #8B8FFF · #A3E635`. Use the named colours (`EventColor.blue`…) or `EventColor.series(n)` for chart series
 (set `chartForegroundStyleScale` so Swift Charts doesn't pick its own colours). The meaning colours come from the same
 set: success = green, warning = orange, danger = red, info = blue.

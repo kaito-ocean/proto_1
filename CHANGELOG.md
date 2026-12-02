@@ -1,6 +1,8 @@
 # Changelog
 
 ## v3.4.0 — 2026-12-02
+- **Orbit theme:** deep-space navy with glowing blue, rounded cards with a soft glow, a faint starfield and nebula.
+- Schedule colours: green is reserved for free time, blue for sleep.
 - **Themes:** Settings → General → Appearance → Theme: Default or **Terminal** — an amber retro-terminal look
   (monospaced text, dashed outlines, square corners, faint CRT scanlines). Built on the design-system tokens, so
   every screen follows; remaining hard-coded colours moved to tokens.

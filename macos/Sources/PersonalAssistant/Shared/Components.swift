@@ -18,9 +18,9 @@ enum Space {
 
 /// Corner radii.
 enum Radius {
-    static var sm: CGFloat { AppStyle.isTerminal ? 2 : 6 }    // chips, small buttons, inner tiles
-    static var md: CGFloat { AppStyle.isTerminal ? 2 : 8 }    // banners, inputs, rows, list selection
-    static var lg: CGFloat { AppStyle.isTerminal ? 3 : 12 }   // cards and panels (Terminal: square corners)
+    static var sm: CGFloat { AppStyle.isTerminal ? 2 : AppStyle.isOrbit ? 8 : 6 }     // chips, small buttons, tiles
+    static var md: CGFloat { AppStyle.isTerminal ? 2 : AppStyle.isOrbit ? 10 : 8 }    // banners, inputs, rows
+    static var lg: CGFloat { AppStyle.isTerminal ? 3 : AppStyle.isOrbit ? 16 : 12 }   // cards (Terminal square, Orbit round)
 }
 
 /// Icon sizes (SF Symbols point sizes) and icon-button hit area.
@@ -109,6 +109,7 @@ extension View {
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .strokeBorder(Theme.border, style: AppStyle.isTerminal ? StrokeStyle(lineWidth: 1, dash: [6, 4])
                                                                          : StrokeStyle(lineWidth: 1)))
+            .shadow(color: AppStyle.isOrbit ? Theme.glow.opacity(0.10) : .clear, radius: 14)  // Orbit: soft blue glow
     }
 
     /// A tile inside a card (rows, chips, nested panels).
