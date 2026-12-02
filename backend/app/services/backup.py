@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.db import models
 
-EXPORT_TABLES = ["tasks", "events", "courses", "assignments", "notes", "habits", "habit_logs", "habit_sessions", "goals", "memories",
+EXPORT_TABLES = ["tasks", "events", "courses", "assignments", "notes", "habits", "habit_logs", "habit_sessions", "video_categories", "saved_videos", "goals", "memories",
                  "conversations", "messages", "academic_lectures", "academic_grades", "academic_flashcards",
                  "academic_study_sessions", "settings"]
 KEEP_BACKUPS = 10

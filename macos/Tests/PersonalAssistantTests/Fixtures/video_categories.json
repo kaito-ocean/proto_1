@@ -1,0 +1,145 @@
+[
+ {
+  "id": 8,
+  "name": "History",
+  "created_by": "seed",
+  "count": 1,
+  "unwatched": 1,
+  "subtopics": []
+ },
+ {
+  "id": 1,
+  "name": "Technology",
+  "created_by": "seed",
+  "count": 1,
+  "unwatched": 0,
+  "subtopics": [
+   {
+    "id": 18,
+    "name": "AI",
+    "created_by": "ai",
+    "count": 1
+   }
+  ]
+ },
+ {
+  "id": 2,
+  "name": "Artificial Intelligence",
+  "created_by": "seed",
+  "count": 0,
+  "unwatched": 0,
+  "subtopics": []
+ },
+ {
+  "id": 6,
+  "name": "Education",
+  "created_by": "seed",
+  "count": 0,
+  "unwatched": 0,
+  "subtopics": []
+ },
+ {
+  "id": 16,
+  "name": "Entertainment",
+  "created_by": "seed",
+  "count": 0,
+  "unwatched": 0,
+  "subtopics": []
+ },
+ {
+  "id": 11,
+  "name": "Fashion & Style",
+  "created_by": "seed",
+  "count": 0,
+  "unwatched": 0,
+  "subtopics": []
+ },
+ {
+  "id": 4,
+  "name": "Finance & Business",
+  "created_by": "seed",
+  "count": 0,
+  "unwatched": 0,
+  "subtopics": []
+ },
+ {
+  "id": 12,
+  "name": "Fitness",
+  "created_by": "seed",
+  "count": 0,
+  "unwatched": 0,
+  "subtopics": []
+ },
+ {
+  "id": 14,
+  "name": "Gaming",
+  "created_by": "seed",
+  "count": 0,
+  "unwatched": 0,
+  "subtopics": []
+ },
+ {
+  "id": 13,
+  "name": "Music",
+  "created_by": "seed",
+  "count": 0,
+  "unwatched": 0,
+  "subtopics": []
+ },
+ {
+  "id": 9,
+  "name": "Philosophy",
+  "created_by": "seed",
+  "count": 0,
+  "unwatched": 0,
+  "subtopics": []
+ },
+ {
+  "id": 5,
+  "name": "Productivity",
+  "created_by": "seed",
+  "count": 0,
+  "unwatched": 0,
+  "subtopics": []
+ },
+ {
+  "id": 3,
+  "name": "Programming",
+  "created_by": "seed",
+  "count": 0,
+  "unwatched": 0,
+  "subtopics": []
+ },
+ {
+  "id": 10,
+  "name": "Psychology",
+  "created_by": "seed",
+  "count": 0,
+  "unwatched": 0,
+  "subtopics": []
+ },
+ {
+  "id": 7,
+  "name": "Science",
+  "created_by": "seed",
+  "count": 0,
+  "unwatched": 0,
+  "subtopics": []
+ },
+ {
+  "id": 15,
+  "name": "Travel",
+  "created_by": "seed",
+  "count": 0,
+  "unwatched": 0,
+  "subtopics": []
+ },
+ {
+  "id": 17,
+  "name": "Other",
+  "created_by": "seed",
+  "count": 0,
+  "unwatched": 0,
+  "subtopics": []
+ }
+]

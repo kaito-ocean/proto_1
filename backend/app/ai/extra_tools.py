@@ -81,6 +81,24 @@ def describe_run_program(ctx: ToolContext, a: RunProgramArgs) -> str:
     return f"Run approved program “{p.name}”: {shlex.join(programs.command(p))}"
 
 
+class SaveVideoArgs(ToolArgs):
+    url: str = Field(min_length=10, max_length=2000, description="The YouTube link the user asked to save")
+
+
+async def save_video(ctx: ToolContext, a: SaveVideoArgs) -> dict:
+    from app.services import videos
+    try:
+        r = await videos.save(ctx.db, a.url, via="chat")  # sorted into a topic without the AI here; the app can re-sort
+    except videos.VideoError as e:
+        raise ToolError(str(e))
+    return {"saved": r.created, "already_saved": not r.created, "title": r.video.title, "topic": r.label,
+            "note": r.note}
+
+
+def describe_save_video(ctx: ToolContext, a: SaveVideoArgs) -> str:
+    return f"Save video to your Video library: {a.url[:120]}"
+
+
 class AgentTaskArgs(ToolArgs):
     objective: str = Field(min_length=5, max_length=2000, description="What the agent should do, in full")
     research: bool = Field(default=False, description="True for long multi-step research with a report")
@@ -98,6 +116,8 @@ def describe_start_agent_task(ctx: ToolContext, a: AgentTaskArgs) -> str:
 
 
 EXTRA_TOOLS = [
+    Tool("save_video", "Save a YouTube video to the user's watch-later Video library. Only when they clearly ask to save "
+         "it.", SaveVideoArgs, "write", save_video, describe_save_video, auto_execute=lambda ctx: True),
     Tool("start_agent_task", "Propose handing a bigger job (web research, file work, multi-step tasks) to the "
          "background agent (user confirms).", AgentTaskArgs, "write", start_agent_task, describe_start_agent_task),
     Tool("list_telegram_groups", "Telegram groups whose messages can be summarised.", NoArgs, "read",

@@ -1,0 +1,25 @@
+{
+ "video": {
+  "id": 1,
+  "url": "https://youtu.be/dQw4w9WgXcQ?si=x",
+  "platform": "youtube",
+  "title": "How Neural Networks Actually Work",
+  "channel": "Explainer Channel",
+  "channel_url": "https://www.youtube.com/@explainer",
+  "description": null,
+  "has_thumbnail": true,
+  "metadata_status": "ok",
+  "category_id": 18,
+  "topic": "Technology",
+  "subtopic": "AI",
+  "classified_by": "ai",
+  "watched": false,
+  "watched_at": null,
+  "added_at": "2026-12-02T09:44:24.965848+00:00",
+  "added_via": "app"
+ },
+ "created": true,
+ "label": "Technology \u2192 AI",
+ "note": null,
+ "message": "Saved to your Video library under **Technology \u2192 AI**: \u201cHow Neural Networks Actually Work\u201d by Explainer Channel."
+}

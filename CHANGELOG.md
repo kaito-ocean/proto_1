@@ -1,5 +1,17 @@
 # Changelog
 
+## v3.5.0 — 2026-12-02
+**Video library (watch later).**
+- New **Entertainment → Video** tab: thumbnail grid of saved YouTube videos with search, topic and subtopic filters,
+  watched/unwatched, recently added, change topic, Sort with AI, Refresh Details, remove, and topic management
+  (rename, merge, delete — videos move to Other, never lost). Clicking a video opens the original link.
+- Save from the AI chat or Telegram with a clear request ("Save this video for later: <link>", "add this to my
+  watchlist", "save this YouTube video" after sending a link). Duplicates are recognised by video id; "undo" removes
+  the last save; bare links aren't saved; non-YouTube links get a clear message.
+- Title, channel and thumbnail from YouTube's public oEmbed (no key); description too with a YouTube API key. One
+  widescreen thumbnail kept locally. The local AI (Ollama) picks Topic → Subtopic, creating new ones when nothing
+  fits; if it's unavailable the video goes to Other. Private/deleted videos and network failures are handled.
+
 ## v3.4.0 — 2026-12-02
 - **Terminal Blue theme:** the Terminal look in Orbit's deep-space blues.
 - **Orbit theme:** deep-space navy with glowing blue, rounded cards with a soft glow, a faint starfield and nebula.

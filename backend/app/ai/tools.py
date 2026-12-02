@@ -878,7 +878,7 @@ TOOL_PERMISSIONS: dict[str, tuple[Perm, Category | None]] = {
     "list_telegram_groups": (A, Category.GROUP_SUMMARIES), "get_group_messages": (A, Category.GROUP_SUMMARIES),
     # approved programs: the owner only, always confirmed, never in group chats
     "list_programs": (R, None), "run_program": (Perm.OWNER_EXECUTE, None),
-    "start_agent_task": (W, None),
+    "start_agent_task": (W, None), "save_video": (W, None),
     # Canvas LMS (read-only). Grades are stripped for anyone but the owner in a private chat. The workload view
     # mixes Canvas with the owner's calendar, so it is owner-only like plan_week.
     "canvas_courses": (A, Category.ACADEMICS), "canvas_assignments": (A, Category.ACADEMICS),

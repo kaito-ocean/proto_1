@@ -6,7 +6,7 @@ researches, organizes and works in the background under your rules, a dashboard,
 Canvas, Notion and Telegram connections.
 Your data stays in a local SQLite database; nothing is sent to an AI service on the internet.
 
-**Version 3.4.0** (themes: Default and Terminal) — see [CHANGELOG.md](CHANGELOG.md) and [docs/AGENT.md](docs/AGENT.md).
+**Version 3.5.0** (video watch-later library) — see [CHANGELOG.md](CHANGELOG.md) and [docs/AGENT.md](docs/AGENT.md).
 See [CHECKLIST.md](CHECKLIST.md) for details, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it works and
 [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) for the UI design system.
 
@@ -85,6 +85,12 @@ reinstalling keeps it. Your Notion token (if any) is in the macOS Keychain.
   permissions, folders, limits, rules, schedules) and enforced by the backend before every action; sensitive
   actions wait for **Approve / Reject** in the app or on Telegram. The AI chat can hand bigger jobs to the agent.
   Details: [docs/AGENT.md](docs/AGENT.md).
+- **Video** (Entertainment): a watch-later library. In the AI chat or Telegram say “Save this video for later:
+  <YouTube link>” (or “add this to my watchlist”, “I want to watch this later”…) — the assistant reads the title,
+  channel and thumbnail from YouTube, the local AI sorts it into a topic (Topic → Subtopic, created as needed) and
+  replies where it went; “undo” removes it. A bare link is never saved. The Video page has search, topic filters,
+  watched/unwatched, a thumbnail grid, change topic, Sort with AI, Refresh Details, remove, and Manage topics
+  (rename, merge, delete). Clicking a video opens the original link in your browser. YouTube only for now.
 - **Habits:** a focus timer per habit; record what you did after each session; a progress log with totals.
 - **Tasks:** Start / Pause / Resume / Complete with a live timer; estimated vs actual time.
 - **Settings:** AI model and connection test, weather (units °F/mph or °C/km/h, location, briefings), time zone,
@@ -167,6 +173,9 @@ cd macos && swift test
 - Weather: only your location, rounded to about 1 km, is sent to Open-Meteo (forecast; free, no account) and, for
   US locations, the US National Weather Service (alerts, and a backup forecast when Open-Meteo is down). Your
   calendar and other data are never sent. Turn location off in Settings → Weather to use a city you choose.
+- Video library: only the public YouTube details (title, channel, thumbnail; description if you added a YouTube key)
+  are fetched; one small thumbnail is stored locally. Topics are chosen by the local AI; nothing about your library
+  is sent anywhere else.
 - Agent: browsing goes only to public websites (never your local network), one page at a time; searches go to
   DuckDuckGo (or Brave Search / Wikipedia when DuckDuckGo blocks automated searches), papers to OpenAlex,
   Semantic Scholar and arXiv, videos to YouTube (with your key). Only the search words and page addresses are

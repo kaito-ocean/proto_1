@@ -122,9 +122,67 @@ def _call_label(name: str, result: dict | None, error: str | None) -> str:
     return name.replace("_", " ") + (f" ({', '.join(counts)})" if counts else "")
 
 
+async def _video_command(conv_id: int, user_msg_id: int, llm, opts, principal: Principal) -> str | None:
+    """Saving videos ("save this video for later: <link>") and "undo" are handled here, reliably and without waiting
+    for the model to pick a tool. Only for the owner in a private chat; a bare link without a request isn't saved."""
+    from datetime import timedelta
+    from app.db.models import SavedVideo
+    from app.services import videos
+    with SessionLocal() as db:
+        msg = db.get(Message, user_msg_id)
+        text = (msg.content if msg else "").split(NOTE_PREFIX)[0]
+        if videos.wants_undo(text):
+            last = db.scalar(select(Message).where(Message.conversation_id == conv_id, Message.role == "assistant")
+                             .order_by(Message.id.desc()))
+            recent = db.scalar(select(SavedVideo).where(SavedVideo.added_via.in_(("chat", "telegram")),
+                                                        SavedVideo.created_at >= utcnow() - timedelta(minutes=15))
+                               .order_by(SavedVideo.id.desc()))
+            if last and last.content.startswith("Saved to your Video library") and recent:
+                title = recent.title
+                videos.remove(db, recent)
+                return f"Removed “{title}” from your Video library."
+            return None
+        if not videos.wants_to_save(text):
+            return None
+        urls = videos.find_urls(text)
+        if not urls:  # "save this video" right after sending a link
+            for m in db.scalars(select(Message).where(Message.conversation_id == conv_id, Message.role == "user",
+                                                      Message.id < user_msg_id).order_by(Message.id.desc()).limit(4)):
+                urls = videos.find_urls(m.content.split(NOTE_PREFIX)[0])
+                if urls:
+                    break
+        if not urls:
+            return "Send me the YouTube link and I'll save it to your Video library."
+        replies = []
+        via = "telegram" if principal.telegram_user_id is not None else "chat"
+        for url in dict.fromkeys(urls[:5]):
+            try:
+                r = await videos.save(db, url, llm=llm, opts=opts, via=via, hint=text)
+                replies.append(videos.reply_for(r))
+            except videos.VideoError as e:
+                replies.append(f"{e} ({url})")
+        return "\n\n".join(replies)
+
+
 async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, notion_client,
                    gcal=None, gsync=None, principal: Principal | None = None) -> AsyncIterator[dict]:
     """Yields SSE events: delta, thinking, tool, action, done, error."""
+    principal = principal or Principal.local_owner()
+    if principal.is_owner and principal.group_chat_id is None:
+        reply = await _video_command(conv_id, user_msg_id, llm, opts, principal)
+        if reply is not None:
+            with SessionLocal() as db:
+                m = Message(conversation_id=conv_id, role="assistant", content=reply)
+                db.add(m)
+                conv = db.get(Conversation, conv_id)
+                if conv:
+                    conv.updated_at = utcnow()
+                db.commit()
+                mid = m.id
+            yield {"type": "tool", "name": "save_video", "status": "ok", "label": "Video library"}
+            yield {"type": "delta", "content": reply}
+            yield {"type": "done", "assistant_message_id": mid}
+            return
     with SessionLocal() as db:
         tz = user_tz(db)
         principal = principal or Principal.local_owner()

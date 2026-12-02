@@ -48,6 +48,7 @@ GROUPS: dict[str, tuple[set[str], str]] = {
     "notion": ({"search_notion", "get_notion_page", "create_notion_page", "update_notion_page"}, r"\bnotion\b"),
     "groups": ({"list_telegram_groups", "get_group_messages"},
                r"\b(group|chat|telegram|members|what did (they|people|everyone)|summar|групп|чат)"),
+    "videos": ({"save_video"}, r"\b(video|youtube|youtu\.?be|watch ?later|watch ?list|clip)\b"),
     "agent": ({"start_agent_task"},
               r"\b(research|investigat|explore|look into|find out (about|everything)|deep dive|in the background|"
               r"agent|browse|search the (web|internet)|online|website|articles?|papers?|youtube|my files|folder)"),

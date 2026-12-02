@@ -52,7 +52,7 @@ private struct StartupErrorView: View {
 }
 
 enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
-    case dashboard, assistant, agent, schedule, tasks, school, academics, notes, habits, goals, users, settings
+    case dashboard, assistant, agent, schedule, tasks, school, academics, notes, video, habits, goals, users, settings
     var id: String { rawValue }
 
     /// Sidebar sections (Settings is pinned at the bottom; School is folded into Academics).
@@ -60,6 +60,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
         ("Today", [.dashboard, .assistant, .agent]),
         ("Planning", [.schedule, .tasks, .habits, .goals]),
         ("Knowledge", [.academics, .notes]),
+        ("Entertainment", [.video]),
         ("People", [.users]),
     ]
 
@@ -76,6 +77,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
         case .habits: "Habits"
         case .goals: "Goals"
         case .users: "Users"
+        case .video: "Video"
         case .settings: "Settings"
         }
     }
@@ -93,6 +95,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
         case .habits: "flame"
         case .goals: "target"
         case .users: "person.2"
+        case .video: "play.rectangle"
         case .settings: "gearshape"
         }
     }
@@ -213,6 +216,7 @@ struct MainView: View {
         case .habits: HabitsView()
         case .goals: GoalsView()
         case .users: UsersView()
+        case .video: VideoLibraryView()
         }
     }
 }

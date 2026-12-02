@@ -998,3 +998,36 @@ class AgentSchedule(TimestampMixin, Base):
     next_run_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), index=True)
     last_run_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     last_status: Mapped[str | None] = mapped_column(String(300))
+
+
+# ---------- Video library (watch later) ----------
+
+class VideoCategory(TimestampMixin, Base):
+    """Two levels: a topic (parent_id None) and its subtopics. Created from the starting list, by the AI when nothing
+    fits, or by the user."""
+    __tablename__ = "video_categories"
+    __table_args__ = (UniqueConstraint("parent_id", "name", name="uq_video_category"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("video_categories.id", ondelete="CASCADE"), index=True)
+    created_by: Mapped[str] = mapped_column(String(10), default="ai")  # seed | ai | user
+
+
+class SavedVideo(TimestampMixin, Base):
+    __tablename__ = "saved_videos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    url: Mapped[str] = mapped_column(String(2000))                     # exactly as the user gave it
+    platform: Mapped[str] = mapped_column(String(20), default="youtube")
+    video_key: Mapped[str] = mapped_column(String(64), unique=True)    # e.g. youtube:dQw4w9WgXcQ (no duplicates)
+    title: Mapped[str] = mapped_column(String(500))
+    channel: Mapped[str | None] = mapped_column(String(300))
+    channel_url: Mapped[str | None] = mapped_column(String(1000))
+    description: Mapped[str | None] = mapped_column(Text)
+    thumbnail_url: Mapped[str | None] = mapped_column(String(1000))
+    thumbnail_file: Mapped[str | None] = mapped_column(String(300))   # local copy (file name in data/videos)
+    metadata_status: Mapped[str] = mapped_column(String(20), default="ok")  # ok | unavailable | private
+    category_id: Mapped[int | None] = mapped_column(ForeignKey("video_categories.id", ondelete="SET NULL"), index=True)
+    classified_by: Mapped[str | None] = mapped_column(String(10))     # ai | fallback | user
+    watched: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    watched_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    added_via: Mapped[str] = mapped_column(String(20), default="app")  # app | chat | telegram
