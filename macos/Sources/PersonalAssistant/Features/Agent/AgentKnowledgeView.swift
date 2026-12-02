@@ -469,7 +469,7 @@ struct AgentMemoryTab: View {
                         HStack(spacing: 1) {
                             ForEach(1...5, id: \.self) { i in
                                 Image(systemName: i <= m.importance ? "star.fill" : "star").font(.caption2)
-                                    .foregroundStyle(i <= m.importance ? Color.yellow : Color.secondary.opacity(0.4))
+                                    .foregroundStyle(i <= m.importance ? Theme.warning : Theme.textMuted)
                             }
                         }
                         .help("Importance")

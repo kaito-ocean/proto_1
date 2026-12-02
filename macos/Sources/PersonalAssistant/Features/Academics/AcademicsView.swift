@@ -226,7 +226,7 @@ private struct FlashcardsTab: View {
                         HStack {
                             gradeButton("Again", 1, Theme.danger)
                             gradeButton("Hard", 3, Theme.warning)
-                            gradeButton("Good", 4, .blue)
+                            gradeButton("Good", 4, Theme.info)
                             gradeButton("Easy", 5, Theme.success)
                         }
                     } else {

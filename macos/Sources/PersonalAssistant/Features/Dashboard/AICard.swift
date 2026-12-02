@@ -100,11 +100,11 @@ struct AIAssistantCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Image(systemName: Self.isLight(m) ? "leaf" : "brain")
-                        .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                        .foregroundStyle(isSelected ? Theme.accent : .secondary)
                     Text(Self.title(m)).font(.subheadline.weight(.semibold))
                     Spacer(minLength: 0)
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary.opacity(0.5))
+                        .foregroundStyle(isSelected ? Theme.accent : Color.secondary.opacity(0.5))
                 }
                 Text(Self.isLight(m) ? "Faster, keeps the Mac cooler" : "Best for harder questions")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -121,9 +121,9 @@ struct AIAssistantCard: View {
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: Radius.md)
-                .fill(isSelected ? Color.accentColor.opacity(0.12) : Theme.surfaceSecondary))
+                .fill(isSelected ? Theme.accent.opacity(0.12) : Theme.surfaceSecondary))
             .overlay(RoundedRectangle(cornerRadius: Radius.md)
-                .strokeBorder(isSelected ? Color.accentColor.opacity(0.8) : Theme.hover, lineWidth: 1))
+                .strokeBorder(isSelected ? Theme.accent.opacity(0.8) : Theme.hover, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

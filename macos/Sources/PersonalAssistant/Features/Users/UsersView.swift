@@ -93,7 +93,7 @@ enum RoleStyle {
     }
 
     static func color(_ u: AssistantUser) -> Color {
-        if u.isOwner { return .yellow }
+        if u.isOwner { return Theme.warning }
         switch u.role {
         case "pending": return .orange
         case "read_only": return .green
@@ -231,7 +231,7 @@ private struct UserDetail: View {
                         Text(m.role == "user" ? user.name : "Assistant").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         Text(m.content).textSelection(.enabled)
                             .padding(10)
-                            .background(m.role == "user" ? Color.secondary.opacity(0.12) : Color.accentColor.opacity(0.15),
+                            .background(m.role == "user" ? Color.secondary.opacity(0.12) : Theme.accent.opacity(0.15),
                                         in: RoundedRectangle(cornerRadius: Radius.md))
                         Text(m.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(.tertiary)
                     }

@@ -13,7 +13,7 @@ struct PersonalAssistantApp: App {
                 .environment(delegate.events)
                 .environment(delegate.habitTimer)
                 .modifier(AppTimeEnvironment(version: delegate.events.timeVersion))
-                .preferredColorScheme(Appearance(rawValue: appearance)?.colorScheme)
+                .modifier(StyleEnvironment(appearance: appearance))
                 .frame(minWidth: 960, minHeight: 620)
         }
         .defaultSize(width: 1240, height: 800)
@@ -146,6 +146,45 @@ private struct AppTimeEnvironment: ViewModifier {
         content
             .environment(\.calendar, AppTime.calendar)
             .environment(\.timeZone, AppTime.timeZone)
+    }
+}
+
+/// Applies the chosen theme (Settings → General → Appearance) to the whole window. Changing it re-renders every
+/// screen, so all design-system tokens pick up the new values at once.
+private struct StyleEnvironment: ViewModifier {
+    let appearance: String
+    @AppStorage(AppStyle.key) private var style = AppStyle.standard.rawValue
+
+    func body(content: Content) -> some View {
+        let s = AppStyle(rawValue: style) ?? .standard
+        AppStyle.current = s  // tokens read this while the views below render
+        let terminal = s == .terminal
+        return content
+            .id(s)
+            .tint(Theme.accent)
+            .accentColor(Theme.accent)  // older API that macOS still uses for some list selections
+            .fontDesign(terminal ? .monospaced : .default)
+            .foregroundStyle(terminal ? Theme.amber : Color.primary)
+            .preferredColorScheme(terminal ? .dark : Appearance(rawValue: appearance)?.colorScheme)
+            .overlay { if terminal { CRTOverlay().allowsHitTesting(false).ignoresSafeArea() } }
+    }
+}
+
+/// Faint scanlines and a soft vignette for the Terminal theme. Purely visual; clicks pass through.
+struct CRTOverlay: View {
+    var body: some View {
+        ZStack {
+            Canvas { ctx, size in
+                var y: CGFloat = 0
+                while y < size.height {
+                    ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(.black.opacity(0.18)))
+                    y += 3
+                }
+            }
+            RadialGradient(colors: [.clear, .black.opacity(0.35)], center: .center, startRadius: 380, endRadius: 1100)
+            Theme.amber.opacity(0.025)  // a little phosphor glow over everything
+        }
+        .drawingGroup()
     }
 }
 

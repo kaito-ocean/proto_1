@@ -97,6 +97,7 @@ private struct GeneralSettingsPage: View {
     @Environment(\.api) private var api
     @Environment(DataEvents.self) private var events
     @AppStorage("appearance") private var appearance = Appearance.dark.rawValue
+    @AppStorage(AppStyle.key) private var style = AppStyle.standard.rawValue
     @State private var general: GeneralSettings?
     @State private var savedGeneral: GeneralSettings?
     @State private var message: String?
@@ -154,11 +155,23 @@ private struct GeneralSettingsPage: View {
             if Task.isCancelled { return }
             await save(g)
         }
-        Section("Appearance") {
-            Picker("Theme", selection: $appearance) {
+        Section {
+            Picker("Theme", selection: $style) {
+                ForEach(AppStyle.allCases) { Text($0.label).tag($0.rawValue) }
+            }
+            .pickerStyle(.segmented)
+            Picker("Mode", selection: $appearance) {
                 ForEach(Appearance.allCases) { Text($0.label).tag($0.rawValue) }
             }
             .pickerStyle(.segmented)
+            .disabled(style == AppStyle.terminal.rawValue)
+        } header: {
+            Text("Appearance")
+        } footer: {
+            Text(style == AppStyle.terminal.rawValue
+                 ? "Terminal: amber on black, monospaced text, dashed outlines and faint scanlines. It's always dark."
+                 : "Default is the standard sudoAI look, in dark, light or following your Mac.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 

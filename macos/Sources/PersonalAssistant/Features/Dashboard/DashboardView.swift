@@ -84,14 +84,14 @@ struct DashboardView: View {
         let freeMin = freeLeft
         let overdue = c?.overdue ?? 0
         return HStack(spacing: Space.md) {
-            StatTile(value: "\(c?.open ?? 0)", label: "Open tasks", icon: "tray.full", color: .blue)
-            StatTile(value: "\(c?.dueToday ?? 0)", label: "Due today", icon: "calendar.badge.clock", color: .purple)
+            StatTile(value: "\(c?.open ?? 0)", label: "Open tasks", icon: "tray.full", color: Theme.accent)
+            StatTile(value: "\(c?.dueToday ?? 0)", label: "Due today", icon: "calendar.badge.clock", color: EventColor.palette[1])
             StatTile(value: "\(overdue)", label: "Overdue", icon: "exclamationmark.triangle",
                      color: overdue == 0 ? .secondary : Theme.warning)
             StatTile(value: habits.isEmpty ? "–" : "\(done)/\(habits.count)", label: "Habits today", icon: "flame",
                      color: Theme.success, progress: habits.isEmpty ? nil : Double(done) / Double(habits.count))
-            StatTile(value: hours(freeMin), label: "Free today", icon: "clock", color: .mint)
-            StatTile(value: "\(c?.completedThisWeek ?? 0)", label: "Done this week", icon: "checkmark.circle", color: .teal,
+            StatTile(value: hours(freeMin), label: "Free today", icon: "clock", color: EventColor.palette[11])
+            StatTile(value: "\(c?.completedThisWeek ?? 0)", label: "Done this week", icon: "checkmark.circle", color: EventColor.palette[4],
                      note: week.flatMap { trend($0.tasksCompleted, $0.previousWeekTasksCompleted) })
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -192,7 +192,7 @@ struct DashboardView: View {
                 CardEmpty(icon: "tray", text: "No open tasks.")
             } else {
                 let order: [(Priority, String, Color)] = [(.urgent, "Urgent", Theme.danger), (.high, "High", Theme.warning),
-                                                          (.medium, "Medium", .blue), (.low, "Low", .gray)]
+                                                          (.medium, "Medium", Theme.info), (.low, "Low", Theme.textMuted)]
                 let slices = order.compactMap { p, name, color -> DonutChart.Slice? in
                     let n = openTasks.filter { $0.priority == p }.count
                     return n == 0 ? nil : DonutChart.Slice(label: name, value: Double(n), color: color)
@@ -294,7 +294,7 @@ struct DashboardView: View {
             switch sl.kind {
             case "free": out[sl.label] = .green.opacity(0.75)
             case "other": out[sl.label] = .gray
-            case "class": out[sl.label] = .cyan
+            case "class": out[sl.label] = EventColor.palette[9]
             default: out[sl.label] = EventColor.forTitle(sl.label)  // same colour as in the calendar
             }
         }
@@ -337,7 +337,7 @@ struct DashboardView: View {
                                 Spacer()
                                 Text("\(Int(g.progress))%").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                             }
-                            ProgressView(value: min(100, max(0, g.progress)), total: 100).tint(.indigo)
+                            ProgressView(value: min(100, max(0, g.progress)), total: 100).tint(EventColor.palette[7])
                             if let d = g.targetDate.flatMap(DayString.date) {
                                 Text("by \(AppTime.style(.dateTime.month(.abbreviated).day()).format(d))")
                                     .font(.caption2).foregroundStyle(.tertiary)

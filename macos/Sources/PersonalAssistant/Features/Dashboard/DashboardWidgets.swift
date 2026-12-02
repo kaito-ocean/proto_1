@@ -72,7 +72,7 @@ struct WeekBusyChart: View {
         Chart(days, id: \.day) { d in
             let date = DayString.date(d.day) ?? .now
             BarMark(x: .value("Day", date, unit: .day), y: .value("Hours", Double(d.scheduledMinutes) / 60))
-                .foregroundStyle(AppTime.calendar.isDateInToday(date) ? Color.accentColor : Color.accentColor.opacity(0.4))
+                .foregroundStyle(AppTime.calendar.isDateInToday(date) ? Theme.accent : Theme.accent.opacity(0.4))
                 .cornerRadius(4)
         }
         .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: AppTime.style(.dateTime.weekday(.narrow))) } }
@@ -88,7 +88,7 @@ struct WeekTasksChart: View {
         Chart(days, id: \.day) { d in
             let date = DayString.date(d.day) ?? .now
             BarMark(x: .value("Day", date, unit: .day), y: .value("Done", d.tasksCompleted))
-                .foregroundStyle(Color.teal.gradient)
+                .foregroundStyle(EventColor.palette[4].gradient)
                 .cornerRadius(4)
         }
         .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: AppTime.style(.dateTime.weekday(.narrow))) } }
@@ -219,7 +219,7 @@ struct GradesChart: View {
     }
 
     private func color(_ p: Double) -> Color {
-        p >= 90 ? Theme.success : p >= 80 ? .teal : p >= 70 ? Theme.warning : Theme.danger
+        p >= 90 ? Theme.success : p >= 80 ? EventColor.palette[4] : p >= 70 ? Theme.warning : Theme.danger
     }
 
     /// Short course names: "FIN 2800-04 Financial Decision Making | Autumn 2026 | CRN 2594" → "FIN 2800-04 Financial Decision Making".

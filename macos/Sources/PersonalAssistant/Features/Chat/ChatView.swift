@@ -390,8 +390,8 @@ private struct ChatPane: View {
 
     private var emptyState: some View {
         VStack(spacing: 18) {
-            Image(systemName: "sparkles").font(.system(size: 34)).foregroundStyle(Color.accentColor)
-                .frame(width: 64, height: 64).background(Color.accentColor.opacity(0.12), in: Circle())
+            Image(systemName: "sparkles").font(.system(size: 34)).foregroundStyle(Theme.accent)
+                .frame(width: 64, height: 64).background(Theme.accent.opacity(0.12), in: Circle())
             VStack(spacing: 6) {
                 Text("How can I help?").font(.title2.weight(.semibold))
                 Text("I can look up your tasks, calendar, courses, notes and habits, and propose changes. Nothing changes until you press Confirm.")
@@ -412,7 +412,7 @@ private struct ChatPane: View {
     private func suggestion(_ text: String, _ icon: String) -> some View {
         Button { model.send(text) } label: {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: icon).foregroundStyle(Color.accentColor).frame(width: 18)
+                Image(systemName: icon).foregroundStyle(Theme.accent).frame(width: 18)
                 Text(text).multilineTextAlignment(.leading).foregroundStyle(.primary)
                 Spacer(minLength: 0)
             }
@@ -457,7 +457,7 @@ private struct ChatPane: View {
             }
         }
         .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 19))
-        .overlay(RoundedRectangle(cornerRadius: 19).strokeBorder(inputFocused ? Color.accentColor.opacity(0.6) : Theme.line))
+        .overlay(RoundedRectangle(cornerRadius: 19).strokeBorder(inputFocused ? Theme.accent.opacity(0.6) : Theme.line))
     }
 
     private func sendIcon(_ name: String) -> some View {
@@ -481,7 +481,7 @@ private struct AssistantAvatar: View {
     var body: some View {
         Image(systemName: "sparkles").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
             .frame(width: 26, height: 26)
-            .background(LinearGradient(colors: [Color.accentColor, .purple], startPoint: .topLeading, endPoint: .bottomTrailing),
+            .background(LinearGradient(colors: [Theme.accent, EventColor.palette[1]], startPoint: .topLeading, endPoint: .bottomTrailing),
                         in: Circle())
     }
 }
@@ -498,7 +498,7 @@ private struct UserBubble: View {
                     .textSelection(.enabled)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: Layout.radius, style: .continuous))
+                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: Layout.radius, style: .continuous))
             }
             if let date { Text(ChatTime.text(date)).font(.caption2).foregroundStyle(.tertiary).padding(.trailing, 6) }
         }

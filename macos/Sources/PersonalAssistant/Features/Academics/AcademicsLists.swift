@@ -117,7 +117,7 @@ struct MaterialsList: View {
 
     private func row(_ d: AcadDocument) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: icon(d)).foregroundStyle(d.category == "syllabus" ? Color.accentColor : .secondary).frame(width: 20)
+            Image(systemName: icon(d)).foregroundStyle(d.category == "syllabus" ? Theme.accent : .secondary).frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
                 (Text(d.title) + Text(d.version.map { $0 > 1 ? "  v\($0)" : "" } ?? "").foregroundColor(.secondary)).lineLimit(1)
                 Text([courseId == nil ? (d.course ?? "No class") : nil, d.category.replacingOccurrences(of: "_", with: " ").capitalized,
@@ -239,7 +239,7 @@ struct LecturesList: View {
 
     private func row(_ l: AcadLecture) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: "waveform").foregroundStyle(Color.accentColor).frame(width: 20)
+            Image(systemName: "waveform").foregroundStyle(Theme.accent).frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
                 Text(l.title).lineLimit(1)
                 Text([courseId == nil ? courses.first { $0.id == l.courseId }?.name : nil, l.recordedOn, l.length]

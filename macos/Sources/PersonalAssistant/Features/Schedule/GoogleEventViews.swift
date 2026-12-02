@@ -57,7 +57,7 @@ struct MonthGrid: View {
                 .font(.callout.weight(cal.isDateInToday(day) ? .bold : .regular))
                 .foregroundStyle(cal.isDateInToday(day) ? Color.white : inMonth ? .primary : .secondary)
                 .frame(width: 24, height: 24)
-                .background(cal.isDateInToday(day) ? Color.accentColor : .clear, in: Circle())
+                .background(cal.isDateInToday(day) ? Theme.accent : .clear, in: Circle())
             ForEach(dayItems.prefix(3)) { item in
                 HStack(spacing: Space.xs) {
                     Circle().fill(color(item)).frame(width: 6, height: 6)

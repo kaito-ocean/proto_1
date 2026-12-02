@@ -172,7 +172,7 @@ private struct GoalCard: View {
         switch goal.pace {
         case .done, .ahead: Theme.success
         case .onTrack: .accentColor
-        case .noDeadline: .indigo
+        case .noDeadline: EventColor.palette[7]
         case .behind: Theme.warning
         case .overdue: Theme.danger
         }

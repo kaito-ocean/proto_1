@@ -160,7 +160,7 @@ struct WeatherCard: View {
                             Image(systemName: d.symbol).symbolRenderingMode(.multicolor)
                             Text(dayLabel(d.date)).frame(width: 74, alignment: .leading)
                             Text("\(d.high)° / \(d.low)°").monospacedDigit()
-                            Text("\(d.precipProb)%").foregroundStyle(.blue).font(.caption)
+                            Text("\(d.precipProb)%").foregroundStyle(Theme.info).font(.caption)
                         }
                         .font(.callout).frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -200,7 +200,7 @@ struct WeatherCard: View {
                     Image(systemName: h.symbol).symbolRenderingMode(.multicolor).font(.title3).frame(height: 22)
                     Text("\(h.temp)°").font(.callout.monospacedDigit())
                     HStack(spacing: 2) {
-                        if h.precipProb >= 10 { Text("\(h.precipProb)%").foregroundStyle(.blue) }
+                        if h.precipProb >= 10 { Text("\(h.precipProb)%").foregroundStyle(Theme.info) }
                         if h.windy { Image(systemName: "wind").foregroundStyle(.secondary) }
                     }
                     .font(.caption2.monospacedDigit()).frame(height: 12)
@@ -287,7 +287,7 @@ private struct FlowChips: View {
             ForEach(items, id: \.self) { b in
                 Text(b).font(.caption.weight(.medium))
                     .padding(.horizontal, Space.sm).padding(.vertical, 3)
-                    .background(Color.accentColor.opacity(0.18), in: Capsule())
+                    .background(Theme.accent.opacity(0.18), in: Capsule())
             }
         }
     }

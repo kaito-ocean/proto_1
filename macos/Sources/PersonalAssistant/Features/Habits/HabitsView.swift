@@ -113,7 +113,7 @@ struct HabitTimerButton: View {
         } label: {
             Image(systemName: !mine ? "play.circle" : timer.session?.isRunning == true ? "pause.circle.fill"
                   : timer.session?.status == "paused" ? "play.circle.fill" : "square.and.pencil")
-                .foregroundStyle(mine ? Color.accentColor : .secondary)
+                .foregroundStyle(mine ? Theme.accent : .secondary)
         }
         .buttonStyle(.borderless)
         .disabled(other || timer.busy)

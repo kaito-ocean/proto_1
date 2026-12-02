@@ -10,6 +10,14 @@ from scratch.** If something is missing, add it here once and reuse it.
 - Colours carry meaning and keep it on every page.
 - Pages keep their own layout, but share the frame: actions row → content cards.
 
+## Themes (`AppStyle`)
+Settings → General → Appearance → Theme: **Default** (the standard look; Mode: System / Dark / Light) or
+**Terminal** (amber phosphor on near-black, monospaced type, dashed outlines, square corners, faint CRT scanlines;
+always dark). Every token below returns the active theme's value, and changing the theme re-renders the window,
+so screens built from tokens and components follow automatically. Never hard-code a colour: it won't follow the
+theme. `Theme.onAccent` is the text/icon colour on an accent fill. The main sidebar uses the app's own
+`SidebarRow`s (not a system List), so its selection follows the theme.
+
 ## Colours (`Theme`)
 | Token | Use |
 |---|---|

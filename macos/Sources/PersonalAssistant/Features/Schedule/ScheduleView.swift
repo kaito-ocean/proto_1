@@ -262,7 +262,7 @@ struct TimelineGrid: View {
                             .font(.headline)
                             .foregroundStyle(cal.isDateInToday(day) ? Color.white : .primary)
                             .frame(width: 28, height: 28)
-                            .background(cal.isDateInToday(day) ? Color.accentColor : .clear, in: Circle())
+                            .background(cal.isDateInToday(day) ? Theme.accent : .clear, in: Circle())
                     }
                     .frame(maxWidth: .infinity)
                 }

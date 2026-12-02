@@ -170,7 +170,7 @@ private struct ReminderRow: View {
                 Button(action: onToggleRead) {
                     Image(systemName: hovering ? "checkmark.circle" : "circle.fill")
                         .font(hovering ? .body : .system(size: 8))
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Theme.accent)
                         .frame(width: 20, height: 20)
                 }
                 .buttonStyle(.plain).help("Mark as read")
@@ -200,7 +200,7 @@ private struct ReminderRow: View {
     private var color: Color {
         switch n.kind {
         case "task_overdue": Theme.warning
-        case "assignment_due": .purple
+        case "assignment_due": EventColor.palette[1]
         case "habit": Theme.success
         default: .accentColor
         }

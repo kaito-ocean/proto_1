@@ -410,7 +410,7 @@ private struct InterestChips: View {
                     Button { remove(i) } label: { Image(systemName: "xmark").font(.caption2) }.buttonStyle(.borderless)
                 }
                 .padding(.horizontal, Space.sm).padding(.vertical, 3)
-                .background(Capsule().fill(Color.accentColor.opacity(0.14)))
+                .background(Capsule().fill(Theme.accent.opacity(0.14)))
             }
         }
     }

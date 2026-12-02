@@ -1,5 +1,13 @@
 # Changelog
 
+## v3.4.0 — 2026-12-02
+- **Themes:** Settings → General → Appearance → Theme: Default or **Terminal** — an amber retro-terminal look
+  (monospaced text, dashed outlines, square corners, faint CRT scanlines). Built on the design-system tokens, so
+  every screen follows; remaining hard-coded colours moved to tokens.
+- Sidebar: the app's own rows (theme-coloured selection, approval badge); groups can't be folded.
+- Habits: one Progress graph for all habits; Dashboard Today timeline updates live; text fields in Settings → Agent
+  no longer squeezed.
+
 ## v3.3.1 — 2026-11-30
 **One design system for the whole app** ([docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md)).
 - Colour tokens with fixed meanings (surfaces, borders, text, accent, success/warning/danger/info, hover/selected),

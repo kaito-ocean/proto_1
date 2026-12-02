@@ -111,24 +111,27 @@ struct MainView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $selection) {
-                // Headings are plain, non-selectable rows (not Sections), so groups can never be folded away.
-                ForEach(SidebarItem.groups, id: \.0) { title, items in
-                    Text(title)
-                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                        .padding(.top, title == SidebarItem.groups.first?.0 ? 0 : Space.sm)
-                        .selectionDisabled()
-                        .listRowSeparator(.hidden)
-                    ForEach(items) { item in
-                        Label(item.title, systemImage: item.icon)
-                            // Explicit weight: macOS sometimes kept an old selection bold.
-                            .fontWeight(selection == item ? .semibold : .regular)
-                            .badge(item == .agent ? agentApprovals : 0)
-                            .tag(item)  // the tag must come last, or clicking a row doesn't select it
+            // The app's own rows (not a system List), so selection and icons follow the theme and groups never fold.
+            // A plain stack (no scroll view: macOS adds a toolbar-sized gap to sidebar scroll views; 11 rows always fit).
+            VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(SidebarItem.groups, id: \.0) { title, items in
+                        Text(title)
+                            .font(.caption.weight(.semibold)).foregroundStyle(Theme.textMuted)
+                            .padding(.horizontal, Space.sm)
+                            .padding(.top, title == SidebarItem.groups.first?.0 ? Space.xs : Space.md)
+                            .padding(.bottom, Space.xxs)
+                        ForEach(items) { item in
+                            SidebarRow(title: item.title, icon: item.icon, selected: selection == item,
+                                       badge: item == .agent ? agentApprovals : 0) { selection = item }
+                        }
                     }
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, Space.xs)
+                Spacer(minLength: 0)
             }
-            .themedScroll()
+            .frame(maxHeight: .infinity, alignment: .top)
             .background(Theme.sidebar)
             .topLine(spacing: 8)  // grey line under the window controls, and room above "Dashboard"
             .safeAreaInset(edge: .bottom, spacing: 0) {

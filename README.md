@@ -6,7 +6,7 @@ researches, organizes and works in the background under your rules, a dashboard,
 Canvas, Notion and Telegram connections.
 Your data stays in a local SQLite database; nothing is sent to an AI service on the internet.
 
-**Version 3.3.0** (autonomous agent) — see [CHANGELOG.md](CHANGELOG.md) and [docs/AGENT.md](docs/AGENT.md).
+**Version 3.4.0** (themes: Default and Terminal) — see [CHANGELOG.md](CHANGELOG.md) and [docs/AGENT.md](docs/AGENT.md).
 See [CHECKLIST.md](CHECKLIST.md) for details, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it works and
 [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) for the UI design system.
 

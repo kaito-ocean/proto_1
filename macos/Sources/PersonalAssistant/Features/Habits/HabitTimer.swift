@@ -181,7 +181,7 @@ struct HabitTimerPill: View {
             Button(action: open) {
                 HStack(spacing: 5) {
                     Image(systemName: s.isRunning ? "timer" : s.status == "paused" ? "pause.fill" : "stop.fill")
-                        .foregroundStyle(s.isRunning ? Color.accentColor : Theme.warning)
+                        .foregroundStyle(s.isRunning ? Theme.accent : Theme.warning)
                     Text(s.habitName ?? "Habit").lineLimit(1)
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
                         Text(s.status == "stopped" ? "record" : SessionTime.clock(s.elapsed(at: ctx.date)))

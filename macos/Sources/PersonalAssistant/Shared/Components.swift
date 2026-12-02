@@ -18,9 +18,9 @@ enum Space {
 
 /// Corner radii.
 enum Radius {
-    static let sm: CGFloat = 6     // chips, small buttons, inner tiles
-    static let md: CGFloat = 8     // banners, inputs, rows, list selection
-    static let lg: CGFloat = 12    // cards and panels
+    static var sm: CGFloat { AppStyle.isTerminal ? 2 : 6 }    // chips, small buttons, inner tiles
+    static var md: CGFloat { AppStyle.isTerminal ? 2 : 8 }    // banners, inputs, rows, list selection
+    static var lg: CGFloat { AppStyle.isTerminal ? 3 : 12 }   // cards and panels (Terminal: square corners)
 }
 
 /// Icon sizes (SF Symbols point sizes) and icon-button hit area.
@@ -37,8 +37,8 @@ enum Layout {
     static let page: CGFloat = Space.xl         // padding around a page's content
     static let gap: CGFloat = Space.lg          // between cards
     static let cardPadding: CGFloat = Space.lg  // inside cards
-    static let radius: CGFloat = Radius.lg      // cards and panels
-    static let smallRadius: CGFloat = Radius.md // banners, inputs, chips
+    static var radius: CGFloat { Radius.lg }      // cards and panels
+    static var smallRadius: CGFloat { Radius.md } // banners, inputs, chips
     static let maxContent: CGFloat = 1280       // overview pages don't stretch wider than this
     static let listColumn: CGFloat = 300        // the list in list + detail pages
     static let actionsHeight: CGFloat = 52      // the actions row at the top of a page
@@ -106,7 +106,9 @@ extension View {
     /// The card look (surface + border + radius) for custom containers.
     func cardBackground(radius: CGFloat = Layout.radius) -> some View {
         background(Theme.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.border))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(Theme.border, style: AppStyle.isTerminal ? StrokeStyle(lineWidth: 1, dash: [6, 4])
+                                                                         : StrokeStyle(lineWidth: 1)))
     }
 
     /// A tile inside a card (rows, chips, nested panels).
@@ -519,6 +521,44 @@ enum BottomBar {
     static let height: CGFloat = 56
 }
 
+/// One item in the main sidebar: icon + title, accent fill when selected, hover highlight, optional count badge.
+struct SidebarRow: View {
+    let title: String
+    let icon: String
+    var selected = false
+    var badge = 0
+    var action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Space.sm) {
+                Image(systemName: icon)
+                    .font(.system(size: IconSize.regular))
+                    .foregroundStyle(selected ? Theme.onAccent : Theme.accent)
+                    .frame(width: 20)
+                Text(title)
+                    .fontWeight(selected ? .semibold : .regular)
+                    .foregroundStyle(selected ? Theme.onAccent : Theme.textPrimary)
+                Spacer(minLength: Space.xs)
+                if badge > 0 {
+                    Text("\(badge)").font(.badge)
+                        .padding(.horizontal, 6).padding(.vertical, 1)
+                        .foregroundStyle(selected ? Theme.accent : Theme.onAccent)
+                        .background(selected ? Theme.onAccent : Theme.warning, in: Capsule())
+                }
+            }
+            .padding(.horizontal, Space.sm).padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(selected ? Theme.accent : hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Radius.sm))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
 /// A row pinned to the bottom of a sidebar-style list (Settings in the main sidebar, New chat in the
 /// chat list). Looks like a list row and highlights when its screen is showing.
 struct BottomBarButton: View {
@@ -536,7 +576,7 @@ struct BottomBarButton: View {
             ThemeLine()
             Button(action: action) {
                 Label(title, systemImage: icon)
-                    .foregroundStyle(selected ? Color.white : Color.primary)
+                    .foregroundStyle(selected ? Theme.onAccent : Theme.textPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, Space.sm).padding(.vertical, 6)
                     .background(selected ? Theme.accent : hovering ? Theme.hover : .clear,
