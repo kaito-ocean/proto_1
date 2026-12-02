@@ -67,7 +67,7 @@ struct HabitProgressChart: View {
                         }
                     }
                 }
-                .chartForegroundStyleScale(domain: habits.map(\.name), range: habits.indices.map { EventColor.palette[$0 % EventColor.palette.count] })
+                .chartForegroundStyleScale(domain: habits.map(\.name), range: habits.indices.map { EventColor.series($0) })
                 .chartYScale(domain: 0...top(points))
                 .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 5)) { v in
                     AxisGridLine(); AxisValueLabel("\(Int((v.as(Double.self) ?? 0).rounded()))%") } }

@@ -78,7 +78,7 @@ enum AgentUI {
         case "waiting_approval", "awaiting_approval", "paused": Theme.warning
         case "completed", "ok", "approved": Theme.success
         case "failed", "error": Theme.danger
-        case "canceled", "rejected", "denied", "attempted", "expired", "limit": .gray
+        case "canceled", "rejected", "denied", "attempted", "expired", "limit": Theme.textMuted
         default: .secondary
         }
     }
@@ -288,7 +288,7 @@ private struct AgentOverviewTab: View {
         switch status?.state {
         case "working": .accentColor
         case "waiting": Theme.warning
-        case "off": .gray
+        case "off": Theme.textMuted
         default: Theme.success
         }
     }

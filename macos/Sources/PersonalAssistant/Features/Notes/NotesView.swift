@@ -31,7 +31,7 @@ struct NotesView: View {
                     }
                 }
                 .padding(.horizontal, Space.md).padding(.top, Space.md).padding(.bottom, Space.xs)
-                List(selection: $selected) {
+                List {
                     ForEach(notes) { n in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(n.title).font(.rowTitle).lineLimit(1)
@@ -42,10 +42,10 @@ struct NotesView: View {
                                 if let c = n.courseName { Text("· \(c)") }
                                 if let l = n.lecture, !l.isEmpty { Text("· \(l)") }
                             }
-                            .font(.caption2).foregroundStyle(Theme.textMuted)
+                            .font(.caption2).foregroundStyle(.tertiary)
                         }
                         .padding(.vertical, 2)
-                        .tag(n.id)
+                        .selectableRow(selected == n.id) { selected = n.id }
                         .contextMenu {
                             Button("Delete…", role: .destructive) { deletingNote = n }
                         }

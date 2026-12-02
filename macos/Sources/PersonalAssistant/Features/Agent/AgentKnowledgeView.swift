@@ -29,13 +29,13 @@ struct AgentNotesTab: View {
                     ForEach(Array(Set(notes.compactMap(\.category))).sorted(), id: \.self) { Text($0).tag($0) }
                 }
                 .labelsHidden()
-                List(notes, selection: $selected) { n in
+                List(notes) { n in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(n.title).font(.body.weight(.medium)).lineLimit(2)
                         Text([n.topic, n.category].compactMap { $0 }.joined(separator: " · ") + " · " + AppTime.date(n.updatedAt))
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    .tag(n.id)
+                    .selectableRow(selected == n.id) { selected = n.id }
                 }
                 .themedScroll()
             }
@@ -243,13 +243,13 @@ struct AgentReportsTab: View {
                     Text("Weekly reports").tag("weekly")
                 }
                 .labelsHidden()
-                List(reports, selection: $selected) { r in
+                List(reports) { r in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(r.title).font(.body.weight(.medium)).lineLimit(2)
                         Text(AgentUI.when(r.createdAt) + (r.outcome.map { " · \($0.prefix(60))" } ?? ""))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
-                    .tag(r.id)
+                    .selectableRow(selected == r.id) { selected = r.id }
                 }
                 .themedScroll()
             }

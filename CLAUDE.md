@@ -13,7 +13,9 @@ Local-first Mac app: SwiftUI front end (`macos/`) + FastAPI backend (`backend/`)
 - Use the shared components (`Card`, `PageActions`, `PageScroll`, `PageTabs`, `StatTile`/`StatRow`, `StatusBadge`,
   `IconButton`, `EmptyState`, `LoadingState`, `ErrorBanner`, `SearchField`, `.primaryAction()`…) instead of
   styling new versions. If a pattern is missing, add it to `Components.swift` and document it.
-- Meaning colours: success / warning / danger / info only for those meanings; `EventColor` only for data.
+- Meaning colours: success / warning / danger / info only for those meanings.
+- Graphs and calendar/schedule blocks use only the 10-colour data palette (`EventColor.blue … .lime`,
+  `EventColor.series(n)`); always give Swift Charts a `chartForegroundStyleScale` from it.
 - Every page: actions row at the top (one primary button), content in cards, the same empty/loading/error states.
 - In a sidebar `List`, `.tag()` must be the last modifier on a row or selection stops working.
 

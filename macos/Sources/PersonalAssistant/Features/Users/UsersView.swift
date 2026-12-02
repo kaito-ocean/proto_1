@@ -13,7 +13,7 @@ struct UsersView: View {
 
     var body: some View {
         HSplitView {
-            List(selection: $selected) {
+            List {
                 if users.filter({ !$0.isOwner }).isEmpty {
                     Text("Nobody else has messaged your bot yet.").foregroundStyle(.secondary)
                 }
@@ -73,7 +73,7 @@ struct UsersView: View {
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
-        .tag(u.id)
+        .selectableRow(selected == u.id) { selected = u.id }
     }
 
     private func load() async {
@@ -95,9 +95,9 @@ enum RoleStyle {
     static func color(_ u: AssistantUser) -> Color {
         if u.isOwner { return Theme.warning }
         switch u.role {
-        case "pending": return .orange
-        case "read_only": return .green
-        default: return .red
+        case "pending": return Theme.warning
+        case "read_only": return Theme.success
+        default: return Theme.danger
         }
     }
 

@@ -279,7 +279,7 @@ struct ChatView: View {
         VStack(spacing: 0) {
             SearchField(prompt: "Search chats", text: $search)
                 .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, Space.xs)
-            List(selection: Binding(get: { model.selectedId }, set: { id in Task { await model.select(id) } })) {
+            List {
                 if filtered.isEmpty {
                     Text(search.isEmpty ? "No chats yet." : "No matching chats.").foregroundStyle(.secondary)
                 }
@@ -300,7 +300,7 @@ struct ChatView: View {
                                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                                 }
                             }
-                            .tag(conv.id)
+                            .selectableRow(model.selectedId == conv.id) { Task { await model.select(conv.id) } }
                             .onHover { hovered = $0 ? conv.id : (hovered == conv.id ? nil : hovered) }
                             .contextMenu {
                                 Button("Rename…") { renameText = conv.title; renaming = conv }
@@ -481,7 +481,7 @@ private struct AssistantAvatar: View {
     var body: some View {
         Image(systemName: "sparkles").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
             .frame(width: 26, height: 26)
-            .background(LinearGradient(colors: [Theme.accent, EventColor.palette[1]], startPoint: .topLeading, endPoint: .bottomTrailing),
+            .background(LinearGradient(colors: [Theme.accent, EventColor.purple], startPoint: .topLeading, endPoint: .bottomTrailing),
                         in: Circle())
     }
 }
@@ -628,7 +628,7 @@ private struct ActionCard: View {
         switch a.status {
         case "executed": Theme.success
         case "failed": Theme.danger
-        case "rejected": .gray
+        case "rejected": Theme.textMuted
         default: a.destructive ? Theme.danger : .accentColor
         }
     }

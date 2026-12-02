@@ -53,10 +53,11 @@ enum Theme {
     static var accent: Color { t ? amber : .accentColor }
     /// Text and icons on an accent fill (selected sidebar item, primary buttons).
     static var onAccent: Color { t ? hex(0x0E0B06) : .white }
-    static var success: Color { t ? hex(0xD7E36B) : _success }   // phosphor yellow-green
-    static var warning: Color { t ? hex(0xFF8F1F) : _warning }   // hot orange
-    static var danger: Color { t ? hex(0xFF5135) : _danger }     // red-orange
-    static var info: Color { t ? hex(0xFFD58A) : _info }         // pale amber
+    // Meaning colours come from the data palette (one colour system): green, orange, red, blue.
+    static var success: Color { EventColor.green }
+    static var warning: Color { EventColor.orange }
+    static var danger: Color { EventColor.red }
+    static var info: Color { EventColor.blue }
 
     // MARK: States
 
@@ -80,10 +81,6 @@ enum Theme {
     private static let _border = dynamic("sudoBorder", dark: NSColor(white: 1, alpha: 0.09), light: NSColor(white: 0, alpha: 0.10))
     private static let _line = dynamic("sudoLine", dark: NSColor(white: 1, alpha: 0.13), light: NSColor(white: 0, alpha: 0.13))
     private static let _muted = dynamic("sudoTextMuted", dark: NSColor(white: 1, alpha: 0.42), light: NSColor(white: 0, alpha: 0.40))
-    private static let _success = dynamic("sudoSuccess", dark: rgb(0x4C, 0xC3, 0x6A), light: rgb(0x2E, 0x9E, 0x4F))
-    private static let _warning = dynamic("sudoWarning", dark: rgb(0xF2, 0xA1, 0x3B), light: rgb(0xC7, 0x77, 0x0E))
-    private static let _danger = dynamic("sudoDanger", dark: rgb(0xF0, 0x5D, 0x5D), light: rgb(0xD0, 0x3A, 0x3A))
-    private static let _info = dynamic("sudoInfo", dark: rgb(0x5A, 0xB4, 0xF0), light: rgb(0x1F, 0x7F, 0xC4))
     private static let _hover = dynamic("sudoHover", dark: NSColor(white: 1, alpha: 0.06), light: NSColor(white: 0, alpha: 0.05))
 
     // MARK: helpers
@@ -139,56 +136,52 @@ extension Color {
 /// Events with the same name share a colour (every "Sleep Time" matches); classes use their course; local
 /// events with a category use the category's colour. (Data colours — separate from the meaning colours above.)
 enum EventColor {
-    static var palette: [Color] { AppStyle.isTerminal ? terminalPalette : standardPalette }
+    // The data palette — the only colours for graphs and calendar/schedule blocks (docs/DESIGN_SYSTEM.md).
+    // Default theme: the ten brand colours below. Terminal: brighter "phosphor" versions of the same hues.
+    static var blue: Color { pick(0x3478F6, 0x6FA8FF) }
+    static var teal: Color { pick(0x00A6A6, 0x34D1C4) }
+    static var green: Color { pick(0x34A853, 0x6FDC8C) }
+    static var amber: Color { pick(0xF5B800, 0xFFB000) }
+    static var orange: Color { pick(0xFF7A24, 0xFF8A3D) }
+    static var red: Color { pick(0xF04452, 0xFF5A5F) }
+    static var purple: Color { pick(0xA855F7, 0xC084FC) }
+    static var pink: Color { pick(0xEC4899, 0xF472B6) }
+    static var indigo: Color { pick(0x6366F1, 0x8B8FFF) }
+    static var lime: Color { pick(0x84CC16, 0xA3E635) }
 
-    /// Warm phosphor shades for the Terminal theme (still distinct from each other).
-    static let terminalPalette: [Color] = [
-        Color(red: 1.00, green: 0.69, blue: 0.16),   // amber
-        Color(red: 1.00, green: 0.50, blue: 0.20),   // orange
-        Color(red: 0.95, green: 0.86, blue: 0.45),   // pale yellow
-        Color(red: 0.86, green: 0.40, blue: 0.24),   // rust
-        Color(red: 0.84, green: 0.89, blue: 0.42),   // yellow-green
-        Color(red: 1.00, green: 0.80, blue: 0.60),   // peach
-        Color(red: 0.75, green: 0.55, blue: 0.30),   // bronze
-        Color(red: 1.00, green: 0.38, blue: 0.30),   // red-orange
-        Color(red: 0.92, green: 0.72, blue: 0.40),   // sand
-        Color(red: 0.70, green: 0.80, blue: 0.40),   // olive
-        Color(red: 1.00, green: 0.60, blue: 0.45),   // coral
-        Color(red: 0.62, green: 0.48, blue: 0.26),   // brown
-    ]
+    /// In this order everywhere (series 1 is blue, 2 teal, …).
+    static var palette: [Color] { [blue, teal, green, amber, orange, red, purple, pink, indigo, lime] }
 
-    static let standardPalette: [Color] = [
-        Color(red: 0.35, green: 0.56, blue: 0.98),   // blue
-        Color(red: 0.66, green: 0.45, blue: 0.95),   // purple
-        Color(red: 0.98, green: 0.58, blue: 0.24),   // orange
-        Color(red: 0.94, green: 0.40, blue: 0.62),   // pink
-        Color(red: 0.25, green: 0.78, blue: 0.70),   // teal
-        Color(red: 0.42, green: 0.80, blue: 0.38),   // green
-        Color(red: 0.98, green: 0.80, blue: 0.27),   // yellow
-        Color(red: 0.47, green: 0.50, blue: 0.96),   // indigo
-        Color(red: 0.93, green: 0.36, blue: 0.33),   // red
-        Color(red: 0.31, green: 0.76, blue: 0.93),   // sky
-        Color(red: 0.78, green: 0.60, blue: 0.43),   // brown
-        Color(red: 0.55, green: 0.86, blue: 0.75),   // mint
-    ]
+    /// Colours given to calendar activities automatically: the palette without red, which means "danger".
+    static var activityPalette: [Color] { [blue, teal, green, amber, orange, purple, pink, indigo, lime] }
+
+    /// The palette colour for the n-th series of a chart (wraps around).
+    static func series(_ n: Int) -> Color { palette[n % palette.count] }
+
+    private static func pick(_ standard: Int, _ terminal: Int) -> Color {
+        let v = AppStyle.isTerminal ? terminal : standard
+        return Color(.displayP3, red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255,
+                     blue: Double(v & 0xFF) / 255)
+    }
 
     /// Stable across launches (unlike Swift's hashValue).
     static func forTitle(_ title: String) -> Color {
         let key = title.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: " ")
         var h: UInt64 = 1469598103934665603
         for b in key.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
-        return palette[Int(h % UInt64(palette.count))]
+        let colours = activityPalette
+        return colours[Int(h % UInt64(colours.count))]
     }
 
-    static func forCourse(_ id: Int?) -> Color { palette[((id ?? 0) * 5) % palette.count] }
+    static func forCourse(_ id: Int?) -> Color { activityPalette[((id ?? 0) * 5) % activityPalette.count] }
 
     static func forCategory(_ c: String?) -> Color? {
         switch c?.lowercased() {
-        case "study": palette[2]
-        case "workout": palette[5]
-        case "class": palette[0]
-        case "personal": palette[3]
-        case "work": palette[7]
+        case "study": orange
+        case "workout": green
+        case "class": blue
+        case "personal": pink
+        case "work": indigo
         default: nil
         }
     }

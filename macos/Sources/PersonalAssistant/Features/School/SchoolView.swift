@@ -34,7 +34,7 @@ struct ClassesTab: View {
                     IconButton(icon: "plus", help: "New class") { creating = true }
                 }
                 .padding(.horizontal, 10).padding(.vertical, Space.sm)
-                List(selection: $selected) {
+                List {
                     if visible.isEmpty {
                         Text(courses.isEmpty ? "No classes yet." : "No classes in this term.").foregroundStyle(.secondary)
                     }
@@ -93,7 +93,7 @@ struct ClassesTab: View {
             Spacer(minLength: 6)
             if c.canvasCourseId != nil { CanvasBadge() }  // right-aligned, so every badge lines up
         }
-        .tag(c.id)
+        .selectableRow(selected == c.id) { selected = c.id }
     }
 
     private func load() async {

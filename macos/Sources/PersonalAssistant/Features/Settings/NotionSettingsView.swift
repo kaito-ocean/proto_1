@@ -330,12 +330,12 @@ struct NotionImportSheet: View {
             .padding()
             if let error { ErrorBanner(message: error) { self.error = nil }.padding(.horizontal) }
             HSplitView {
-                List(results, selection: $selected) { r in
+                List(results) { r in
                     VStack(alignment: .leading) {
                         Text(r.title)
                         if let d = r.lastEditedTime { Text("Edited \(d.relativeDue)").font(.caption).foregroundStyle(.secondary) }
                     }
-                    .tag(r)
+                    .selectableRow(selected == r) { selected = r }
                 }
                 .frame(minWidth: 220)
                 ScrollView {

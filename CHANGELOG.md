@@ -4,6 +4,11 @@
 - **Themes:** Settings → General → Appearance → Theme: Default or **Terminal** — an amber retro-terminal look
   (monospaced text, dashed outlines, square corners, faint CRT scanlines). Built on the design-system tokens, so
   every screen follows; remaining hard-coded colours moved to tokens.
+- **Colour rule:** graphs and calendar/schedule blocks use one 10-colour palette (Blue #3478F6, Teal #00A6A6,
+  Green #34A853, Amber #F5B800, Orange #FF7A24, Red #F04452, Purple #A855F7, Pink #EC4899, Indigo #6366F1,
+  Lime #84CC16), with brighter phosphor versions in Terminal; success/warning/danger/info come from it; calendar
+  activities never get red automatically. Grade and habit charts no longer use Swift Charts' own colours.
+- Selected rows in every list (Settings pages, classes, notes, chats, users, agent notes/reports) follow the theme.
 - Sidebar: the app's own rows (theme-coloured selection, approval badge); groups can't be folded.
 - Habits: one Progress graph for all habits; Dashboard Today timeline updates live; text fields in Settings → Agent
   no longer squeezed.

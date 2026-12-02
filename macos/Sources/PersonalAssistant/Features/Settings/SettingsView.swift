@@ -38,14 +38,21 @@ struct SettingsView: View {
 
     var body: some View {
         HSplitView {
-            List(selection: Binding(get: { page }, set: { if let p = $0 { page = p } })) {
-                ForEach(Page.groups, id: \.0) { title, pages in
-                    Section(title) {
-                        ForEach(pages) { p in Label(p.rawValue, systemImage: p.icon).tag(p) }
+            ScrollView {  // the app's own rows, so the selection follows the theme
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Page.groups, id: \.0) { title, pages in
+                        Text(title)
+                            .font(.caption.weight(.semibold)).foregroundStyle(Theme.textMuted)
+                            .padding(.horizontal, Space.sm)
+                            .padding(.top, title == Page.groups.first?.0 ? Space.xs : Space.md)
+                            .padding(.bottom, Space.xxs)
+                        ForEach(pages) { p in
+                            SidebarRow(title: p.rawValue, icon: p.icon, selected: page == p) { page = p }
+                        }
                     }
                 }
+                .padding(.horizontal, 10).padding(.vertical, Space.sm)
             }
-            .listStyle(.sidebar).themedScroll()
             .frame(minWidth: 200, idealWidth: 220, maxWidth: 260)
 
             Form {

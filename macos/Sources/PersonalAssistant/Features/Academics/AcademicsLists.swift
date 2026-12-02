@@ -583,6 +583,8 @@ struct GradeHistoryCard: View {
                             }
                         }
                     }
+                    .chartForegroundStyleScale(domain: inTerm.map { GradesChart.shortName($0.course) },
+                                               range: inTerm.indices.map { EventColor.series($0) })
                     .chartYScale(domain: max(0, (courses.flatMap(\.points).map { min($0.runningPercent, courses.count == 1 ? $0.percent : 100) }.min() ?? 0) - 10)...100)
                     .chartYAxis { AxisMarks(position: .leading) { v in AxisGridLine(); AxisValueLabel("\(v.as(Int.self) ?? 0)%") } }
                     .frame(height: 220)

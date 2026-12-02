@@ -85,13 +85,13 @@ struct DashboardView: View {
         let overdue = c?.overdue ?? 0
         return HStack(spacing: Space.md) {
             StatTile(value: "\(c?.open ?? 0)", label: "Open tasks", icon: "tray.full", color: Theme.accent)
-            StatTile(value: "\(c?.dueToday ?? 0)", label: "Due today", icon: "calendar.badge.clock", color: EventColor.palette[1])
+            StatTile(value: "\(c?.dueToday ?? 0)", label: "Due today", icon: "calendar.badge.clock", color: EventColor.purple)
             StatTile(value: "\(overdue)", label: "Overdue", icon: "exclamationmark.triangle",
                      color: overdue == 0 ? .secondary : Theme.warning)
             StatTile(value: habits.isEmpty ? "–" : "\(done)/\(habits.count)", label: "Habits today", icon: "flame",
                      color: Theme.success, progress: habits.isEmpty ? nil : Double(done) / Double(habits.count))
-            StatTile(value: hours(freeMin), label: "Free today", icon: "clock", color: EventColor.palette[11])
-            StatTile(value: "\(c?.completedThisWeek ?? 0)", label: "Done this week", icon: "checkmark.circle", color: EventColor.palette[4],
+            StatTile(value: hours(freeMin), label: "Free today", icon: "clock", color: EventColor.green)
+            StatTile(value: "\(c?.completedThisWeek ?? 0)", label: "Done this week", icon: "checkmark.circle", color: EventColor.teal,
                      note: week.flatMap { trend($0.tasksCompleted, $0.previousWeekTasksCompleted) })
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -237,7 +237,7 @@ struct DashboardView: View {
                 let shown = t.slices.filter { $0.minutes > 0 }
                 let colors = sliceColors(shown)
                 HStack(alignment: .top, spacing: 28) {
-                    DonutChart(slices: shown.map { .init(label: $0.label, value: Double($0.minutes), color: colors[$0.label] ?? .gray) },
+                    DonutChart(slices: shown.map { .init(label: $0.label, value: Double($0.minutes), color: colors[$0.label] ?? Theme.textMuted) },
                                center: hours(t.freeMinutes), centerLabel: "free", format: { hours(Int($0)) },
                                showLegend: false)
                         .frame(width: 140)
@@ -246,12 +246,12 @@ struct DashboardView: View {
                         ForEach(shown, id: \.label) { sl in
                             let share = Double(sl.minutes) / Double(max(1, t.totalMinutes))
                             HStack(spacing: Space.sm) {
-                                Circle().fill(colors[sl.label] ?? .gray).frame(width: 8, height: 8)
+                                Circle().fill(colors[sl.label] ?? Theme.textMuted).frame(width: 8, height: 8)
                                 Text(sl.label).font(.callout).lineLimit(1).frame(width: 190, alignment: .leading)
                                 GeometryReader { g in
                                     ZStack(alignment: .leading) {
                                         Capsule().fill(Color.secondary.opacity(0.12))
-                                        Capsule().fill(colors[sl.label] ?? .gray).frame(width: max(3, g.size.width * share))
+                                        Capsule().fill(colors[sl.label] ?? Theme.textMuted).frame(width: max(3, g.size.width * share))
                                     }
                                 }
                                 .frame(height: 6)
@@ -266,7 +266,7 @@ struct DashboardView: View {
                         Chart(days, id: \.self) { d in
                             BarMark(x: .value("Day", DayString.date(d.day) ?? .now, unit: .day),
                                     y: .value("Hours", Double(d.minutes) / 60))
-                                .foregroundStyle(colors[d.label] ?? .gray)
+                                .foregroundStyle(colors[d.label] ?? Theme.textMuted)
                                 .cornerRadius(2)
                         }
                         .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: AppTime.style(.dateTime.weekday(.narrow))) } }
@@ -292,9 +292,9 @@ struct DashboardView: View {
         var out: [String: Color] = [:]
         for sl in slices {
             switch sl.kind {
-            case "free": out[sl.label] = .green.opacity(0.75)
-            case "other": out[sl.label] = .gray
-            case "class": out[sl.label] = EventColor.palette[9]
+            case "free": out[sl.label] = EventColor.green.opacity(0.75)
+            case "other": out[sl.label] = Theme.textMuted
+            case "class": out[sl.label] = EventColor.blue
             default: out[sl.label] = EventColor.forTitle(sl.label)  // same colour as in the calendar
             }
         }
@@ -337,7 +337,7 @@ struct DashboardView: View {
                                 Spacer()
                                 Text("\(Int(g.progress))%").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                             }
-                            ProgressView(value: min(100, max(0, g.progress)), total: 100).tint(EventColor.palette[7])
+                            ProgressView(value: min(100, max(0, g.progress)), total: 100).tint(EventColor.indigo)
                             if let d = g.targetDate.flatMap(DayString.date) {
                                 Text("by \(AppTime.style(.dateTime.month(.abbreviated).day()).format(d))")
                                     .font(.caption2).foregroundStyle(.tertiary)

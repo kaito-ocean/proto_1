@@ -521,6 +521,37 @@ enum BottomBar {
     static let height: CGFloat = 56
 }
 
+extension View {
+    /// A selectable row in a page's list (Notes, chats, classes, Users, agent notes/reports). The app draws the
+    /// selection itself in the theme's accent (macOS would always use its system blue). Use in a List without a
+    /// `selection:` binding.
+    func selectableRow(_ selected: Bool, action: @escaping () -> Void) -> some View {
+        modifier(SelectableRow(selected: selected, action: action))
+    }
+}
+
+private struct SelectableRow: ViewModifier {
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(selected ? Theme.onAccent : Theme.textPrimary)
+            .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(selected ? Theme.accent : hovering ? Theme.hover : .clear,
+                        in: RoundedRectangle(cornerRadius: Radius.sm))
+            .contentShape(Rectangle())
+            .onTapGesture(perform: action)
+            .onHover { hovering = $0 }
+            .listRowInsets(EdgeInsets(top: 1, leading: Space.xs, bottom: 1, trailing: Space.xs))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
 /// One item in the main sidebar: icon + title, accent fill when selected, hover highlight, optional count badge.
 struct SidebarRow: View {
     let title: String

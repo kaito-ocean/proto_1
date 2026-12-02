@@ -200,7 +200,7 @@ private struct ReminderRow: View {
     private var color: Color {
         switch n.kind {
         case "task_overdue": Theme.warning
-        case "assignment_due": EventColor.palette[1]
+        case "assignment_due": EventColor.purple
         case "habit": Theme.success
         default: .accentColor
         }
