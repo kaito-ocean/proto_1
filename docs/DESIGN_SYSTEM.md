@@ -43,6 +43,8 @@ brighter phosphor versions of the same hues: `#6FA8FF · #34D1C4 · #6FDC8C · #
 #F472B6 · #8B8FFF · #A3E635`. Use the named colours (`EventColor.blue`…) or `EventColor.series(n)` for chart series
 (set `chartForegroundStyleScale` so Swift Charts doesn't pick its own colours). The meaning colours come from the same
 set: success = green, warning = orange, danger = red, info = blue.
+Reserved in calendar/schedule blocks: **green = free time**, **blue = sleep** (`EventColor.isSleep`), and red is never
+given to an activity automatically; other activities and classes use teal, amber, orange, purple, pink, indigo, lime.
 
 ## Typography (`Font`)
 | Style | Use |

@@ -294,7 +294,7 @@ struct DashboardView: View {
             switch sl.kind {
             case "free": out[sl.label] = EventColor.green.opacity(0.75)
             case "other": out[sl.label] = Theme.textMuted
-            case "class": out[sl.label] = EventColor.blue
+            case "class": out[sl.label] = EventColor.indigo
             default: out[sl.label] = EventColor.forTitle(sl.label)  // same colour as in the calendar
             }
         }

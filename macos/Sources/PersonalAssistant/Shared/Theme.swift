@@ -152,8 +152,15 @@ enum EventColor {
     /// In this order everywhere (series 1 is blue, 2 teal, …).
     static var palette: [Color] { [blue, teal, green, amber, orange, red, purple, pink, indigo, lime] }
 
-    /// Colours given to calendar activities automatically: the palette without red, which means "danger".
-    static var activityPalette: [Color] { [blue, teal, green, amber, orange, purple, pink, indigo, lime] }
+    /// Colours given to calendar activities automatically. Reserved and left out: red (means "danger"),
+    /// green (free time) and blue (sleep).
+    static var activityPalette: [Color] { [teal, amber, orange, purple, pink, indigo, lime] }
+
+    /// Sleep is always blue (Sleep Time, Sleep, Nap, Bedtime…; not "Time to prepare to sleep").
+    static func isSleep(_ title: String) -> Bool {
+        let t = title.lowercased().trimmingCharacters(in: .whitespaces)
+        return t.hasPrefix("sleep") || t.hasPrefix("nap") || t.hasPrefix("bedtime") || t == "night sleep"
+    }
 
     /// The palette colour for the n-th series of a chart (wraps around).
     static func series(_ n: Int) -> Color { palette[n % palette.count] }
@@ -166,6 +173,7 @@ enum EventColor {
 
     /// Stable across launches (unlike Swift's hashValue).
     static func forTitle(_ title: String) -> Color {
+        if isSleep(title) { return blue }
         let key = title.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: " ")
         var h: UInt64 = 1469598103934665603
         for b in key.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
@@ -178,8 +186,8 @@ enum EventColor {
     static func forCategory(_ c: String?) -> Color? {
         switch c?.lowercased() {
         case "study": orange
-        case "workout": green
-        case "class": blue
+        case "workout": lime
+        case "class": indigo
         case "personal": pink
         case "work": indigo
         default: nil
