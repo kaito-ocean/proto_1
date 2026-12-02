@@ -158,19 +158,38 @@ def _get(ctx: ToolContext, model, obj_id: int, label: str):
 
 
 def _task_row(ctx: ToolContext, t: Task) -> dict:
-    return {"id": t.id, "title": t.title, "due": ctx.fmt(t.due_at), "priority": t.priority.value,
-            "status": t.status.value, "overdue": bool(t.due_at and t.due_at < utcnow() and t.status != TaskStatus.completed),
+    due = (t.due_at.astimezone(ctx.tz).strftime("%a %b %-d") if t.due_at and t.due_has_time is False
+           else ctx.fmt(t.due_at))
+    return {"id": t.id, "title": t.title, "due": due, "priority": t.priority.value,
+            "status": t.status.value, "overdue": tasks_svc.overdue(t),
             **({"estimated_minutes": t.estimated_minutes} if t.estimated_minutes else {}),
             **({"minutes_worked": round(((t.tracked_seconds or 0) + (int((utcnow() - t.timer_started_at)
                 .total_seconds()) if t.timer_started_at else 0)) / 60)} if (t.tracked_seconds or t.timer_started_at) else {}),
-            **({"category": t.category} if t.category else {})}
+            **({"project": t.project.name} if t.project else {}),
+            **({"tags": t.tags} if t.tags else {}),
+            **({"repeats": t.repeat} if t.repeat else {}),
+            **({"subtasks": [{"id": x.id, "title": x.title, "done": x.done} for x in t.subtasks],
+                "subtasks_done": f"{sum(1 for x in t.subtasks if x.done)} of {len(t.subtasks)}"} if t.subtasks else {})}
+
+
+def _project_id(ctx: ToolContext, name: str | None, create: bool = True) -> int | None:
+    """A project by name (case-insensitive); a new one is made when asked for by a name that doesn't exist."""
+    if not name or not name.strip():
+        return None
+    pid = tasks_svc.project_for_category(ctx.db, name)
+    if pid is None and create:
+        pid = tasks_svc.create_project(ctx.db, name.strip()[:80]).id
+    return pid
 
 
 # ======================= tasks =======================
 
 class GetTasksArgs(ToolArgs):
     status: Literal["open", "overdue", "in_progress", "paused", "completed", "all"] = "open"
-    search: str | None = Field(default=None, description="Words to find in title/description")
+    view: Literal["inbox", "today", "upcoming"] | None = Field(
+        default=None, description="today = due today or overdue; upcoming = due later; inbox = not in a project")
+    project: str | None = Field(default=None, description="Only tasks in this To-Do project")
+    search: str | None = Field(default=None, description="Words to find in title/description/project/tags")
     due_within_days: int | None = Field(default=None, ge=0, le=365, description="Only tasks due within N days")
     limit: int = Field(default=20, ge=1, le=50)
 
@@ -178,7 +197,14 @@ class GetTasksArgs(ToolArgs):
 async def get_tasks(ctx: ToolContext, a: GetTasksArgs) -> dict:
     due_before = utcnow() + timedelta(days=a.due_within_days) if a.due_within_days is not None else None
     status = None if a.status == "all" else a.status
-    rows = tasks_svc.list_tasks(ctx.db, status=status, q=a.search, due_before=due_before, limit=a.limit)
+    pid = None
+    if a.project:
+        pid = _project_id(ctx, a.project, create=False)
+        if pid is None:
+            return {"tasks": [], "count": 0, "note": f"No project called “{a.project}”",
+                    "projects": [p["name"] for p in tasks_svc.projects(ctx.db)]}
+    rows = tasks_svc.list_tasks(ctx.db, status=status, q=a.search, due_before=due_before, limit=a.limit,
+                                view=a.view, project_id=pid, sort="smart" if a.view else "due_at")
     if a.search and not rows:  # exact phrase not found: try word matching
         pool = tasks_svc.list_tasks(ctx.db, status=status, due_before=due_before, limit=500)
         rows = _fuzzy(pool, lambda t: f"{t.title} {t.description or ''} {t.category or ''}", a.search, a.limit)
@@ -193,17 +219,35 @@ class CreateTaskArgs(ToolArgs):
     description: str | None = None
     category: str | None = None
     course_id: int | None = None
+    project: str | None = Field(default=None, description="To-Do project name, e.g. University; omit for Inbox")
+    subtasks: list[str] | None = Field(default=None, max_length=20, description="Checklist steps")
+    tags: list[str] | None = Field(default=None, max_length=10)
+    repeat: Literal["daily", "weekdays", "weekly", "monthly", "yearly"] | None = None
+    remind_minutes_before: int | None = Field(default=None, ge=0, le=10080)
+    date_only: bool = Field(default=False, description="True when the user gave a day but no time")
+
+
+def _due(ctx: ToolContext, due: datetime | None, date_only: bool) -> datetime | None:
+    if due is None or not date_only:
+        return due
+    return datetime.combine(due.date(), datetime.min.time(), tzinfo=due.tzinfo or ctx.tz)
 
 
 async def create_task(ctx: ToolContext, a: CreateTaskArgs) -> dict:
-    t = tasks_svc.create_task(ctx.db, TaskCreate(title=a.title, due_at=a.due, priority=a.priority,
-                                                 estimated_minutes=a.estimated_minutes, description=a.description,
-                                                 category=a.category, course_id=a.course_id))
+    t = tasks_svc.create_task(ctx.db, TaskCreate(
+        title=a.title, due_at=_due(ctx, a.due, a.date_only), priority=a.priority,
+        estimated_minutes=a.estimated_minutes, description=a.description, category=a.category, course_id=a.course_id,
+        project_id=_project_id(ctx, a.project), subtasks=a.subtasks or [], tags=a.tags,
+        due_has_time=False if (a.due and a.date_only) else None, repeat=a.repeat,
+        remind_minutes=a.remind_minutes_before))
     return {"created_task": _task_row(ctx, t)}
 
 
 def describe_create_task(ctx, a: CreateTaskArgs) -> str:
-    extra = [f"due {ctx.fmt(a.due)}" if a.due else None, f"{a.priority.value} priority" if a.priority != Priority.medium else None,
+    extra = [(f"due {a.due:%a %b %-d}" if a.date_only else f"due {ctx.fmt(a.due)}") if a.due else None,
+             f"{a.priority.value} priority" if a.priority != Priority.medium else None,
+             f"in {a.project}" if a.project else None, f"repeats {a.repeat}" if a.repeat else None,
+             f"{len(a.subtasks)} subtasks" if a.subtasks else None,
              f"~{a.estimated_minutes} min" if a.estimated_minutes else None]
     return f"Add task “{a.title}”" + (f" ({', '.join(x for x in extra if x)})" if any(extra) else "")
 
@@ -216,18 +260,45 @@ class UpdateTaskArgs(ToolArgs):
     status: TaskStatus | None = None
     estimated_minutes: int | None = Field(default=None, ge=1, le=1440)
     description: str | None = None
+    project: str | None = Field(default=None, description="Move to this project; \"Inbox\" removes it from one")
+    tags: list[str] | None = Field(default=None, max_length=10)
+    repeat: Literal["daily", "weekdays", "weekly", "monthly", "yearly", "none"] | None = None
+    remind_minutes_before: int | None = Field(default=None, ge=0, le=10080)
 
 
-def _task_patch(a: UpdateTaskArgs) -> TaskUpdate:
+def _task_patch(ctx: ToolContext, a: UpdateTaskArgs) -> TaskUpdate:
     data = a.model_dump(exclude_unset=True, exclude={"task_id"})
     if "due" in data:
         data["due_at"] = data.pop("due")
+        data["due_has_time"] = None
+    if "project" in data:
+        name = data.pop("project")
+        data["project_id"] = None if not name or name.strip().lower() == "inbox" else _project_id(ctx, name)
+    if "repeat" in data and data["repeat"] == "none":
+        data["repeat"] = None
+    if "remind_minutes_before" in data:
+        data["remind_minutes"] = data.pop("remind_minutes_before")
     return TaskUpdate(**data)
 
 
 async def update_task(ctx: ToolContext, a: UpdateTaskArgs) -> dict:
     _get(ctx, Task, a.task_id, "task")
-    return {"updated_task": _task_row(ctx, tasks_svc.update_task(ctx.db, a.task_id, _task_patch(a)))}
+    return {"updated_task": _task_row(ctx, tasks_svc.update_task(ctx.db, a.task_id, _task_patch(ctx, a)))}
+
+
+class AddSubtasksArgs(ToolArgs):
+    task_id: int
+    subtasks: list[str] = Field(min_length=1, max_length=20, description="Checklist steps to add")
+
+
+async def add_subtasks(ctx: ToolContext, a: AddSubtasksArgs) -> dict:
+    _get(ctx, Task, a.task_id, "task")
+    return {"updated_task": _task_row(ctx, tasks_svc.add_subtasks(ctx.db, a.task_id, a.subtasks))}
+
+
+def describe_add_subtasks(ctx, a: AddSubtasksArgs) -> str:
+    t = _get(ctx, Task, a.task_id, "task")
+    return f"Add {len(a.subtasks)} subtask{'s' if len(a.subtasks) != 1 else ''} to “{t.title}”: " + "; ".join(a.subtasks)
 
 
 def describe_update_task(ctx, a: UpdateTaskArgs) -> str:
@@ -710,6 +781,8 @@ TOOLS: dict[str, Tool] = {t.name: t for t in [
          UpdateTaskArgs, "write", update_task, describe_update_task),
     Tool("delete_task", "Propose deleting a task (user confirms).", TaskIdArgs, "write", delete_task, describe_delete_task,
          destructive=True),
+    Tool("add_subtasks", "Propose adding checklist steps (subtasks) to a task (user confirms). Needs task_id.",
+         AddSubtasksArgs, "write", add_subtasks, describe_add_subtasks),
     Tool("get_schedule", "Calendar for a date range: events, classes and free time.", GetScheduleArgs, "read", get_schedule,
          hide_when_google=True),
     Tool("create_event", "Propose adding a calendar event (user confirms).", CreateEventArgs, "write", create_event,
@@ -862,7 +935,7 @@ TOOL_PERMISSIONS: dict[str, tuple[Perm, Category | None]] = {
     "get_habit_progress": (A, Category.NOTES_PERSONAL),
     "search_notion": (A, Category.INTEGRATIONS), "get_notion_page": (A, Category.INTEGRATIONS),
     # changes: owner only
-    "create_task": (W, None), "update_task": (W, None), "delete_task": (W, None),
+    "create_task": (W, None), "update_task": (W, None), "delete_task": (W, None), "add_subtasks": (W, None),
     "create_event": (W, None), "create_note": (W, None),
     "create_assignment": (W, None), "update_assignment": (W, None),
     "create_course": (W, None), "update_course": (W, None),

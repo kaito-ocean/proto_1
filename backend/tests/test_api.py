@@ -44,7 +44,7 @@ def test_task_crud_and_filters(client):
     assert done["completed_at"] and not done["is_overdue"]
     assert client.get("/api/tasks?status=overdue").json() == []
 
-    assert client.delete(f"/api/tasks/{a['id']}").status_code == 204
+    assert client.delete(f"/api/tasks/{a["id"]}").json()["restore_id"]
     assert client.get(f"/api/tasks/{a['id']}").status_code == 404
 
 

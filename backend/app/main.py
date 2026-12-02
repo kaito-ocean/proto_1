@@ -145,6 +145,14 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
         init_db(db_url or f"sqlite:///{config.db_path}")
         from app.services import videos as videos_svc
         videos_svc.THUMB_DIR = config.data_dir / "videos"   # local thumbnail copies
+        try:
+            from app.services import tasks as tasks_svc
+            with SessionLocal() as db:
+                if moved := tasks_svc.migrate_categories(db):
+                    log.info("To-Do: moved %d categorised tasks into projects", moved)
+                tasks_svc.prune_deleted(db)
+        except Exception:  # never block startup on this
+            log.exception("To-Do project migration failed")
         app.state.llm = OllamaProvider()
         app.state.notion = notion.NotionState(config.notion_token, transport=notion_transport)
         app.state.google = GoogleAuth(transport=google_transport)

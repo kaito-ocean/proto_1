@@ -485,7 +485,7 @@ APP_READS = {"get_daily_summary", "get_tasks", "get_schedule", "get_calendar_eve
              "canvas_assignments", "canvas_calendar", "academic_workload", "list_telegram_groups", "get_group_messages"}
 APP_WRITES = {"create_task", "update_task", "create_event", "create_calendar_event", "update_calendar_event",
               "log_habit", "create_note", "create_goal", "update_goal", "create_notion_page", "update_notion_page",
-              "delete_task", "delete_calendar_event"}
+              "delete_task", "delete_calendar_event", "add_subtasks"}
 
 
 def _app_category(name: str, write: bool) -> str:

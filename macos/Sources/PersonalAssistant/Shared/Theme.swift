@@ -197,6 +197,13 @@ enum EventColor {
         return t.hasPrefix("sleep") || t.hasPrefix("nap") || t.hasPrefix("bedtime") || t == "night sleep"
     }
 
+    /// Palette colours by name (To-Do projects store the name, so they follow the theme).
+    static let names = ["blue", "teal", "green", "amber", "orange", "red", "purple", "pink", "indigo", "lime"]
+    static func named(_ name: String?) -> Color {
+        guard let name, let i = names.firstIndex(of: name) else { return blue }
+        return palette[i]
+    }
+
     /// The palette colour for the n-th series of a chart (wraps around).
     static func series(_ n: Int) -> Color { palette[n % palette.count] }
 

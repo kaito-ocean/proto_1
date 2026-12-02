@@ -115,9 +115,24 @@ def scan(db: Session, now: datetime | None = None) -> int:
             made += _add(db, "assignment_due", f"assignment_due:{a.id}:{a.due_at.isoformat()}",
                          f"{a.kind.capitalize()} due {_when(due, local_now)}: {a.title}", a.course_name, "school")
 
+    # To-Do reminders the user set on a task ("remind me 30 min before"; date-only tasks remind at 9:00 that day)
+    for t in db.scalars(select(Task).where(Task.status != TaskStatus.completed, Task.due_at.is_not(None),
+                                          Task.remind_minutes.is_not(None))):
+        base = t.due_at
+        if t.due_has_time is False:
+            base = datetime.combine(t.due_at.astimezone(tz).date(), time(9), tzinfo=tz).astimezone(now.tzinfo)
+        at = base - timedelta(minutes=t.remind_minutes or 0)
+        if at <= now < at + timedelta(hours=12):
+            when = (f"due {_when(t.due_at.astimezone(tz), local_now)}" if t.due_has_time is not False
+                    else "due today" if t.due_at.astimezone(tz).date() == today else "due soon")
+            made += _add(db, "task_reminder", f"task_reminder:{t.id}:{at.isoformat()}", f"Reminder: {t.title}",
+                         when[:1].upper() + when[1:], "tasks")
+
     if cfg.overdue_tasks:
         for t in db.scalars(select(Task).where(Task.status != TaskStatus.completed, Task.due_at.is_not(None),
                                               Task.due_at < now)):
+            if t.due_has_time is False and t.due_at + timedelta(days=1) > now:
+                continue  # due "today" with no time: not overdue until the day is over
             made += _add(db, "task_overdue", f"task_overdue:{t.id}:{t.due_at.isoformat()}",
                          f"Overdue: {t.title}", f"Was due {_when(t.due_at.astimezone(tz), local_now)}", "tasks")
 

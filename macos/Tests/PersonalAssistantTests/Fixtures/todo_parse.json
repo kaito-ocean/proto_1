@@ -1,0 +1,11 @@
+{
+  "priority": "high",
+  "project_id": 1,
+  "project": "University",
+  "tags": [],
+  "repeat": "weekly",
+  "repeat_every": null,
+  "due_at": "2026-12-04T01:00:00+00:00",
+  "due_has_time": null,
+  "title": "Essay"
+}

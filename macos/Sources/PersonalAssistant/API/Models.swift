@@ -5,7 +5,8 @@ import Foundation
 enum Priority: String, Codable, CaseIterable, Identifiable, Sendable {
     case low, medium, high, urgent
     var id: String { rawValue }
-    var label: String { rawValue.capitalized }
+    /// "medium" is stored for compatibility and shown as "Normal".
+    var label: String { self == .medium ? "Normal" : rawValue.capitalized }
     var rank: Int { Priority.allCases.firstIndex(of: self) ?? 0 }
 }
 
@@ -45,14 +46,42 @@ struct TaskItem: Codable, Identifiable, Hashable, Sendable {
     var timerStartedAt: Date? = nil
     var trackedSeconds: Int? = nil
     var firstStartedAt: Date? = nil
+    // To-Do List
+    var projectId: Int? = nil
+    var project: ProjectRef? = nil
+    var tags: [String]? = nil
+    var dueHasTime: Bool? = nil        // false: due on a day, no time
+    var position: Double? = nil
+    var `repeat`: String? = nil        // daily | weekdays | weekly | monthly | yearly
+    var repeatEvery: Int? = nil
+    var remindMinutes: Int? = nil
+    var subtasks: [Subtask]? = nil
 
     var isRunning: Bool { timerStartedAt != nil }
+    var isDone: Bool { status == .completed }
+    var isDateOnly: Bool { dueHasTime == false }
+    var steps: [Subtask] { subtasks ?? [] }
+    var stepsDone: Int { steps.filter(\.done).count }
     var hasTrackedTime: Bool { (trackedSeconds ?? 0) > 0 || timerStartedAt != nil }
 
     /// Seconds worked, counting the stretch that is running now (from the saved start time).
     func workedSeconds(at now: Date = .now) -> Int {
         (trackedSeconds ?? 0) + max(0, Int(now.timeIntervalSince(timerStartedAt ?? now)))
     }
+}
+
+struct ProjectRef: Codable, Hashable, Sendable {
+    var id: Int
+    var name: String
+    var icon: String?
+    var color: String?
+}
+
+struct Subtask: Codable, Identifiable, Hashable, Sendable {
+    var id: Int
+    var title: String
+    var done: Bool
+    var position: Double
 }
 
 struct TaskStats: Codable, Sendable {
@@ -94,6 +123,7 @@ struct TaskInput: Encodable, Sendable {
     var category: String?
     var status: TaskStatus = .notStarted
     var estimatedMinutes: Int?
+    var projectId: Int?
 
     // Encode nils explicitly so PATCH can clear a field (e.g. remove a due date).
     func encode(to encoder: Encoder) throws {
@@ -105,8 +135,9 @@ struct TaskInput: Encodable, Sendable {
         try c.encode(category, forKey: .category)
         try c.encode(status, forKey: .status)
         try c.encode(estimatedMinutes, forKey: .estimatedMinutes)
+        try c.encode(projectId, forKey: .projectId)
     }
-    enum CodingKeys: String, CodingKey { case title, description, dueAt, priority, category, status, estimatedMinutes }
+    enum CodingKeys: String, CodingKey { case title, description, dueAt, priority, category, status, estimatedMinutes, projectId }
 }
 
 struct Conversation: Codable, Identifiable, Hashable, Sendable {

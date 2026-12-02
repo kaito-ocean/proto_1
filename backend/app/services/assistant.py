@@ -47,7 +47,7 @@ CONVERSATION_CHANNEL = "assistant"
 NUDGE_KINDS = ("study", "canvas", "conflict")
 ASSISTANT_KINDS = ("briefing_morning", "briefing_evening", "checkin", "nudge_study", "nudge_canvas",
                    "nudge_conflict", "assistant_info", "academic_reminder", "academic_report")
-FORWARDED_REMINDERS = ("assignment_due", "task_overdue", "event_soon", "habit")
+FORWARDED_REMINDERS = ("assignment_due", "task_overdue", "task_reminder", "event_soon", "habit")
 BRIEFING_WINDOW = timedelta(hours=3)  # a briefing missed by more than this (Mac asleep, app closed) is skipped
 SKIP_PAUSE_AFTER = 5
 PAUSE_DAYS = 7

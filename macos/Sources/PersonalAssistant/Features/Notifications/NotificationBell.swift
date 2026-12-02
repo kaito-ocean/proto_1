@@ -190,6 +190,7 @@ private struct ReminderRow: View {
         switch n.kind {
         case "assignment_due": "graduationcap.fill"
         case "task_overdue": "exclamationmark.circle.fill"
+        case "task_reminder": "bell.fill"
         case "event_soon": "calendar"
         case "habit": "flame.fill"
         case "daily_plan": "sparkles"
@@ -200,6 +201,7 @@ private struct ReminderRow: View {
     private var color: Color {
         switch n.kind {
         case "task_overdue": Theme.warning
+        case "task_reminder": Theme.info
         case "assignment_due": EventColor.purple
         case "habit": Theme.success
         default: .accentColor

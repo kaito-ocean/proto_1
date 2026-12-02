@@ -1,209 +1,9 @@
 import SwiftUI
 
-enum TaskScope: String, CaseIterable, Identifiable {
-    case open = "Open", today = "Due today", week = "This week", overdue = "Overdue"
-    case inProgress = "In progress", paused = "Paused", completed = "Completed", all = "All"
-    var id: String { rawValue }
-}
-
-enum TaskSortOption: String, CaseIterable, Identifiable {
-    case dueAt = "due_at", priority = "-priority", newest = "-created_at", title = "title"
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .dueAt: "Due date"
-        case .priority: "Priority"
-        case .newest: "Newest"
-        case .title: "Title"
-        }
-    }
-}
-
-struct TasksView: View {
-    @Environment(\.api) private var api
-    @Environment(DataEvents.self) private var events
-
-    @State private var tasks: [TaskItem] = []
-    @State private var scope: TaskScope = .open
-    @State private var priority: Priority?
-    @State private var sort: TaskSortOption = .dueAt
-    @State private var search = ""
-    @State private var editing: TaskItem?
-    @State private var creating = false
-    @State private var error: String?
-    @State private var loading = false
-    @State private var stats: TaskStats?
-    @State private var deleting: TaskItem?
-
-    var body: some View {
-        VStack(spacing: 0) {
-            filterBar
-            VStack(alignment: .leading, spacing: Layout.gap) {
-            if let stats, stats.tasksTracked > 0 { statsBar(stats) }
-            if let error { ErrorBanner(message: error) { self.error = nil } }
-            if tasks.isEmpty && !loading {
-                EmptyState(icon: "checklist", title: search.isEmpty ? "No tasks here" : "No matching tasks",
-                           message: search.isEmpty ? "Add one with New Task, or press ⌘N from anywhere." : "Try other words or another filter.",
-                           actionTitle: search.isEmpty ? "New Task" : nil, action: { creating = true })
-                    .cardBackground()
-                Spacer(minLength: 0)
-            } else {
-                ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(tasks) { task in
-                        TaskRow(task: task, onToggle: { toggle(task) })
-                            .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
-                            .contentShape(Rectangle())
-                            .onTapGesture(count: 2) { editing = task }
-                            .contextMenu {
-                                Button("Edit…") { editing = task }
-                                Menu("Priority") {
-                                    ForEach(Priority.allCases) { p in Button(p.label) { update(task) { $0.priority = p } } }
-                                }
-                                Menu("Status") {
-                                    ForEach(TaskStatus.allCases) { s in Button(s.label) { update(task) { $0.status = s } } }
-                                }
-                                if task.hasTrackedTime && task.status != .completed {
-                                    Button("Reset Timer") { action(task, "reset-timer") }
-                                }
-                                Divider()
-                                Button("Delete…", role: .destructive) { deleting = task }
-                            }
-                        if task.id != tasks.last?.id { Divider().padding(.leading, Space.md) }
-                    }
-                }
-                .padding(.vertical, Space.xs)
-                .cardBackground()
-                }
-            }
-            }
-            .padding(.horizontal, Layout.page).padding(.bottom, Layout.page)
-        }
-        .navigationTitle("Tasks")
-        .task(id: reloadKey) { await load() }
-        .sheet(isPresented: $creating) { TaskEditor(task: nil) { events.tasksChanged() } }
-        .sheet(item: $editing) { task in TaskEditor(task: task) { events.tasksChanged() } }
-        .confirmDelete($deleting, title: { "Delete “\($0.title)”?" }) { delete($0) }
-    }
-
-    /// Time-tracking summary across all tasks.
-    private func statsBar(_ s: TaskStats) -> some View {
-        StatRow {
-            StatTile(value: DurationText.text(seconds: s.trackedSeconds), label: "Tracked in total", icon: "timer")
-            if let avg = s.averageSeconds {
-                StatTile(value: DurationText.text(seconds: avg), label: "Average per finished task", icon: "gauge.with.needle")
-            }
-            if s.withinEstimate + s.overEstimate > 0 {
-                let diff = s.actualMinutesTotal - s.estimatedMinutesTotal
-                StatTile(value: "\(s.withinEstimate)/\(s.withinEstimate + s.overEstimate)", label: "Within estimate",
-                         icon: "target", color: Theme.info,
-                         note: (diff > 0 ? "+" : diff < 0 ? "−" : "") + DurationText.text(seconds: abs(diff) * 60)
-                             + (diff > 0 ? " over estimates" : diff < 0 ? " saved" : " exactly on estimates"))
-            }
-            if s.completedOnTime + s.completedLate > 0 {
-                StatTile(value: "\(s.completedOnTime)/\(s.completedOnTime + s.completedLate)",
-                         label: "Finished before due", icon: "checkmark.circle", color: Theme.success)
-            }
-        }
-    }
-
-    private var filterBar: some View {
-        PageActions {
-            SearchField(prompt: "Search tasks", text: $search).frame(maxWidth: 220)
-            Picker("Show", selection: $scope) {
-                ForEach(TaskScope.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .frame(maxWidth: 200)
-            Picker("Priority", selection: $priority) {
-                Text("Any").tag(Priority?.none)
-                ForEach(Priority.allCases) { Text($0.label).tag(Priority?.some($0)) }
-            }
-            .frame(maxWidth: 170)
-            Picker("Sort", selection: $sort) {
-                ForEach(TaskSortOption.allCases) { Text($0.label).tag($0) }
-            }
-            .frame(maxWidth: 170)
-        } trailing: {
-            Text("\(tasks.count) task\(tasks.count == 1 ? "" : "s")").foregroundStyle(.secondary).font(.callout)
-            Button { creating = true } label: { Label("New Task", systemImage: "plus") }.primaryAction()
-        }
-    }
-
-    private var reloadKey: String { "\(scope)|\(String(describing: priority))|\(sort)|\(search)|\(events.tasksVersion)" }
-
-    private func load() async {
-        guard let api else { return }
-        if !search.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }  // debounce typing
-        if Task.isCancelled { return }
-        loading = true
-        defer { loading = false }
-        var q: [String: String?] = ["sort": sort.rawValue, "q": search.isEmpty ? nil : search,
-                                    "priority": priority?.rawValue]
-        let cal = AppTime.calendar
-        let iso = ISO8601DateFormatter()
-        switch scope {
-        case .open: q["status"] = "open"
-        case .overdue: q["status"] = "overdue"
-        case .inProgress: q["status"] = "in_progress"
-        case .paused: q["status"] = "paused"
-        case .completed: q["status"] = "completed"
-        case .all: break
-        case .today:
-            q["status"] = "open"
-            q["due_before"] = iso.string(from: cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: .now))!)
-        case .week:
-            q["status"] = "open"
-            q["due_before"] = iso.string(from: cal.date(byAdding: .day, value: 7, to: cal.startOfDay(for: .now))!)
-        }
-        do {
-            tasks = try await api.get("/tasks", query: q)
-            stats = try? await api.get("/tasks/stats")
-            error = nil
-        } catch is CancellationError {
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    /// Checkbox: complete (stops the timer and keeps the time) or reopen (back to Paused if time was tracked).
-    private func toggle(_ task: TaskItem) {
-        action(task, task.status == .completed ? "reopen" : "complete")
-    }
-
-    private func action(_ task: TaskItem, _ name: String) {
-        Task {
-            do {
-                let _: TaskItem = try await api!.post("/tasks/\(task.id)/\(name)", [String: String]())
-                events.tasksChanged()
-            } catch { self.error = error.localizedDescription }
-        }
-    }
-
-    private func update(_ task: TaskItem, change: (inout TaskInput) -> Void) {
-        var input = TaskInput(task)
-        change(&input)
-        Task {
-            do {
-                let _: TaskItem = try await api!.patch("/tasks/\(task.id)", input)
-                events.tasksChanged()
-            } catch { self.error = error.localizedDescription }
-        }
-    }
-
-    private func delete(_ task: TaskItem) {
-        Task {
-            do {
-                try await api!.delete("/tasks/\(task.id)")
-                events.tasksChanged()
-            } catch { self.error = error.localizedDescription }
-        }
-    }
-}
-
 extension TaskInput {
     init(_ t: TaskItem) {
         self.init(title: t.title, description: t.description, dueAt: t.dueAt, priority: t.priority,
-                  category: t.category, status: t.status, estimatedMinutes: t.estimatedMinutes)
+                  category: t.category, status: t.status, estimatedMinutes: t.estimatedMinutes, projectId: t.projectId)
     }
 }
 
@@ -217,7 +17,7 @@ struct TaskRow: View {
             Button(action: onToggle) {
                 Image(systemName: task.status == .completed ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(task.status == .completed ? Theme.success : .secondary)
+                    .foregroundStyle(task.status == .completed ? Theme.accent : .secondary)
             }
             .buttonStyle(.plain)
             .help(task.status == .completed ? "Reopen" : "Mark done")
@@ -239,7 +39,13 @@ struct TaskRow: View {
                     if task.status == .completed, task.hasTrackedTime {
                         TimeComparison(task: task, compact: true)
                     }
-                    if let c = task.category, !c.isEmpty { Text(c).foregroundStyle(.secondary) }
+                    if let p = task.project {
+                        HStack(spacing: Space.xs) {
+                            Circle().fill(EventColor.named(p.color)).frame(width: 7, height: 7)
+                            Text(p.name)
+                        }
+                        .foregroundStyle(.secondary)
+                    }
                 }
                 .font(.caption)
             }
@@ -352,6 +158,7 @@ struct TaskEditor: View {
     @State private var estimate = 60
     @State private var error: String?
     @State private var saving = false
+    @State private var projects: [TodoProject] = []
 
     var body: some View {
         Form {
@@ -366,7 +173,10 @@ struct TaskEditor: View {
             Picker("Status", selection: $input.status) {
                 ForEach(TaskStatus.allCases) { Text($0.label).tag($0) }
             }
-            TextField("Category", text: Binding($input.category, default: ""), prompt: Text("e.g. school, home"))
+            Picker("Project", selection: $input.projectId) {
+                Text("Inbox").tag(Int?.none)
+                ForEach(projects) { Text($0.name).tag(Int?.some($0.id)) }
+            }
             Toggle("Time estimate", isOn: $hasEstimate)
             if hasEstimate {
                 HStack {
@@ -395,6 +205,7 @@ struct TaskEditor: View {
                     .disabled(input.title.trimmingCharacters(in: .whitespaces).isEmpty || saving)
             }
         }
+        .task { projects = (try? await api?.get("/tasks/projects")) ?? [] }
         .onAppear {
             guard let task else { return }
             input = TaskInput(task)

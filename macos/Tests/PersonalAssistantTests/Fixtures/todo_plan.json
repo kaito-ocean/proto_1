@@ -1,0 +1,25 @@
+{
+  "blocks": [
+    {
+      "task_id": 1,
+      "title": "Finance homework",
+      "priority": "high",
+      "start_at": "2026-12-02T07:00:00-08:00",
+      "end_at": "2026-12-02T08:00:00-08:00",
+      "minutes": 60,
+      "estimated": true
+    },
+    {
+      "task_id": 2,
+      "title": "Buy milk",
+      "priority": "medium",
+      "start_at": "2026-12-02T08:05:00-08:00",
+      "end_at": "2026-12-02T08:35:00-08:00",
+      "minutes": 30,
+      "estimated": false
+    }
+  ],
+  "skipped": [],
+  "free_minutes": 900,
+  "summary": "2 tasks fit into your 15h 0m of free time."
+}

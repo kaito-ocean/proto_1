@@ -291,18 +291,29 @@ struct StatusBadge: View {
     }
 }
 
-struct PriorityBadge: View {
-    let priority: Priority
-
-    var color: Color {
-        switch priority {
-        case .low: Theme.textSecondary
-        case .medium: Theme.info
+extension Priority {
+    /// Low and Normal stay neutral; High is orange; red only for Urgent (and overdue dates).
+    var tint: Color {
+        switch self {
+        case .low: Theme.textMuted
+        case .medium: Theme.textSecondary
         case .high: Theme.warning
         case .urgent: Theme.danger
         }
     }
+    var icon: String {
+        switch self {
+        case .low: "arrow.down"
+        case .medium: "minus"
+        case .high: "exclamationmark"
+        case .urgent: "exclamationmark.2"
+        }
+    }
+}
 
+struct PriorityBadge: View {
+    let priority: Priority
+    var color: Color { priority.tint }
     var body: some View { StatusBadge(text: priority.label, color: color) }
 }
 
@@ -554,11 +565,14 @@ private struct SelectableRow: ViewModifier {
 }
 
 /// One item in the main sidebar: icon + title, accent fill when selected, hover highlight, optional count badge.
+/// `count` shows a plain muted number (item counts in a page's navigation column); `badge` is an attention pill.
 struct SidebarRow: View {
     let title: String
     let icon: String
     var selected = false
     var badge = 0
+    var count: Int? = nil
+    var iconColor: Color? = nil
     var action: () -> Void
     @State private var hovering = false
 
@@ -567,12 +581,17 @@ struct SidebarRow: View {
             HStack(spacing: Space.sm) {
                 Image(systemName: icon)
                     .font(.system(size: IconSize.regular))
-                    .foregroundStyle(selected ? Theme.onAccent : Theme.accent)
+                    .foregroundStyle(selected ? Theme.onAccent : iconColor ?? Theme.accent)
                     .frame(width: 20)
                 Text(title)
                     .fontWeight(selected ? .semibold : .regular)
                     .foregroundStyle(selected ? Theme.onAccent : Theme.textPrimary)
+                    .lineLimit(1)
                 Spacer(minLength: Space.xs)
+                if let count, count > 0 {
+                    Text("\(count)").font(.captionText.monospacedDigit())
+                        .foregroundStyle(selected ? Theme.onAccent.opacity(0.85) : Theme.textMuted)
+                }
                 if badge > 0 {
                     Text("\(badge)").font(.badge)
                         .padding(.horizontal, 6).padding(.vertical, 1)
@@ -683,4 +702,54 @@ struct TrailingSwitchStyle: ToggleStyle {
 
 extension ToggleStyle where Self == TrailingSwitchStyle {
     static var trailingSwitch: TrailingSwitchStyle { TrailingSwitchStyle() }
+}
+
+
+// MARK: - Undo toast
+
+/// A short message at the bottom of a page with an Undo button ("Completed “Essay” · Undo"). Disappears by itself.
+struct UndoToastData: Identifiable, Equatable {
+    let id = UUID()
+    let message: String
+    var icon: String = "checkmark.circle.fill"
+    let undo: (@MainActor () -> Void)?
+    static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+}
+
+struct UndoToast: View {
+    let data: UndoToastData
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: Space.md) {
+            Image(systemName: data.icon).foregroundStyle(Theme.accent)
+            Text(data.message).font(.callout).lineLimit(1)
+            if let undo = data.undo {
+                Button("Undo") { undo(); dismiss() }.tertiaryAction().keyboardShortcut("z", modifiers: .command)
+            }
+            IconButton(icon: "xmark", help: "Dismiss", action: dismiss).padding(-4)
+        }
+        .padding(.horizontal, Space.lg).padding(.vertical, Space.sm)
+        .background(Theme.elevated, in: Capsule())
+        .overlay(Capsule().strokeBorder(Theme.border))
+        .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
+        .task(id: data.id) {
+            try? await Task.sleep(for: .seconds(10))
+            if !Task.isCancelled { dismiss() }
+        }
+    }
+}
+
+extension View {
+    /// Shows `toast` at the bottom of the view.
+    func undoToast(_ toast: Binding<UndoToastData?>) -> some View {
+        overlay(alignment: .bottom) {
+            if let t = toast.wrappedValue {
+                UndoToast(data: t) { withAnimation(.snappy) { toast.wrappedValue = nil } }
+                    .padding(.bottom, Layout.page)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: toast.wrappedValue)
+    }
 }

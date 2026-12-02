@@ -1,0 +1,11 @@
+[
+  {
+    "id": 1,
+    "name": "University",
+    "icon": "graduationcap",
+    "color": "purple",
+    "position": 0.0,
+    "open_count": 1,
+    "done_count": 0
+  }
+]

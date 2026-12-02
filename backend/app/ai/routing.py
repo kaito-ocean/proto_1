@@ -23,8 +23,9 @@ GROUPS: dict[str, tuple[set[str], str]] = {
                        "update_event", "delete_event"},
                       r"\b(add|create|put|schedule|book|set up|plan|move|reschedul|postpone|shift|cancel|delete|"
                       r"remove|change|rename|extend|shorten|invite|repeat|every|добав|перенес|отмен|удал)"),
-    "tasks": ({"get_tasks", "create_task", "update_task", "delete_task"},
-              r"\b(task|to-?do|deadline|due|overdue|remind|finish|complet|done|priorit|задач|дедлайн)"),
+    "tasks": ({"get_tasks", "create_task", "update_task", "delete_task", "add_subtasks"},
+              r"\b(task|to-?do|deadline|due|overdue|remind|finish|complet|done|priorit|subtask|checklist|step|"
+              r"inbox|project|задач|дедлайн)"),
     "school": ({"get_school_assignments", "create_assignment", "update_assignment", "create_course", "update_course",
                 "delete_assignment", "delete_course"},
                r"\b(assignment|exam|course|class|homework|quiz|test|lecture|grade|semester|university|school|"

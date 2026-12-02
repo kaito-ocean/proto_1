@@ -92,7 +92,11 @@ reinstalling keeps it. Your Notion token (if any) is in the macOS Keychain.
   watched/unwatched, a thumbnail grid, change topic, Sort with AI, Refresh Details, remove, and Manage topics
   (rename, merge, delete). Clicking a video opens the original link in your browser. YouTube only for now.
 - **Habits:** a focus timer per habit; record what you did after each session; a progress log with totals.
-- **Tasks:** Start / Pause / Resume / Complete with a live timer; estimated vs actual time.
+- **To-Do List:** Inbox, Today (overview + Overdue / Priorities / Scheduled / Anytime), Upcoming agenda, All Tasks,
+  Completed, and Projects (icon + colour). Natural-language quick add (⇧⌘N, e.g. “Essay tomorrow 5pm !high
+  #university every week”), subtasks with progress, repeats, reminders, tags, search/filter/sort, drag to reorder,
+  undo, and a details panel with the timer and estimates. Local AI helpers suggest steps and priority, pick what to
+  do next and plan your day into free time — suggestions only.
 - **Settings:** AI model and connection test, weather (units °F/mph or °C/km/h, location, briefings), time zone,
   theme, Google Calendar, Canvas, Telegram, Daily Assistant (briefing times, check-in frequency), scheduling
   preferences, reminders, saved memories, data export/backup/restore, Notion

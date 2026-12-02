@@ -219,6 +219,45 @@ class Task(TimestampMixin, Base):
     timer_started_at: Mapped[datetime | None] = mapped_column(UTCDateTime())   # set while the timer runs
     tracked_seconds: Mapped[int | None] = mapped_column(Integer)                # finished stretches of work
     first_started_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    # To-Do List: project, tags, optional time, manual order, repeats, reminder
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("task_projects.id", ondelete="SET NULL"), index=True)
+    tags: Mapped[list | None] = mapped_column(JSON)
+    due_has_time: Mapped[bool | None] = mapped_column(Boolean)     # False: due on a day, no time (None = has time)
+    position: Mapped[float | None] = mapped_column(Float)          # manual order within a list
+    repeat: Mapped[str | None] = mapped_column(String(12))         # daily | weekdays | weekly | monthly | yearly
+    repeat_every: Mapped[int | None] = mapped_column(Integer)      # every N days/weeks/… (default 1)
+    remind_minutes: Mapped[int | None] = mapped_column(Integer)    # notify this many minutes before due (0 = at due)
+    project: Mapped[TaskProject | None] = relationship(lazy="joined")
+    subtasks: Mapped[list[TaskSubtask]] = relationship(cascade="all, delete-orphan", order_by="TaskSubtask.position",
+                                                      lazy="selectin")
+
+
+class TaskProject(TimestampMixin, Base):
+    """A To-Do list / project (University, Personal…) with an icon and a palette colour name."""
+    __tablename__ = "task_projects"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    icon: Mapped[str | None] = mapped_column(String(60))       # SF Symbol name
+    color: Mapped[str | None] = mapped_column(String(20))      # palette name: blue, teal, green, amber, …
+    position: Mapped[float | None] = mapped_column(Float)
+
+
+class TaskSubtask(Base):
+    __tablename__ = "task_subtasks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+    position: Mapped[float] = mapped_column(Float, default=0)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class DeletedTask(Base):
+    """A deleted task's full copy, kept for a day so Undo can bring it back."""
+    __tablename__ = "deleted_tasks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    deleted_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
 
 
 class Event(TimestampMixin, Base):

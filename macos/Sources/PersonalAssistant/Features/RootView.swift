@@ -70,7 +70,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
         case .assistant: "AI Assistant"
         case .agent: "Agent"
         case .schedule: "Calendar"
-        case .tasks: "Tasks"
+        case .tasks: "To-Do List"
         case .school: "School"
         case .academics: "Academics"
         case .notes: "Notes"
@@ -207,7 +207,7 @@ struct MainView: View {
         case .dashboard: DashboardView(openSection: { selection = $0 })
         case .assistant: ChatView()
         case .agent: AgentView()
-        case .tasks: TasksView()
+        case .tasks: TodoView()
         case .settings: SettingsView()
         case .schedule: ScheduleView()
         case .school: AcademicsView(openNote: { selectedNote = $0; selection = .notes }, startTab: .classes)

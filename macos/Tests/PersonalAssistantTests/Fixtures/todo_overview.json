@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-02",
+  "greeting": "Good afternoon",
+  "remaining_today": 1,
+  "high_priority_today": 1,
+  "overdue": 0,
+  "done_today": 0,
+  "next_deadline": "2026-12-02T13:22:10.804076Z",
+  "next_deadline_title": "Finance homework",
+  "week_done": 0,
+  "week_total": 1,
+  "counts": {
+    "inbox": 1,
+    "today": 1,
+    "upcoming": 0,
+    "all": 2,
+    "completed": 0
+  }
+}

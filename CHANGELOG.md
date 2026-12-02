@@ -1,5 +1,29 @@
 # Changelog
 
+## v3.6.0 — 2026-12-02
+**To-Do List (replaces Tasks).**
+- **Planning → To-Do List**: three parts — navigation (Inbox, Today, Upcoming, All Tasks, Completed, Projects with
+  counts), the list, and a details panel. Same task records as before; the AI chat and Telegram use them too.
+- **Today**: a slim overview (greeting, tasks left, high priority, overdue, next deadline, done today, week progress,
+  tracked time) and sections Overdue · Priorities · Scheduled Today · Anytime Today.
+- **Quick add** (⇧⌘N): type naturally — "Finance homework tomorrow 5pm !high #university every week" — with a live
+  preview; Enter adds, Esc cancels, Tab moves between fields; date, priority and project can also be picked.
+- **Projects** with icon and palette colour (old categories became projects; uncategorised tasks are in Inbox).
+  Create, edit, delete — deleting asks to keep the tasks (moved to Inbox) or delete them too.
+- **Subtasks** with "3 of 5" progress; finishing the last step completes the task, reopening a step reopens it.
+- **Repeating tasks** (daily, weekdays, weekly, monthly, yearly): completing one adds the next.
+- **Reminders** (at due time … 1 day before) as notifications on the Mac and Telegram.
+- Priorities Low / Normal / High / Urgent: neutral for Normal, orange for High, red only for Urgent and overdue.
+- Completion animation, **Undo** for completing, deleting and moving; reopen from Completed; right-click menu
+  (priority, due date, move, duplicate, complete, delete); drag to reorder in Inbox, All Tasks and projects.
+- Search across titles, notes, projects and tags; filters (priority, due, status); sort (smart, manual, due,
+  priority, newest, alphabetical). Upcoming is an agenda grouped by day.
+- **AI helpers (local, suggestions only):** Suggest Steps, Suggest Priority (falls back to simple rules when the AI
+  is off), What Next?, and Plan My Day (fits today's tasks into free time; "Add to Calendar" creates linked blocks).
+- Timer, estimates and time stats moved into the details panel and the overview.
+- Chat: tasks can be created in a project, with subtasks, tags, repeats and reminders; new "add subtasks" action;
+  "move to Inbox".
+
 ## v3.5.0 — 2026-12-02
 **Video library (watch later).**
 - New **Entertainment → Video** tab: thumbnail grid of saved YouTube videos with search, topic and subtopic filters,

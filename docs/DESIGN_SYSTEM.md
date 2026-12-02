@@ -103,6 +103,10 @@ The Dashboard is the one page with an in-page heading (greeting + date) instead 
 | `ListColumn` | Optional wrapper for list columns |
 | `.sheetTitle()`, `.confirmDelete()` | Sheet titles; delete confirmations |
 | `BottomBarButton` | Rows pinned to the bottom of a column |
+| `SidebarRow` | Navigation rows (main sidebar, a page's navigation column): `count:` plain muted number, `badge:` attention pill, `iconColor:` (e.g. a project's colour) |
+| `UndoToast` / `.undoToast($toast)` | Bottom message with Undo after completing, deleting or moving something; hides itself after 10 s |
+| `Priority.tint` | Priority colour: Low/Normal neutral, High orange (`warning`), Urgent red (`danger`) — red only for Urgent/overdue |
+| `EventColor.named(_:)` | Palette colour stored by name (To-Do projects), so it follows the theme |
 
 ## Buttons
 - One **primary** action per area (filled accent): "New Task", "New Event", "Save"… Title Case labels.
