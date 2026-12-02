@@ -25,7 +25,7 @@ struct DashboardView: View {
             VStack(alignment: .leading, spacing: Layout.gap) {
                 header
                 if let error { ErrorBanner(message: error) { self.error = nil } }
-                stats
+                TimelineView(.everyMinute) { _ in stats }  // "Free today" counts down live
                 WeatherCard(openSettings: {
                     UserDefaults.standard.set("Weather", forKey: "settingsPage")
                     openSection(.settings)
@@ -43,6 +43,13 @@ struct DashboardView: View {
         .sheet(item: $editingHabit) { HabitEditor(habit: $0) { events.dataChanged() } }
         .sheet(isPresented: $newTask) { TaskEditor(task: nil) { events.tasksChanged() } }
         .task(id: events.dataVersion) { await load() }
+        .task {  // keep today's data fresh while the Dashboard is open (new events, synced calendars, a new day)
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(120))
+                if Task.isCancelled { break }
+                await load()
+            }
+        }
         .task { telegram = try? await api?.get("/telegram/status") }
     }
 
@@ -92,7 +99,12 @@ struct DashboardView: View {
 
     // MARK: Today
 
+    /// Re-drawn every minute (now-line, "Now", free time left), without waiting for a reload.
     private var todayCard: some View {
+        TimelineView(.everyMinute) { _ in todayCardContent }
+    }
+
+    private var todayCardContent: some View {
         Card(title: "Today", icon: "calendar", fillHeight: true, actionTitle: "Calendar", action: { openSection(.schedule) }) {
             let items = summary?.schedule ?? []
             DayTimeline(items: items, free: summary?.freeSlots ?? [], day: .now)

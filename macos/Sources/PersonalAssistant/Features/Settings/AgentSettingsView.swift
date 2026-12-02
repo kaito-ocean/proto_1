@@ -167,7 +167,9 @@ struct AgentSettingsSection: View {
                     setInterests(s.discovery.interests.filter { $0 != removed })
                 }
                 HStack {
-                    TextField("Add an interest", text: $interest).onSubmit { addInterest(s) }
+                    TextField("Add an interest", text: $interest, prompt: Text("Add an interest, e.g. Space exploration"))
+                        .labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: .infinity)
+                        .onSubmit { addInterest(s) }
                     Button("Add") { addInterest(s) }.disabled(interest.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
@@ -425,7 +427,8 @@ private struct YouTubeKeySection: View {
     var body: some View {
         Section {
             HStack {
-                SecureField("YouTube Data API key", text: $key)
+                SecureField("YouTube Data API key", text: $key, prompt: Text("Paste your YouTube Data API key"))
+                    .labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: .infinity)
                 Button("Save") { Task { await save() } }.disabled(key.trimmingCharacters(in: .whitespaces).count < 20)
                 if configured {
                     Button("Remove", role: .destructive) { Task { await remove() } }
@@ -497,7 +500,8 @@ private struct BraveKeySection: View {
     var body: some View {
         Section {
             HStack {
-                SecureField("Brave Search API key (optional)", text: $key)
+                SecureField("Brave Search API key (optional)", text: $key, prompt: Text("Paste your Brave Search API key (optional)"))
+                    .labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: .infinity)
                 Button("Save") { Task { await save() } }.disabled(key.trimmingCharacters(in: .whitespaces).count < 10)
                 if configured { Button("Remove", role: .destructive) { Task { await remove() } } }
             }

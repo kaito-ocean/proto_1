@@ -112,15 +112,19 @@ struct MainView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
+                // Headings are plain, non-selectable rows (not Sections), so groups can never be folded away.
                 ForEach(SidebarItem.groups, id: \.0) { title, items in
-                    Section(title) {
-                        ForEach(items) { item in
-                            Label(item.title, systemImage: item.icon)
-                                // Explicit weight: inside sections macOS sometimes kept an old selection bold.
-                                .fontWeight(selection == item ? .semibold : .regular)
-                                .badge(item == .agent ? agentApprovals : 0)
-                                .tag(item)  // the tag must come last, or clicking a row doesn't select it
-                        }
+                    Text(title)
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .padding(.top, title == SidebarItem.groups.first?.0 ? 0 : Space.sm)
+                        .selectionDisabled()
+                        .listRowSeparator(.hidden)
+                    ForEach(items) { item in
+                        Label(item.title, systemImage: item.icon)
+                            // Explicit weight: macOS sometimes kept an old selection bold.
+                            .fontWeight(selection == item ? .semibold : .regular)
+                            .badge(item == .agent ? agentApprovals : 0)
+                            .tag(item)  // the tag must come last, or clicking a row doesn't select it
                     }
                 }
             }

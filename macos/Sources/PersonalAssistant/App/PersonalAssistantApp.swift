@@ -21,11 +21,13 @@ struct PersonalAssistantApp: App {
             CommandGroup(replacing: .newItem) {}
         }
         // Menu bar icon: the assistant keeps working when the window is closed (Settings → Daily Assistant).
-        MenuBarExtra("sudoAI", systemImage: "sparkles") {
+        MenuBarExtra {
             MenuBarContent()
                 .environment(delegate.backend)
                 .environment(delegate.events)
                 .environment(delegate.habitTimer)
+        } label: {
+            MenuBarIcon()
         }
     }
 }
@@ -34,18 +36,35 @@ struct PersonalAssistantApp: App {
 /// screen (which happened after relaunches) — and brings it to the front. False if there is none.
 @MainActor
 enum MainWindow {
+    /// SwiftUI's "open the main window" action, registered by the menu-bar icon (which always exists), so the
+    /// app can make a new window when none is open (Dock click, menu, launch with the window closed).
+    static var opener: (() -> Void)?
+
+    /// Bring the window forward, or open a new one if there's none.
+    static func show() {
+        if !bringToFront() { NSApp.activate(); opener?() }
+    }
+
     @discardableResult
     static func bringToFront() -> Bool {
         NSApp.activate()
-        let candidates = NSApp.windows.filter { w in
-            w.identifier?.rawValue.hasPrefix("main") == true || (w.canBecomeMain && !(w is NSPanel))
-        }
-        guard let w = candidates.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }) ?? candidates.first
+        // Only the real main window (SwiftUI names it "main-…"): helper windows (menu bar, status item) don't count,
+        // otherwise a reopen with no window open would "succeed" on an invisible window and show nothing.
+        guard let w = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true })
         else { return false }
         if w.isMiniaturized { w.deminiaturize(nil) }
         w.makeKeyAndOrderFront(nil)
         w.orderFrontRegardless()
         return true
+    }
+}
+
+/// The menu-bar icon. It exists for the whole life of the app, so it registers the window opener.
+private struct MenuBarIcon: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Image(systemName: "sparkles")
+            .onAppear { MainWindow.opener = { openWindow(id: "main") } }
     }
 }
 
@@ -56,7 +75,7 @@ private struct MenuBarContent: View {
 
     var body: some View {
         Button("Open sudoAI") {
-            if !MainWindow.bringToFront() { openWindow(id: "main") }
+            MainWindow.show()
         }
         if events.unreadReminders > 0 { Text("\(events.unreadReminders) unread reminders") }
         Divider()
@@ -84,7 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         // Make sure the window really appears on launch (it could be created without being put on screen).
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MainWindow.bringToFront() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MainWindow.show() }
         TitleBarDoubleClick.install()
         backend.onReady = { [events, notifier] api in
             await NotionSecrets.handOver(to: api)
@@ -102,7 +121,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Clicking the Dock icon: show the existing window (wherever it is); only make a new one if there's none.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        !MainWindow.bringToFront()
+        MainWindow.show()
+        return false
     }
 
     /// With "Keep running in the menu bar" on (default), closing the window leaves the assistant working.
