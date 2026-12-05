@@ -111,9 +111,8 @@ struct DashboardView: View {
         let due = s.taskCounts.dueToday, overdue = s.taskCounts.overdue
         if due > 0 { parts.append("\(due) task\(due == 1 ? "" : "s") due today") }
         if overdue > 0 { parts.append("\(overdue) overdue") }
-        if let next = s.schedule.first(where: { $0.startAt > .now && $0.allDay != true }) {
-            parts.append("next: \(next.title) at \(AppTime.time(next.startAt))")
-        }
+        let left = s.schedule.filter { $0.startAt > .now && $0.allDay != true && $0.transparent != true }.count
+        if left > 0 { parts.append("\(left) event\(left == 1 ? "" : "s") left") }
         if freeLeft >= 30 { parts.append("\(hours(freeLeft)) free") }
         guard !parts.isEmpty else { return nil }
         let line = parts.joined(separator: " · ")
@@ -130,7 +129,20 @@ struct DashboardView: View {
     private var todayCardContent: some View {
         Card(title: "Today", icon: "calendar", fillHeight: true, actionTitle: "Calendar", action: { openSection(.schedule) }) {
             let items = summary?.schedule ?? []
+            if let line = nowNextLine(items) {
+                Text(line).font(.rowTitle).lineLimit(1)
+            }
             DayTimeline(items: items, free: summary?.freeSlots ?? [], day: .now)
+            let overlaps = items.filter { !$0.conflictsWith.isEmpty && $0.endAt > .now && $0.allDay != true }.count
+            if overlaps > 0 {
+                Label("\(overlaps) upcoming events overlap", systemImage: "exclamationmark.triangle.fill")
+                    .font(.captionText).foregroundStyle(Theme.warning)
+            }
+            if let tip = summary?.nextAction?.tip {
+                Label(tip, systemImage: "lightbulb").font(.captionText).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .help("From your calendar's free time and the suggested next task")
+            }
             let upcoming = items.filter { $0.endAt > .now && $0.allDay != true }
             let earlier = items.count - upcoming.count
             if items.isEmpty {
@@ -168,23 +180,83 @@ struct DashboardView: View {
                         .labelStyle(.titleAndIcon)
                 }
             }
+            // Evening (or once today is over): a look at tomorrow.
+            if let t = summary?.tomorrow, isEvening || upcoming.isEmpty {
+                Divider()
+                HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                    Overline("Tomorrow")
+                    Text(tomorrowText(t)).font(.captionText).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
         }
     }
 
+    /// What to do: the suggested next task (with why), then today's priorities, each with one reason.
+    /// Tick to complete, ▶ to start its timer; everything else is in the To-Do List.
     private var prioritiesCard: some View {
         Card(title: "Today's priorities", icon: "bolt", fillHeight: true, actionTitle: "To-Do List", action: { openSection(.tasks) }) {
-            let items = summary?.priorities ?? []
-            if items.isEmpty {
+            if let n = summary?.nextAction { nextActionPanel(n) }
+            let items = (summary?.priorities ?? []).filter { $0.kind != "overlooked" }
+            let overlooked = (summary?.priorities ?? []).filter { $0.kind == "overlooked" }
+            if items.isEmpty && overlooked.isEmpty {
                 CardEmpty(icon: "checkmark.seal",
-                          text: (summary?.taskCounts.open ?? 0) == 0 ? "No open tasks." : "Nothing urgent. Nice work.")
+                          text: (summary?.taskCounts.open ?? 0) == 0 ? "No open tasks." : "Nothing urgent today. Nice work.")
             } else {
-                VStack(spacing: 6) {
-                    ForEach(items.prefix(5)) { task in
-                        TaskRow(task: task) { complete(task) }
-                        if task.id != items.prefix(5).last?.id { Divider() }
+                VStack(spacing: Space.xs + 2) {
+                    ForEach(items) { p in
+                        TaskRow(task: p.task, onToggle: { complete(p.task) }, reason: p.reason, reasonColor: reasonColor(p))
+                        if p.id != items.last?.id { Divider() }
+                    }
+                }
+                if !overlooked.isEmpty {
+                    Overline("Might be overlooked").padding(.top, Space.xs)
+                    ForEach(overlooked) { p in
+                        TaskRow(task: p.task, onToggle: { complete(p.task) }, reason: p.reason, reasonColor: Theme.info)
+                            .help("Important or due this week, but not changed for a while")
                     }
                 }
             }
+        }
+    }
+
+    private func nextActionPanel(_ n: NextAction) -> some View {
+        let task = summary?.priorities.first { $0.task.id == n.taskId }?.task
+        let running = task?.isRunning == true
+        return HStack(alignment: .top, spacing: Space.md) {
+            Image(systemName: running ? "timer" : "arrow.right.circle.fill")
+                .font(.system(size: IconSize.large)).foregroundStyle(Theme.accent)
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                Overline(running ? "Working on" : "Suggested next")
+                Text(n.title).font(.rowTitle).lineLimit(2)
+                Text(n.reason).font(.captionText).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: Space.sm)
+            if !running {
+                Button { act(n.taskId, "start") } label: { Label("Start", systemImage: "play.fill") }
+                    .primaryAction()
+                    .help("Start this task's timer")
+            }
+        }
+        .padding(Space.md)
+        .tintedPanel(Theme.accent, radius: Radius.md)
+    }
+
+    private func reasonColor(_ p: PriorityItem) -> Color {
+        switch p.kind {
+        case "overdue": Theme.danger
+        case "due_today": Theme.warning
+        case "in_progress": Theme.accent
+        case "high": p.task.priority.tint
+        default: Theme.info
+        }
+    }
+
+    private func act(_ id: Int, _ action: String) {
+        Task {
+            do {
+                let _: TaskItem = try await api!.post("/tasks/\(id)/\(action)", [String: String]())
+                events.tasksChanged()
+            } catch { self.error = error.localizedDescription }
         }
     }
 
@@ -463,6 +535,33 @@ struct DashboardView: View {
             return sum + max(0, Int(b.timeIntervalSince(max(a, .now)) / 60))
         }
     }
+
+    /// "Now: Gym · until 7:00 PM" or "Next: Shower in 42 min" (timed, busy items only).
+    private func nowNextLine(_ items: [ScheduleItem]) -> String? {
+        let timed = items.filter { $0.allDay != true && $0.transparent != true }.sorted { $0.startAt < $1.startAt }
+        if let cur = timed.first(where: { $0.startAt <= .now && $0.endAt > .now }) {
+            return "Now: \(cur.title) · until \(AppTime.time(cur.endAt))"
+        }
+        guard let next = timed.first(where: { $0.startAt > .now }) else { return nil }
+        let mins = Int(next.startAt.timeIntervalSince(.now) / 60)
+        return "Next: \(next.title) " + (mins < 1 ? "now" : mins < 180 ? "in \(hours(mins))" : "at \(AppTime.time(next.startAt))")
+    }
+
+    private func tomorrowText(_ t: TomorrowPreview) -> String {
+        var parts: [String] = []
+        if t.events == 0 {
+            parts.append("nothing scheduled")
+        } else {
+            var first = "\(t.events) event\(t.events == 1 ? "" : "s")"
+            if let title = t.firstEventTitle, let at = t.firstEventAt { first += ", first: \(title) at \(AppTime.time(at))" }
+            parts.append(first)
+        }
+        if t.tasksDue > 0 { parts.append("\(t.tasksDue) task\(t.tasksDue == 1 ? "" : "s") due") }
+        let text = parts.joined(separator: " · ")
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
+
+    private var isEvening: Bool { AppTime.calendar.component(.hour, from: .now) >= 17 }
 
     private func itemColor(_ item: ScheduleItem) -> Color {
         EventColor.of(item)

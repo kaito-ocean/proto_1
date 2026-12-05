@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased — Dashboard redesign, phase 2 (focus-time history)
+## Unreleased — Dashboard redesign, phase 3 (today overview)
+- **Suggested next** at the top of Today's priorities: one task, why it was picked (the To-Do List's "What next"
+  rules), and a Start button for its timer.
+- **Today's priorities** now say why each task is there: In progress · Overdue · 2 days · Due today 5:00 PM ·
+  Due tomorrow · Urgent / High priority. Each task once; tick to complete, ▶ for its timer.
+- **Might be overlooked**: at most one task that's important or due this week but hasn't been touched for 7+ days.
+- **Today** card: "Now: … until …" / "Next: … in 42 min", a warning when upcoming events overlap, and a tip when a
+  real free gap fits the suggested task ("You have 1 h 45 min free from 2:15 PM: a good time for …"). No gap that
+  fits, no tip.
+- **Tomorrow** preview in the evening (from 5 PM, or once today's events are over): events, the first one, tasks due.
+- The summary sentence mentions events left instead of repeating the next event.
+
 - **Focus sessions**: every stretch of a task timer (start → pause, complete, or another task started) is saved with
   its start and end, so focus time can be shown per day. The task's own total is unchanged. Deleting a task keeps
   its sessions; resetting its timer removes them (that time is declared not to count).

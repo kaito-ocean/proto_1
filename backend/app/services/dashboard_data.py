@@ -9,11 +9,12 @@ No academic information: every schedule item, task and weekly number passes thro
 """
 
 from datetime import date, datetime, timedelta
+from typing import Literal
 
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.db.models import TaskStatus, utcnow
+from app.db.models import Priority, Task, TaskStatus, utcnow
 from app.schemas.schedule import ScheduleItem
 from app.schemas.tasks import TaskOut
 from app.services import academic_filter
@@ -22,9 +23,10 @@ from app.services import analytics
 from app.services import habits as habits_svc
 from app.services import schedule as schedule_svc
 from app.services import settings as settings_svc
+from app.services import task_ai
 from app.services import tasks as tasks_svc
 from app.services.common import day_bounds, local_today, user_tz
-from app.services.dashboard import FreeSlot, HabitToday, needs_attention
+from app.services.dashboard import FreeSlot, HabitToday
 
 
 class DashboardTaskCounts(BaseModel):
@@ -44,6 +46,30 @@ class DashboardWeek(BaseModel):
     previous_week_tasks_completed: int
 
 
+PriorityKind = Literal["in_progress", "overdue", "due_today", "due_soon", "high", "overlooked"]
+
+
+class PriorityItem(BaseModel):
+    task: TaskOut
+    kind: PriorityKind
+    reason: str            # short, factual: "Overdue · 2 days", "Due today 5:00 PM", "Urgent", "Untouched for 9 days"
+
+
+class NextAction(BaseModel):
+    task_id: int
+    title: str
+    reason: str            # why this one, from the task's own facts
+    tip: str | None = None  # a free gap today that fits it, from the calendar (None if there isn't one)
+
+
+class TomorrowPreview(BaseModel):
+    date: date
+    events: int                      # busy, timed events (classes count, as anonymous "Busy")
+    first_event_title: str | None
+    first_event_at: datetime | None
+    tasks_due: int
+
+
 class DashboardData(BaseModel):
     date: date
     timezone: str
@@ -51,7 +77,9 @@ class DashboardData(BaseModel):
     schedule: list[ScheduleItem]
     free_slots: list[FreeSlot]
     task_counts: DashboardTaskCounts
-    priorities: list[TaskOut]
+    priorities: list[PriorityItem]
+    next_action: NextAction | None
+    tomorrow: TomorrowPreview
     habits: list[HabitToday]
     week: DashboardWeek
     focus_today: focus_svc.FocusToday   # real recorded time only
@@ -68,6 +96,98 @@ def task_counts(tasks, now: datetime, start: datetime, end: datetime, week_start
     )
 
 
+OVERLOOKED_AFTER = timedelta(days=7)
+PRIORITY_LIMIT = 6
+
+
+def _hm(dt: datetime, tz) -> str:
+    return dt.astimezone(tz).strftime("%-I:%M %p")
+
+
+def _span(minutes: int) -> str:
+    h, m = divmod(minutes, 60)
+    return f"{m} min" if not h else f"{h} h" if not m else f"{h} h {m} min"
+
+
+def classify(t: Task, now: datetime, end_today: datetime, tz) -> tuple[PriorityKind, str] | None:
+    """Why a task belongs in Today's priorities, or None if it doesn't. One reason each, most pressing first."""
+    if t.status == TaskStatus.in_progress:
+        return "in_progress", "In progress"
+    if tasks_svc.overdue(t, now):
+        days = (now.astimezone(tz).date() - t.due_at.astimezone(tz).date()).days
+        return "overdue", "Overdue" + (f" · {days} day{'s' if days != 1 else ''}" if days >= 1 else "")
+    if t.due_at and t.due_at < end_today:
+        return "due_today", "Due today" + (f" {_hm(t.due_at, tz)}" if t.due_has_time is not False else "")
+    if t.due_at and t.due_at < end_today + timedelta(days=1):
+        return "due_soon", "Due tomorrow" + (f" {_hm(t.due_at, tz)}" if t.due_has_time is not False else "")
+    if t.priority in (Priority.high, Priority.urgent):
+        return "high", "Urgent" if t.priority == Priority.urgent else "High priority"
+    return None
+
+
+_KIND_ORDER = {"in_progress": 0, "overdue": 1, "due_today": 2, "due_soon": 3, "high": 4}
+
+
+def priorities(tasks: list[Task], now: datetime, end_today: datetime, tz) -> list[PriorityItem]:
+    """Today's priorities: in progress, overdue, due today, due tomorrow, then high/urgent. Each task once.
+    Plus at most one "overlooked" task: high/urgent or with a due date this week, but untouched for a week."""
+    open_tasks = [t for t in tasks if t.status != TaskStatus.completed]
+    picked = []
+    for t in open_tasks:
+        c = classify(t, now, end_today, tz)
+        if c:
+            picked.append((c, t))
+    picked.sort(key=lambda ct: (_KIND_ORDER[ct[0][0]], -task_ai.RANK[ct[1].priority], ct[1].due_at or now))
+    out = [PriorityItem(task=TaskOut.model_validate(t), kind=k, reason=r) for (k, r), t in picked[:PRIORITY_LIMIT]]
+    shown = {i.task.id for i in out}
+    stale = [t for t in open_tasks if t.id not in shown and t.updated_at and now - t.updated_at >= OVERLOOKED_AFTER
+             and (t.priority in (Priority.high, Priority.urgent)
+                  or (t.due_at is not None and t.due_at < end_today + timedelta(days=7)))]
+    if stale:
+        t = min(stale, key=lambda x: x.updated_at)
+        days = (now - t.updated_at).days
+        out.append(PriorityItem(task=TaskOut.model_validate(t), kind="overlooked", reason=f"Untouched for {days} days"))
+    return out
+
+
+def next_action(tasks: list[Task], slots: list[tuple[datetime, datetime]], now: datetime, end_today: datetime,
+                tz) -> NextAction | None:
+    """The one task to do next (the same rules as the To-Do List's "What next"), and a free gap today that fits it."""
+    open_tasks = [t for t in tasks if t.status != TaskStatus.completed]
+    if not open_tasks:
+        return None
+    running = [t for t in open_tasks if t.status == TaskStatus.in_progress]
+    t = running[0] if running else min(open_tasks, key=lambda x: task_ai._score(x, now, end_today))
+    reason = "You've already started it." if running else task_ai._why(t, now, end_today, tz)
+    tip = None
+    if not running:
+        need = None
+        if t.estimated_minutes:
+            need = max(15, t.estimated_minutes - (t.tracked_seconds or 0) // 60)
+        for s, e in slots:
+            s = max(s, now)
+            free = int((e - s).total_seconds() // 60)
+            if free >= max(30, need or 30):
+                when = "now" if s <= now + timedelta(minutes=5) else f"from {_hm(s, tz)}"
+                tip = (f"You have {_span(free)} free {when}: a good time for “{t.title}”"
+                       + (f" (about {_span(need)} left)." if need else "."))
+                break
+    return NextAction(task_id=t.id, title=t.title, reason=reason, tip=tip)
+
+
+def tomorrow_preview(db: Session, tasks: list[Task], today: date, tz) -> TomorrowPreview:
+    d = today + timedelta(days=1)
+    s, e = day_bounds(d, tz)
+    items = [i for i in academic_filter.anonymize(schedule_svc.get_schedule(db, s, e, tz))
+             if schedule_svc.is_busy(i) and i.start_at >= s]
+    items.sort(key=lambda i: i.start_at)
+    first = items[0] if items else None
+    return TomorrowPreview(
+        date=d, events=len(items), first_event_title=first.title if first else None,
+        first_event_at=first.start_at if first else None,
+        tasks_due=sum(1 for t in tasks if t.status != TaskStatus.completed and t.due_at and s <= t.due_at < e))
+
+
 def build(db: Session) -> DashboardData:
     tz = user_tz(db)
     general = settings_svc.get_general(db)
@@ -76,8 +196,9 @@ def build(db: Session) -> DashboardData:
     now = utcnow()
 
     schedule = academic_filter.anonymize(schedule_svc.get_schedule(db, start, end, tz))
+    gaps = [(s, e) for s, e in schedule_svc.free_slots(schedule, today, tz) if e > now]
     slots = [FreeSlot(start_at=s.isoformat(), end_at=e.isoformat(), minutes=int((e - s).total_seconds() // 60))
-             for s, e in schedule_svc.free_slots(schedule, today, tz) if e > now]
+             for s, e in gaps]
 
     tasks = academic_filter.non_academic_tasks(tasks_svc.list_tasks(db, limit=1000))
     ws, _ = day_bounds(habits_svc.week_start(today, general.week_start), tz)
@@ -93,7 +214,9 @@ def build(db: Session) -> DashboardData:
     return DashboardData(
         date=today, timezone=general.timezone, generated_at=now, schedule=schedule, free_slots=slots,
         task_counts=task_counts(tasks, now, start, end, ws),
-        priorities=[TaskOut.model_validate(t) for t in needs_attention(tasks, now)],
+        priorities=priorities(tasks, now, end, tz),
+        next_action=next_action(tasks, gaps, now, end, tz),
+        tomorrow=tomorrow_preview(db, tasks, today, tz),
         habits=habits,
         week=DashboardWeek(start=w.start, end=w.end, days=w.days, tasks_completed=w.tasks_completed,
                            tasks_created=w.tasks_created, previous_week_tasks_completed=w.previous_week_tasks_completed),

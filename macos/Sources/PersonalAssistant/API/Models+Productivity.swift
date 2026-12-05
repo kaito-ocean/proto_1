@@ -409,10 +409,37 @@ struct DashboardData: Codable, Sendable {
     var schedule: [ScheduleItem]
     var freeSlots: [FreeSlot]
     var taskCounts: DashboardTaskCounts
-    var priorities: [TaskItem]
+    var priorities: [PriorityItem]
+    var nextAction: NextAction?
+    var tomorrow: TomorrowPreview
     var habits: [HabitToday]
     var week: DashboardWeek
     var focusToday: FocusToday
+}
+
+/// A task in Today's priorities with its one reason. kind: in_progress | overdue | due_today | due_soon | high | overlooked
+struct PriorityItem: Codable, Identifiable, Sendable {
+    var task: TaskItem
+    var kind: String
+    var reason: String
+    var id: Int { task.id }
+}
+
+/// The task to do next (same rules as the To-Do List's "What next"); `tip` names a real free gap today that fits it.
+struct NextAction: Codable, Hashable, Sendable {
+    var taskId: Int
+    var title: String
+    var reason: String
+    var tip: String?
+}
+
+/// Tomorrow at a glance (classes count only as anonymous "Busy").
+struct TomorrowPreview: Codable, Hashable, Sendable {
+    var date: String
+    var events: Int
+    var firstEventTitle: String?
+    var firstEventAt: Date?
+    var tasksDue: Int
 }
 
 /// Real recorded time today: finished task-timer stretches + recorded habit sessions. A running timer is reported

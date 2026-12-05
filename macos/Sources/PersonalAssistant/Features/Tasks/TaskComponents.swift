@@ -11,6 +11,8 @@ struct TaskRow: View {
     let task: TaskItem
     var onToggle: () -> Void
     var showTimer = true
+    var reason: String? = nil              // e.g. "Due today 5:00 PM" (Dashboard priorities); replaces "Overdue"
+    var reasonColor: Color = Theme.textSecondary
 
     var body: some View {
         HStack(spacing: 10) {
@@ -50,7 +52,11 @@ struct TaskRow: View {
                 .font(.caption)
             }
             Spacer()
-            if task.isOverdue { Text("Overdue").font(.caption2.weight(.semibold)).foregroundStyle(Theme.danger) }
+            if let reason {
+                StatusBadge(text: reason, color: reasonColor)
+            } else if task.isOverdue {
+                Text("Overdue").font(.caption2.weight(.semibold)).foregroundStyle(Theme.danger)
+            }
             if showTimer && task.status != .completed { TaskTimerControl(task: task) }
             PriorityBadge(priority: task.priority)
         }

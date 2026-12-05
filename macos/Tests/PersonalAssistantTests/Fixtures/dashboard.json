@@ -1,7 +1,7 @@
 {
   "date": "2026-12-05",
   "timezone": "UTC",
-  "generated_at": "2026-12-05T03:24:07.918517Z",
+  "generated_at": "2026-12-05T03:32:10.445161Z",
   "schedule": [
     {
       "id": "busy-0",
@@ -72,34 +72,51 @@
   },
   "priorities": [
     {
-      "id": 1,
-      "title": "Pay rent",
-      "description": null,
-      "due_at": null,
-      "priority": "urgent",
-      "category": null,
-      "status": "not_started",
-      "estimated_minutes": null,
-      "course_id": null,
-      "created_at": "2026-12-05T03:24:07.868464Z",
-      "updated_at": "2026-12-05T03:24:07.868467Z",
-      "completed_at": null,
-      "timer_started_at": null,
-      "tracked_seconds": null,
-      "first_started_at": null,
-      "project_id": null,
-      "project": null,
-      "tags": null,
-      "due_has_time": null,
-      "position": null,
-      "repeat": null,
-      "repeat_every": null,
-      "remind_minutes": null,
-      "subtasks": [],
-      "is_overdue": false,
-      "actual_seconds": 0
+      "task": {
+        "id": 1,
+        "title": "Pay rent",
+        "description": null,
+        "due_at": null,
+        "priority": "urgent",
+        "category": null,
+        "status": "not_started",
+        "estimated_minutes": null,
+        "course_id": null,
+        "created_at": "2026-12-05T03:32:10.408136Z",
+        "updated_at": "2026-12-05T03:32:10.408137Z",
+        "completed_at": null,
+        "timer_started_at": null,
+        "tracked_seconds": null,
+        "first_started_at": null,
+        "project_id": null,
+        "project": null,
+        "tags": null,
+        "due_has_time": null,
+        "position": null,
+        "repeat": null,
+        "repeat_every": null,
+        "remind_minutes": null,
+        "subtasks": [],
+        "is_overdue": false,
+        "actual_seconds": 0
+      },
+      "kind": "high",
+      "reason": "Urgent"
     }
   ],
+  "next_action": {
+    "task_id": 1,
+    "title": "Pay rent",
+    "reason": "Because it's urgent priority.",
+    "tip": "You have 2 h free from 7:00 AM: a good time for \u201cPay rent\u201d."
+  },
+  "tomorrow": {
+    "date": "2026-12-06",
+    "events": 0,
+    "first_event_title": null,
+    "first_event_at": null,
+    "tasks_due": 0
+  },
   "habits": [
     {
       "id": 1,
