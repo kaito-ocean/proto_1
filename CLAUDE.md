@@ -23,3 +23,17 @@ Local-first Mac app: SwiftUI front end (`macos/`) + FastAPI backend (`backend/`)
 - Never put secrets in chat or code; they live in the Keychain and are handed to the backend at launch.
 - Agent permissions are enforced in the backend (`backend/app/agent/permissions.py`), never only in prompts.
 - Commit messages end with the Co-Authored-By line; push only when asked.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues for kaito-ocean/sudoAI, used through the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default triage labels: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root, created only when a term or decision is settled. See `docs/agents/domain.md`.
