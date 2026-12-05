@@ -226,7 +226,7 @@ def test_reminder_forwarding_to_telegram(env):
     fwd = svc.TelegramForward()
     fwd.deliver(Notification(kind="task_overdue", title="Pay rent is overdue", dedupe_key="x"))
     fwd.deliver(Notification(kind="daily_plan", title="Plan your day", dedupe_key="y"))  # not forwarded
-    assert [t for t, _ in svc.OUTBOX.drain()] == ["🔔 <b>Pay rent is overdue</b>"]
+    assert [t for t, *_ in svc.OUTBOX.drain()] == ["🔔 <b>Pay rent is overdue</b>"]
     env.put("/api/assistant/settings", json={"telegram": False})
     fwd.deliver(Notification(kind="task_overdue", title="Again", dedupe_key="z"))
     assert svc.OUTBOX.drain() == []

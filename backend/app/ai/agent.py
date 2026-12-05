@@ -21,6 +21,7 @@ from app.services.common import user_tz
 from app.services.dashboard import today_summary
 from app.services.llm.base import LLMError, ModelOptions
 from app.services.openui import lang as openui_lang
+from app.services.openui import library as openui_library
 
 log = logging.getLogger(__name__)
 
@@ -202,7 +203,7 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
             prompt = system_prompt(general.timezone, memories=memories, user_name=general.user_name,
                                    topics=rule_topics(offered),
                                    google_calendar=bool(gcal is not None and gcal.auth.connected),
-                                   openui=principal.telegram_user_id is None)
+                                   openui=openui_library.enabled_for(principal))
         else:  # guests and group chats: no memories, no snapshot of the owner's day, nothing personal in the prompt
             prompt = guest_system_prompt(general.timezone, principal, owner_name=general.user_name)
         messages = [{"role": "system", "content": prompt}] + history

@@ -76,6 +76,7 @@ class AssistantSettings(BaseModel):
     nudge_conflict: bool = True
     deadline_hours: int = Field(default=48, ge=6, le=168)
     telegram: bool = True
+    telegram_pictures: bool = True  # briefings, reports and interactive replies also come as a picture
     desktop: bool = True
 
     @field_validator("morning_time", "evening_time", "checkin_start", "checkin_end", "quiet_start", "quiet_end")
@@ -196,9 +197,10 @@ class Outbox:
         self._q: deque = deque(maxlen=50)
         self._lock = threading.Lock()
 
-    def put(self, text_html: str, buttons=None) -> None:
+    def put(self, text_html: str, buttons=None, picture: dict | None = None) -> None:
+        """picture: a render request (openui.text.picture_request), drawn and sent after the text."""
         with self._lock:
-            self._q.append((text_html, buttons))
+            self._q.append((text_html, buttons, picture))
 
     def drain(self) -> list:
         with self._lock:
@@ -235,7 +237,7 @@ def assistant_conversation(db: Session) -> Conversation:
 
 
 def deliver(db: Session, kind: str, key: str, title: str, body: str, *, action: dict | None = None,
-            telegram: bool = True) -> Notification | None:
+            telegram: bool = True, picture: dict | None = None) -> Notification | None:
     """Bell + the 'Daily assistant' chat (with an optional proposed action) + Telegram. Deduplicated by key."""
     if db.scalar(select(Notification.id).where(Notification.dedupe_key == key)):
         return None
@@ -261,9 +263,19 @@ def deliver(db: Session, kind: str, key: str, title: str, body: str, *, action: 
         from app.channels.telegram.format import esc, md_to_html
         buttons = ([[{"text": "✅ Add", "callback_data": f"act:{pa.id}:c"},
                      {"text": "Skip", "callback_data": f"act:{pa.id}:x"}]] if pa else None)
-        OUTBOX.put(f"<b>{esc(title)}</b>\n{md_to_html(body)}", buttons)
+        from app.services.openui.lang import plain_text
+        OUTBOX.put(f"<b>{esc(title)}</b>\n{md_to_html(plain_text(body))}", buttons,
+                   picture=picture_for(db, picture, title))
     n.action_id = pa.id if pa else None  # (plain attribute, for callers that track suggestions)
     return n
+
+
+def picture_for(db: Session, tree: dict | None, title: str | None = None) -> dict | None:
+    """A picture request for Telegram, if pictures are on and there's something to draw."""
+    if not tree or not get_settings(db).telegram_pictures:
+        return None
+    from app.services.openui import text as openui_text
+    return openui_text.picture_request(db, tree, title)
 
 
 async def flush_telegram(app_state) -> int:
@@ -271,10 +283,15 @@ async def flush_telegram(app_state) -> int:
     bot = getattr(app_state, "telegram", None)
     if not items or bot is None:
         return 0
+    from app.services.openui import text as openui_text
     sent = 0
-    for text, buttons in items:
+    for text, buttons, picture in items:
         if await bot.send_owner(text, buttons):
             sent += 1
+            if picture:
+                png = await openui_text.render_png(picture)
+                if png:
+                    await bot.send_owner_photo(png)
     return sent
 
 
@@ -422,6 +439,43 @@ BRIEFING_PROMPT = (
     "'Focus:' giving a single concrete suggestion based on the facts. {extra}")
 
 
+def briefing_picture(db: Session, day: date, evening: bool) -> dict | None:
+    """The briefing as a picture (OpenUI tree, from live data): the day's events and the tasks that matter, and in
+    the evening a chart of tasks done this week."""
+    from app.services import insights
+    from app.services import schedule as schedule_svc
+    from app.services.openui import library
+    tz = user_tz(db)
+    s, e = day_bounds(day, tz)
+    now = utcnow()
+    items = [i for i in schedule_svc.get_schedule(db, s, e, tz) if not i.all_day and (evening or i.end_at > now)][:6]
+    tasks = [t for t in db.scalars(select(Task).where(Task.status != TaskStatus.completed, Task.due_at.is_not(None),
+                                                      Task.due_at < e).order_by(Task.due_at))][:4]
+    q = lambda x: json.dumps(str(x), ensure_ascii=False)
+    names, lines = [], []
+    if items:
+        names.append("evTitle")
+        lines.append(f'evTitle = TextContent({q("Tomorrow" if evening else "Today")}, "large")')
+        for n, i in enumerate(items):
+            names.append(f"e{n}")
+            lines.append(f"e{n} = EventCard({q(i.id)})")
+    if tasks:
+        names.append("tTitle")
+        lines.append(f'tTitle = TextContent({q("Due by tomorrow night" if evening else "Due today or overdue")}, "large")')
+        for n, t in enumerate(tasks):
+            names.append(f"t{n}")
+            lines.append(f"t{n} = TaskCard({t.id})")
+    if evening:
+        week = insights._show_source(db, "tasks_week")
+        if week:
+            names.append("week")
+            lines.append("week = " + week.split("c = ", 1)[1])
+    if not names:
+        return None
+    r = library.render(db, f"root = Stack([{', '.join(names)}])\n" + "\n".join(lines))
+    return r["tree"] if r["ok"] else None
+
+
 async def briefing(app_state, which: str, now: datetime | None = None, force: bool = False) -> dict | None:
     now = now or utcnow()
     with SessionLocal() as db:
@@ -456,7 +510,12 @@ async def briefing(app_state, which: str, now: datetime | None = None, force: bo
     title = "Good evening — your day in review" if evening else "Good morning — here's your day"
     key = f"briefing:{which}:{local.date().isoformat()}" + (f":{now.timestamp():.0f}" if force else "")
     with SessionLocal() as db:
-        n = deliver(db, f"briefing_{which}", key, title, text)
+        try:
+            picture = briefing_picture(db, day, evening)
+        except Exception:  # a picture must never stop the briefing
+            log.exception("Briefing picture failed")
+            picture = None
+        n = deliver(db, f"briefing_{which}", key, title, text, picture=picture)
         set_state(db, **{f"{which}_done": local.date().isoformat()})
         if evening and not force:
             academic_reports(db, local)

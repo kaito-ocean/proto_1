@@ -252,6 +252,19 @@ async def run_digest(app_state, db: Session, r: AgentSchedule, now: datetime) ->
     return f"Digest with {len(items)}"
 
 
+def report_picture(db: Session, findings: str | None) -> dict | None:
+    """The UI blocks of a report, drawn (for the Telegram picture)."""
+    from app.services.openui import lang, library
+    from app.services.openui.text import merge
+    trees = []
+    for kind, src in lang.split_reply(findings or ""):
+        if kind == "ui":
+            r = library.render(db, src)
+            if r["ok"]:
+                trees.append(r["tree"])
+    return merge(trees)
+
+
 def weekly_ui(db: Session, a: dict) -> str:
     """Charts from the real weekly numbers and cards for the open tasks due next (OpenUI; drawn by the app)."""
     from app.ai.tools import _week_charts
@@ -293,7 +306,8 @@ async def run_weekly(app_state, db: Session, r: AgentSchedule, now: datetime) ->
     db.commit()
     journal.log(db, category="analysis", action="Prepared the weekly report", status="completed",
                 outcome=f"Report {rep.id}: {len(done)} tasks completed, {len(disc)} discoveries")
-    notify.send(db, "agent_done", f"agent-weekly:{rep.id}", rep.title, findings[:800])
+    notify.send(db, "agent_done", f"agent-weekly:{rep.id}", rep.title, findings[:800],
+                picture=report_picture(db, rep.findings))
     return f"Report {rep.id}"
 
 

@@ -76,10 +76,16 @@ struct OpenUIContext: Sendable {
 }
 
 private struct OpenUIContextKey: EnvironmentKey { static let defaultValue = OpenUIContext() }
+private struct OpenUIPictureKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
     var openUI: OpenUIContext {
         get { self[OpenUIContextKey.self] }
         set { self[OpenUIContextKey.self] = newValue }
+    }
+    /// Drawn as a picture (Telegram): no buttons, since nothing can be tapped.
+    var openUIPicture: Bool {
+        get { self[OpenUIPictureKey.self] }
+        set { self[OpenUIPictureKey.self] = newValue }
     }
 }
 
@@ -224,6 +230,7 @@ private struct OpenUIBlock: View {
 
 struct OpenUINodeView: View {
     let node: OpenUINode
+    @Environment(\.openUIPicture) private var picture
 
     var body: some View {
         switch node.type {
@@ -240,7 +247,9 @@ struct OpenUINodeView: View {
                 .cardBackground()
         case "TextContent": textContent
         case "Buttons":
-            if node.props.direction == "column" {
+            if picture {
+                EmptyView()
+            } else if node.props.direction == "column" {
                 VStack(alignment: .leading, spacing: Space.sm) { children }
             } else {
                 FlowLayout(spacing: Space.sm) { children }
@@ -381,6 +390,7 @@ private struct OpenUIButton: View {
 
 private struct OpenUITaskCard: View {
     let task: TaskItem
+    @Environment(\.openUIPicture) private var picture
     @Environment(\.api) private var api
     @Environment(\.openUI) private var context
     @Environment(DataEvents.self) private var events
@@ -407,7 +417,7 @@ private struct OpenUITaskCard: View {
                 if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
             }
             Spacer(minLength: Space.sm)
-            if !done {
+            if !done && !picture {
                 IconButton(icon: "play.fill", help: "Start the timer") {
                     confirming = OpenUIAction(name: "StartTimer", args: .init(taskId: task.id),
                                               confirm: "Start the timer for “\(task.title)”?", changesData: true)
@@ -418,7 +428,9 @@ private struct OpenUITaskCard: View {
                                               confirm: "Mark “\(task.title)” as done?", changesData: true)
                 }
             }
-            IconButton(icon: "arrow.up.forward.square", help: "Open the To-Do List") { context.openSection(.tasks) }
+            if !picture {
+                IconButton(icon: "arrow.up.forward.square", help: "Open the To-Do List") { context.openSection(.tasks) }
+            }
         }
         .padding(Space.md)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -454,6 +466,7 @@ private struct OpenUITaskCard: View {
 
 private struct OpenUIEventCard: View {
     let item: ScheduleItem
+    @Environment(\.openUIPicture) private var picture
     @Environment(\.openUI) private var context
 
     var body: some View {
@@ -465,7 +478,9 @@ private struct OpenUIEventCard: View {
                     .font(.captionText).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: Space.sm)
-            IconButton(icon: "calendar", help: "Open the Calendar") { context.openSection(.schedule) }
+            if !picture {
+                IconButton(icon: "calendar", help: "Open the Calendar") { context.openSection(.schedule) }
+            }
         }
         .padding(Space.md)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -483,6 +498,7 @@ private struct OpenUIEventCard: View {
 private struct OpenUIChecklist: View {
     let title: String
     let items: [String]
+    @Environment(\.openUIPicture) private var picture
     @Environment(\.api) private var api
     @Environment(\.openUI) private var context
     @Environment(DataEvents.self) private var events
@@ -516,13 +532,13 @@ private struct OpenUIChecklist: View {
                 }
                 .buttonStyle(.plain)
             }
-            HStack {
+            if !picture { HStack {
                 Button { asking = true } label: { Label("Add to To-Do List", systemImage: "plus") }
                     .secondaryAction()
                     .disabled(remaining.isEmpty)
                 if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
             }
-            .padding(.top, Space.xs)
+            .padding(.top, Space.xs) }
         }
         .padding(Space.md)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -628,6 +644,15 @@ private struct OpenUIXYChart: View {
 
     private var names: [String] { series.map(\.name) }
 
+    /// Counts (whole numbers) get whole-number axis steps: no "1.5 tasks".
+    private var wholeStep: Double? {
+        let values = points.map(\.value)
+        guard !values.isEmpty, values.allSatisfy({ $0 == $0.rounded() }) else { return nil }
+        let top = stacked ? Dictionary(grouping: points, by: \.label).values.map { $0.reduce(0) { $0 + $1.value } }.max() ?? 0
+                          : values.max() ?? 0
+        return top <= 4 ? 1 : top <= 10 ? 2 : nil
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             Chart(points) { p in
@@ -648,7 +673,13 @@ private struct OpenUIXYChart: View {
             }
             .chartForegroundStyleScale(domain: names, range: names.indices.map { EventColor.series($0) })
             .chartXScale(domain: labels)
-            .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) }
+            .chartYAxis {
+                if let step = wholeStep {
+                    AxisMarks(position: .leading, values: .stride(by: step))
+                } else {
+                    AxisMarks(position: .leading, values: .automatic(desiredCount: 4))
+                }
+            }
             .modifier(AxisTitles(x: xLabel, y: yLabel))
             .chartLegend(series.count > 1 ? .visible : .hidden)
             .chartLegend(position: .bottom, alignment: .leading)

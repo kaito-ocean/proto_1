@@ -17,6 +17,7 @@
   "nudge_conflict": true,
   "deadline_hours": 48,
   "telegram": true,
+  "telegram_pictures": true,
   "desktop": true
  },
  "status": {

@@ -36,7 +36,8 @@ def _sent_today(db: Session) -> int:
 
 
 def send(db: Session, kind: str, key: str, title: str, body: str, priority: str = "normal",
-         buttons: list | None = None) -> Notification | None:
+         buttons: list | None = None, picture: dict | None = None) -> Notification | None:
+    """picture: an OpenUI tree to send as a picture after the Telegram text (if pictures are on)."""
     """Create the bell entry; push to Telegram only when priority/quiet hours/cap allow. Deduplicated by key."""
     s = agent_settings.get(db).notify
     push = priority == "urgent" or (priority == "normal" and not in_quiet(db) and _sent_today(db) < s.max_per_day)
@@ -53,7 +54,9 @@ def send(db: Session, kind: str, key: str, title: str, body: str, priority: str 
         a = assistant.get_settings(db)
         if a.telegram and (kind != "agent_approval" or s.telegram_approvals):
             from app.channels.telegram.format import esc, md_to_html
-            assistant.OUTBOX.put(f"🤖 <b>{esc(title)}</b>\n{md_to_html(body)}", buttons)
+            from app.services.openui.lang import plain_text
+            assistant.OUTBOX.put(f"🤖 <b>{esc(title)}</b>\n{md_to_html(plain_text(body))}", buttons,
+                                 picture=assistant.picture_for(db, picture, title))
     return n
 
 

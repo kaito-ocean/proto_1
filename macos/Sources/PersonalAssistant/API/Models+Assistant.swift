@@ -19,6 +19,7 @@ struct AssistantSettings: Codable, Sendable, Equatable {
     var nudgeConflict: Bool
     var deadlineHours: Int
     var telegram: Bool
+    var telegramPictures: Bool = true
     var desktop: Bool
 }
 

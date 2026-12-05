@@ -615,8 +615,10 @@ class Runner:
                     sources=sources[:10] or None, details=(f"Report {report.id}" if report else None))
         if task.origin not in ("schedule", "discovery"):
             if ok and s.notify.research_done and task.kind in ("research", "analysis"):
+                from app.agent.scheduler import report_picture
                 notify.send(db, "agent_done", f"agent-done:{task.id}", f"Research finished: {task.title}",
-                            openui_lang.plain_text(summary)[:600])
+                            openui_lang.plain_text(summary)[:600],
+                            picture=report_picture(db, report.findings) if report else None)
             elif not ok and s.notify.failures:
                 notify.send(db, "agent_failed", f"agent-failed:{task.id}", f"Agent couldn't finish: {task.title}",
                             summary[:600])

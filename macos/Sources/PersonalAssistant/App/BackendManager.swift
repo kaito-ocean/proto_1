@@ -94,6 +94,8 @@ final class BackendManager {
         env["SUDOAI_PARENT_PID"] = String(getpid())
         env["SUDOAI_DEV"] = launch.isDevelopment ? "1" : "0"
         env["PYTHONUNBUFFERED"] = "1"
+        // This app, run with --render-openui, draws Telegram pictures of interactive replies (see Main.swift).
+        if let exe = Bundle.main.executablePath { env["SUDOAI_RENDERER"] = exe }
         env.merge(launch.extraEnvironment) { _, new in new }
         p.environment = env
 

@@ -137,7 +137,7 @@ def test_checklist_wording_does_not_trigger_the_change_check():
     assert needs_nudge("I've added the task to your list.", proposed_any=False)
 
 
-def test_task_and_schedule_tools_suggest_cards_in_the_mac_app_only(c):
+def test_task_and_schedule_tools_suggest_cards_only_where_they_are_drawn(c):
     import asyncio
     from zoneinfo import ZoneInfo
     from app.ai.tools import GetScheduleArgs, GetTasksArgs, ToolContext, get_schedule, get_tasks
@@ -150,8 +150,13 @@ def test_task_and_schedule_tools_suggest_cards_in_the_mac_app_only(c):
         mac = ToolContext(db=db, tz=ZoneInfo("UTC"))
         assert f'TaskCard({t["id"]})' in asyncio.run(get_tasks(mac, GetTasksArgs()))["show_as"]
         assert 'EventCard("event-' in asyncio.run(get_schedule(mac, GetScheduleArgs()))["show_as"]
-        tg = ToolContext(db=db, tz=ZoneInfo("UTC"), principal=Principal(role=Role.SUPER_USER, telegram_user_id=5))
-        assert "show_as" not in asyncio.run(get_tasks(tg, GetTasksArgs()))
+        owner_tg = ToolContext(db=db, tz=ZoneInfo("UTC"), principal=Principal(role=Role.SUPER_USER, telegram_user_id=5))
+        assert "show_as" in asyncio.run(get_tasks(owner_tg, GetTasksArgs()))  # private chat: text + picture
+        group = ToolContext(db=db, tz=ZoneInfo("UTC"),
+                            principal=Principal(role=Role.SUPER_USER, telegram_user_id=5, group_chat_id=-100))
+        guest = ToolContext(db=db, tz=ZoneInfo("UTC"), principal=Principal(role=Role.READ_ONLY, telegram_user_id=6))
+        assert not library.enabled_for(group.principal) and not library.enabled_for(guest.principal)
+        assert "show_as" not in asyncio.run(get_tasks(group, GetTasksArgs()))
 
 
 def test_tables_follow_openui_columns(c):

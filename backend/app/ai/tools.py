@@ -80,8 +80,9 @@ class ToolArgs(BaseModel):
 
 
 def _ui(ctx: ToolContext) -> bool:
-    """The Mac app's chat draws interactive cards (OpenUI); Telegram doesn't (yet)."""
-    return ctx.principal.telegram_user_id is None
+    """Interactive cards (OpenUI): the Mac app and the owner's private Telegram chat (text plus a picture)."""
+    from app.services.openui.library import enabled_for
+    return enabled_for(ctx.principal)
 
 
 @dataclass

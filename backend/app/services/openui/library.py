@@ -134,6 +134,12 @@ numbers only from tool results. When a tool result has "show_as", copy those lin
 sense on its own (Telegram shows only the text)."""
 
 
+def enabled_for(principal) -> bool:
+    """Interactive replies: the Mac app, and the owner's private Telegram chat (sent as text plus a picture).
+    Never in groups or for other people."""
+    return principal.telegram_user_id is None or principal.private
+
+
 class RenderResult(dict):
     """{"ok": bool, "tree": node | None, "errors": [str]}"""
 

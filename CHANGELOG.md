@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — Interactive replies (OpenUI), phase 4: Telegram text and pictures
+- **Pictures in Telegram**, drawn by the Mac app itself (so they look exactly like the app's cards and charts,
+  without buttons): with the **morning briefing** (today's events, tasks due or overdue), the **evening briefing**
+  (tomorrow's events and tasks, tasks done this week), the **weekly report** and **Agent reports** that have cards
+  or charts. Settings → Daily Assistant → "Add pictures" switches them off. Needs sudoAI running (it always is when
+  the backend is); if a picture can't be drawn, the text still comes.
+- **Your private Telegram chat** can now get interactive replies too: cards become plain lines (☐ tasks with due
+  time and priority, 📅 events, checklists, tables, chart numbers) and the same cards follow as a picture. Ask for
+  "a chart of my week" or "a checklist for…" to get one. Groups and other people still get text only.
+- Card code never reaches Telegram or notifications any more; whole-number charts use whole-number steps.
+
 ## Unreleased — Fix: a card that stayed on "Building a card…"
 - When the model forgot to close its card block (seen with the 4B model on a donut chart, followed by stray
   `</parameter></function></tool_call>` tags), the finished reply kept showing "Building a card…". Finished

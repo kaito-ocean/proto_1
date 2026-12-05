@@ -4,6 +4,7 @@ The bot token is part of every request URL, so errors here never include the URL
 """
 
 import asyncio
+import json
 import logging
 from typing import Any
 
@@ -84,6 +85,28 @@ class TelegramClient:
                                reply_parameters={"message_id": reply_to, "allow_sending_without_reply": True}
                                if reply_to else None,
                                reply_markup={"inline_keyboard": buttons} if buttons else None)
+
+    async def send_photo(self, chat_id: int, png: bytes, caption: str | None = None,
+                         reply_to: int | None = None) -> dict:
+        """A picture (PNG bytes, uploaded). Caption: Telegram HTML, at most 1024 characters."""
+        data = {"chat_id": str(chat_id)}
+        if caption:
+            data.update(caption=caption[:1024], parse_mode="HTML")
+        if reply_to:
+            data["reply_parameters"] = json.dumps({"message_id": reply_to, "allow_sending_without_reply": True})
+        for attempt in range(2):
+            try:
+                r = await self._http.post("/sendPhoto", data=data, files={"photo": ("sudoai.png", png, "image/png")})
+                body = r.json()
+            except (httpx.TransportError, ValueError):
+                if attempt == 1:
+                    raise TelegramError("Couldn't send the picture to Telegram.")
+                await asyncio.sleep(2)
+                continue
+            if body.get("ok"):
+                return body.get("result")
+            raise TelegramError(f"Telegram: {body.get('description', 'error')}", r.status_code)
+        raise TelegramError("Couldn't send the picture to Telegram.")
 
     async def edit(self, chat_id: int, message_id: int, text: str, buttons: list[list[dict]] | None = None) -> None:
         await self.call("editMessageText", chat_id=chat_id, message_id=message_id, text=text, parse_mode="HTML",

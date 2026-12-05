@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-@main
 struct PersonalAssistantApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @AppStorage("appearance") private var appearance = Appearance.dark.rawValue

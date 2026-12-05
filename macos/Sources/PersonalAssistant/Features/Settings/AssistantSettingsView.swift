@@ -103,6 +103,11 @@ struct AssistantSettingsSection: View {
 
         // Delivery
         Toggle("Send to Telegram (needs the bot connected and you set as owner)", isOn: bind(\.telegram))
+        Toggle("Add pictures (briefings, weekly report, Agent reports, replies with cards or charts)",
+               isOn: bind(\.telegramPictures))
+            .disabled(state?.settings.telegram != true)
+            .padding(.leading, Space.lg)
+            .help("Drawn by this app, the same way the cards look here. Needs sudoAI to be running.")
         Toggle("Show Mac notifications", isOn: bind(\.desktop))
             .help(DesktopNotifier.available ? "macOS asks once whether sudoAI may show notifications."
                                             : "Available in the installed app.")
