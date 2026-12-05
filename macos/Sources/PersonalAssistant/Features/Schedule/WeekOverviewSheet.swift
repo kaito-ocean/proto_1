@@ -61,7 +61,7 @@ struct WeekOverviewSheet: View {
                     LabeledContent("Busiest day", value: d.calendar.busiestDay)
                     LabeledContent("Most free time", value: d.calendar.lightestDay)
                     if d.calendar.conflicts > 0 {
-                        Label("\(d.calendar.conflicts) overlapping event\(d.calendar.conflicts == 1 ? "" : "s")", systemImage: "exclamationmark.triangle")
+                        Label("^[\(d.calendar.conflicts) overlapping event](inflect: true)", systemImage: "exclamationmark.triangle")
                             .foregroundStyle(Theme.warning)
                     }
                     Chart(d.calendar.days) { day in
@@ -72,6 +72,11 @@ struct WeekOverviewSheet: View {
                     }
                     .chartForegroundStyleScale(["Busy": EventColor.indigo, "Free": EventColor.green])  // data palette; green = free time
                     .frame(height: 140)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Busy and free hours per day")
+                    .accessibilityValue(d.calendar.days.map {
+                        "\($0.weekday): \(DurationText.text(seconds: $0.busyMinutes * 60)) busy, \(DurationText.text(seconds: $0.freeMinutes * 60)) free"
+                    }.joined(separator: "; "))
                 } header: { Text(d.week) }
 
                 Section("Workload") {
@@ -84,7 +89,7 @@ struct WeekOverviewSheet: View {
                     Section("Due") {
                         ForEach(d.deadlines, id: \.self) { x in LabeledContent("\(x.title)\(x.course.map { " · \($0)" } ?? "")", value: x.due) }
                         ForEach(d.tasksDue, id: \.self) { x in LabeledContent(x.title, value: x.due) }
-                        ForEach(d.overdueTasks, id: \.self) { t in LabeledContent(t, value: "overdue").foregroundStyle(Theme.warning) }
+                        ForEach(d.overdueTasks, id: \.self) { t in LabeledContent(t, value: "Overdue").foregroundStyle(Theme.danger) }
                     }
                 }
 
@@ -94,29 +99,39 @@ struct WeekOverviewSheet: View {
                         HStack {
                             VStack(alignment: .leading, spacing: Space.xxs) {
                                 Text(s.for)
-                                Text(s.suggestedSlot.map { "\($0) · due \(s.due)" } ?? (s.note ?? "")).font(.caption).foregroundStyle(.secondary)
+                                Text(s.suggestedSlot.map { "\($0) · due \(s.due)" } ?? (s.note ?? "")).font(.captionText).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            if s.slotStart != nil { Button("Add…") { onAdd(s); dismiss() } }
+                            if s.slotStart != nil {
+                                Button("Add…") { onAdd(s); dismiss() }.accessibilityLabel("Add time for \(s.for)")
+                            }
                         }
                     }
                 } header: { Text("Suggested time") } footer: {
                     Text("Checked against your calendar and preferred hours. Add only what you want; free time is left free.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.captionText).foregroundStyle(.secondary)
                 }
             } else if let error {
-                ErrorBanner(message: error)
+                ErrorBanner(message: error, onRetry: { Task { await load() } })
             } else {
-                ProgressView()
+                LoadingState(text: "Looking at your week…")
             }
         }
         .formStyle(.grouped)
-        .frame(width: 560, height: 640)
+        .frame(width: SheetWidth.wide, height: 640)
         .sheetTitle("Week Overview")
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-        .task {
-            do { data = try await api?.get("/calendar/week-overview", query: ["start_date": DayString.from(start)]) }
-            catch { self.error = error.localizedDescription }
+        .task { await load() }
+    }
+
+    private func load() async {
+        guard let api else { return }
+        error = nil
+        do {
+            data = try await api.get("/calendar/week-overview", query: ["start_date": DayString.from(start)])
+        } catch is CancellationError {
+        } catch {
+            self.error = "Couldn’t load the week overview. Try again in a moment. (\(error.localizedDescription))"
         }
     }
 }

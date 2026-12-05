@@ -40,7 +40,7 @@ struct FindTimeSheet: View {
         Form {
             Section {
                 TextField("What for", text: $title, prompt: Text("e.g. Study finance, Gym"))
-                Stepper("Duration: \(durationText)", value: $minutes, in: 15...480, step: 15)
+                Stepper("Duration: \(DurationText.text(seconds: minutes * 60))", value: $minutes, in: 15...480, step: 15)
                 Picker("Kind", selection: $activity) {
                     Text("Anything (working hours)").tag("any")
                     Text("Study (study hours)").tag("study")
@@ -49,41 +49,48 @@ struct FindTimeSheet: View {
                 Picker("When", selection: $range) { ForEach(Range.allCases) { Text($0.rawValue).tag($0) } }
             }
             Section {
-                if loading { ProgressView() }
                 if let r = result {
-                    if r.slots.isEmpty { Text(r.note ?? "No free time found.").foregroundStyle(.secondary) }
+                    if r.slots.isEmpty {
+                        Text(r.note ?? "No free time found. Try a shorter duration or a longer range.").foregroundStyle(.secondary)
+                    }
                     ForEach(r.slots) { s in
+                        let when = "\(AppTime.date(s.start, weekday: true)), \(AppTime.time(s.start))–\(AppTime.time(s.end))"
                         HStack {
                             VStack(alignment: .leading, spacing: Space.xxs) {
-                                Text("\(AppTime.date(s.start, weekday: true)), \(AppTime.time(s.start))–\(AppTime.time(s.end))")
-                                Text(s.reasons.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                                Text(when)
+                                Text(s.reasons.joined(separator: " · ")).font(.captionText).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Button("Add…") { onPick(s, title, minutes); dismiss() }
+                                .accessibilityLabel("Add event, \(when)")
                         }
                     }
-                    if let note = r.note, !r.slots.isEmpty { Text(note).font(.caption).foregroundStyle(.secondary) }
+                    if let note = r.note, !r.slots.isEmpty { Text(note).font(.captionText).foregroundStyle(.secondary) }
                     if r.source == "cached" {
-                        Text("Google is unreachable: using the last synced events.").font(.caption).foregroundStyle(Theme.warning)
+                        Label("Couldn’t reach Google, so these use your last synced events.", systemImage: "exclamationmark.triangle")
+                            .font(.captionText).foregroundStyle(Theme.warning)
                     }
+                } else if error == nil {
+                    LoadingState(text: "Finding free time…")
                 }
             } header: {
-                Text("Suggestions")
+                HStack(spacing: Space.sm) {
+                    Text("Suggestions")
+                    if loading && result != nil { ProgressView().controlSize(.small).accessibilityLabel("Updating suggestions") }
+                }
             } footer: {
-                Text("Only time inside your preferred hours counts, with a buffer around other events. Change these in Settings → Scheduling.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text("Only time inside your preferred hours counts, with a buffer around other events. Change these in Settings › Scheduling.")
+                    .font(.captionText).foregroundStyle(.secondary)
             }
-            if let error { ErrorBanner(message: error) }
+            if let error {
+                ErrorBanner(message: error, onDismiss: { self.error = nil }, onRetry: { Task { await search() } })
+            }
         }
         .formStyle(.grouped)
-        .frame(width: 500, height: 520)
+        .frame(width: SheetWidth.form, height: 520)
         .sheetTitle("Find Time")
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         .task(id: "\(minutes)|\(activity)|\(range)") { await search() }
-    }
-
-    private var durationText: String {
-        minutes >= 60 ? String(format: "%g h", Double(minutes) / 60) : "\(minutes) min"
     }
 
     private func search() async {
@@ -101,11 +108,17 @@ struct FindTimeSheet: View {
         loading = true
         defer { loading = false }
         do {
-            result = try await api.get("/calendar/availability", query: [
+            let r: AvailabilityResult = try await api.get("/calendar/availability", query: [
                 "start_date": DayString.from(today), "end_date": DayString.from(end), "duration": String(minutes),
                 "activity": activity, "count": "5"])
+            result = r
             error = nil
+            // The list changes after each choice above; say so for VoiceOver.
+            let found = String(AttributedString(localized: "^[\(r.slots.count) suggestion](inflect: true)").characters)
+            AccessibilityNotification.Announcement(r.slots.isEmpty ? "No free time found" : found).post()
         } catch is CancellationError {
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t find free time. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 }

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Month view: 6-week grid, up to three items per day; click a day to open it.
+/// Month view: 6-week grid, up to three items per day ("N more" after that); click a day's number to open it.
 struct MonthGrid: View {
     let month: Date
     let items: [ScheduleItem]
@@ -21,8 +21,9 @@ struct MonthGrid: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 ForEach(days.prefix(7), id: \.self) { d in
-                    Text(AppTime.format(d, .dateTime.weekday(.abbreviated))).font(.caption).foregroundStyle(.secondary)
+                    Text(AppTime.format(d, .dateTime.weekday(.abbreviated))).font(.captionText).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
+                        .accessibilityHidden(true)  // each day says its own weekday
                 }
             }
             .padding(.bottom, Space.xs)
@@ -43,7 +44,7 @@ struct MonthGrid: View {
                 }
             }
         }
-        .padding(.horizontal)
+        .padding(.horizontal, Layout.page)
     }
 
     private func cell(_ day: Date) -> some View {
@@ -52,28 +53,41 @@ struct MonthGrid: View {
         let end = cal.date(byAdding: .day, value: 1, to: start)!
         let dayItems = items.filter { $0.startAt < end && $0.endAt > start }
             .sorted { ($0.isAllDay ? 0 : 1, $0.startAt) < ($1.isAllDay ? 0 : 1, $1.startAt) }
+        let today = cal.isDateInToday(day)
+        let dayName = (today ? "Today, " : "") + AppTime.longDate(day, year: !inMonth)
         return VStack(alignment: .leading, spacing: Space.xxs) {
+            // The day number opens the day: a click, Tab + Return, or VoiceOver (double-clicking the cell still works).
             Text(AppTime.format(day, .dateTime.day()))
-                .font(.callout.weight(cal.isDateInToday(day) ? .bold : .regular))
-                .foregroundStyle(cal.isDateInToday(day) ? Theme.onAccent : inMonth ? .primary : .secondary)
+                .font(.secondaryText.weight(today ? .bold : .regular))
+                .foregroundStyle(today ? Theme.onAccent : inMonth ? Theme.textPrimary : Theme.textSecondary)
                 .frame(width: 24, height: 24)
-                .background(cal.isDateInToday(day) ? Theme.accent : .clear, in: Circle())
+                .background(today ? Theme.accent : .clear, in: Circle())
+                .pressable("\(dayName), \(Self.itemCount(dayItems.count)). Open day") { onSelectDay(day) }
+                .help("Open \(AppTime.longDate(day, year: false))")
             ForEach(dayItems.prefix(3)) { item in
                 HStack(spacing: Space.xs) {
                     Circle().fill(color(item)).frame(width: 6, height: 6)
                     Text((item.isAllDay ? "" : AppTime.time(item.startAt) + " ") + item.title).lineLimit(1)
                 }
-                .font(.caption2)
-                .pressable((item.isAllDay ? "" : AppTime.time(item.startAt) + ", ") + item.title) { onSelect(item) }
+                .font(.smallText)
+                .foregroundStyle(inMonth ? Theme.textPrimary : Theme.textSecondary)
+                .pressable((item.isAllDay ? "" : AppTime.time(item.startAt) + ", ") + item.title
+                           + (item.isAllDay ? ", all day" : "") + ", " + AppTime.longDate(day, year: false)) { onSelect(item) }
+                .help(item.title)  // repeats a title the cell cuts off
             }
             if dayItems.count > 3 {
-                Text("+\(dayItems.count - 3) more").font(.caption2).foregroundStyle(.secondary)
+                Text("\(dayItems.count - 3) more").font(.smallText).foregroundStyle(.secondary)
+                    .pressable("\(dayItems.count - 3) more on \(AppTime.longDate(day, year: false)). Open day") { onSelectDay(day) }
             }
         }
         .padding(Space.xs)
-        .opacity(inMonth ? 1 : 0.55)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { onSelectDay(day) }
+    }
+
+    /// "1 item", "3 items" (the system's plural rules, for strings that aren't shown as `Text`).
+    static func itemCount(_ n: Int) -> String {
+        String(AttributedString(localized: "^[\(n) item](inflect: true)").characters)
     }
 
     private func color(_ item: ScheduleItem) -> Color {
@@ -105,7 +119,7 @@ struct GoogleEventDetailView: View {
                 if let r = detail.recurrenceText { LabeledContent("Repeats", value: r) }
                 LabeledContent("Calendar") {
                     HStack(spacing: Space.sm) {
-                        Circle().fill(Color(hex: detail.color)).frame(width: 8, height: 8)
+                        Circle().fill(Color(hex: detail.color)).frame(width: 8, height: 8).accessibilityHidden(true)
                         Text(detail.calendarName ?? detail.calendarId)
                     }
                 }
@@ -118,7 +132,7 @@ struct GoogleEventDetailView: View {
             if !detail.attendees.isEmpty {
                 Section("Guests") {
                     ForEach(detail.attendees, id: \.self) { a in
-                        LabeledContent(a.name ?? a.email ?? "Guest", value: (a.response ?? "").replacingOccurrences(of: "needsAction", with: "no reply"))
+                        LabeledContent(a.name ?? a.email ?? "Guest", value: Self.responseText(a.response))
                     }
                 }
             }
@@ -143,6 +157,17 @@ struct GoogleEventDetailView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// Google's reply codes in words.
+    static func responseText(_ r: String?) -> String {
+        switch r {
+        case "accepted": "Going"
+        case "declined": "Not going"
+        case "tentative": "Maybe"
+        case "needsAction", nil, "": "No reply"
+        case let other?: other.capitalized
         }
     }
 

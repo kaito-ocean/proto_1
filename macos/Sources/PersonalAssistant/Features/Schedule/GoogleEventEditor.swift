@@ -3,6 +3,7 @@ import SwiftUI
 /// Picks the right editor for a new event: Google Calendar when connected, otherwise "this Mac only".
 struct NewEventSheet: View {
     @Environment(\.api) private var api
+    @Environment(\.dismiss) private var dismiss
     let start: Date?
     var title: String = ""
     var durationMinutes: Int? = nil
@@ -18,7 +19,9 @@ struct NewEventSheet: View {
             } else if connected == false {
                 EventEditor(event: nil, start: start, onSaved: onSaved)
             } else {
-                ProgressView().frame(width: 460, height: 200)
+                LoadingState(text: "Checking your calendars…")
+                    .frame(width: SheetWidth.wide, height: 200)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             }
         }
         .task {
@@ -119,7 +122,7 @@ struct GoogleEventEditor: View {
                 }
                 if !conflicts.isEmpty {
                     Label("Overlaps: " + conflicts.joined(separator: ", "), systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(Theme.warning).font(.callout)
+                        .foregroundStyle(Theme.warning).font(.secondaryText)
                 }
             }
             if calendarId != Self.localCalendar {
@@ -128,12 +131,15 @@ struct GoogleEventEditor: View {
                         ForEach(Repeat.allCases.filter { $0 != .keep || detail?.recurrence != nil }) { Text($0.rawValue).tag($0) }
                     }
                     if repeatRule == .weekly {
-                        HStack {
-                            ForEach(0..<7, id: \.self) { i in
-                                Toggle(CourseMeeting.weekdayNames[i].prefix(2), isOn: Binding(
-                                    get: { weekdays.contains(i) },
-                                    set: { if $0 { weekdays.insert(i) } else { weekdays.remove(i) } }))
-                                .toggleStyle(.button)
+                        LabeledContent("On") {
+                            HStack {
+                                ForEach(0..<7, id: \.self) { i in
+                                    Toggle(CourseMeeting.weekdayNames[i].prefix(2), isOn: Binding(
+                                        get: { weekdays.contains(i) },
+                                        set: { if $0 { weekdays.insert(i) } else { weekdays.remove(i) } }))
+                                    .toggleStyle(.button)
+                                    .accessibilityLabel(CourseMeeting.weekdayNames[i])  // "Monday", not "Mo"
+                                }
                             }
                         }
                     }
@@ -141,7 +147,7 @@ struct GoogleEventEditor: View {
                         Toggle("Ends", isOn: $repeatEnds)
                         if repeatEnds { DatePicker("On", selection: $repeatUntil, displayedComponents: .date) }
                     }
-                    if isRecurring { Text(detail?.recurrenceText.map { "Currently: \($0)" } ?? "").font(.caption).foregroundStyle(.secondary) }
+                    if isRecurring { Text(detail?.recurrenceText.map { "Currently: \($0)" } ?? "").font(.captionText).foregroundStyle(.secondary) }
                     Picker("Reminder", selection: $reminder) {
                         Text("Calendar default").tag(-1)
                         Text("None").tag(0)
@@ -159,11 +165,11 @@ struct GoogleEventEditor: View {
                 if calendarId != Self.localCalendar {
                     TextField("Guests", text: $guests, prompt: Text("Email addresses, separated by commas"))
                     if !guests.trimmingCharacters(in: .whitespaces).isEmpty {
-                        Text("Google will email an invitation to each guest.").font(.caption).foregroundStyle(.secondary)
+                        Text("Google will email an invitation to each guest.").font(.captionText).foregroundStyle(.secondary)
                     }
                 }
             }
-            if let error { ErrorBanner(message: error) }
+            if let error { ErrorBanner(message: error, onDismiss: { self.error = nil }) }
         }
         .formStyle(.grouped)
         .frame(width: SheetWidth.wide)
@@ -183,18 +189,29 @@ struct GoogleEventEditor: View {
                 .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || saving)
             }
         }
-        .confirmationDialog("This is a repeating event", isPresented: $askScope) {
-            Button("Save for this event only") { Task { await save(scope: "this") } }
-            Button("Save for all events in the series") { Task { await save(scope: "series") } }
-        } message: { Text(repeatRule != .keep ? "Changing the repeat rule applies to the whole series." : "Which events should change?") }
-        .confirmationDialog("Delete “\(title)”?", isPresented: $confirmDelete) {
+        .confirmationDialog("Save changes to “\(title)”?", isPresented: $askScope, titleVisibility: .visible) {
+            // A new repeat rule always applies to the whole series, so "this event only" isn't offered then
+            // (it would quietly drop the new rule).
+            if repeatRule == .keep {
+                Button("Save This Event Only") { Task { await save(scope: "this") } }
+            }
+            Button("Save All Events in the Series") { Task { await save(scope: "series") } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(repeatRule != .keep ? "This event repeats. A new repeat rule changes the whole series."
+                                     : "This event repeats. Which events should change?")
+        }
+        .confirmationDialog("Delete “\(title)”?", isPresented: $confirmDelete, titleVisibility: .visible) {
             if isRecurring {
-                Button("Delete this event only", role: .destructive) { Task { await delete(scope: "this") } }
-                Button("Delete all events in the series", role: .destructive) { Task { await delete(scope: "series") } }
+                Button("Delete This Event Only", role: .destructive) { Task { await delete(scope: "this") } }
+                Button("Delete All Events in the Series", role: .destructive) { Task { await delete(scope: "series") } }
             } else {
                 Button("Delete", role: .destructive) { Task { await delete(scope: nil) } }
             }
-        } message: { Text("It's removed from Google Calendar\(detail?.attendees.isEmpty == false ? " and guests are notified" : "").") }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("It’s removed from Google Calendar\(detail?.attendees.isEmpty == false ? " and guests are notified" : ""). This can’t be undone.")
+        }
         .onAppear(perform: prefill)
         .onChange(of: startAt) { old, new in
             // Moving the start keeps the duration (but not while the sheet fills itself in).
@@ -321,7 +338,9 @@ struct GoogleEventEditor: View {
             }
             onSaved()
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t save “\(title)”. Check the details, then try again. (\(error.localizedDescription))"
+        }
     }
 
     private func delete(scope: String?) async {
@@ -331,7 +350,9 @@ struct GoogleEventEditor: View {
             let _: R = try await api.deleting("/calendar/events/\(d.ref)", query: ["scope": scope ?? nil])
             onSaved()
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t delete “\(title)”. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 
     private func checkConflicts() async {
