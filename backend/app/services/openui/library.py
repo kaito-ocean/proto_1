@@ -124,6 +124,15 @@ plan = Checklist("Evening plan", ["Finish the report draft", "30 min reading", "
 ```"""
 
 
+AGENT_PROMPT = """\
+Reports can show interactive UI. In finish.findings (only there) you may add ONE fenced ```openui-lang block after \
+the text, for things worth seeing: tasks (TaskCard(taskId)), calendar items (EventCard("id")), a comparison \
+(Table([Col("Option", [...]), Col("Cost", [...])])) or numbers (BarChart(labels, [Series("name", [numbers])]), \
+LineChart(...), PieChart(labels, values, title?)). Start with root = Stack([...]); one statement per line; ids and \
+numbers only from tool results. When a tool result has "show_as", copy those lines. The text must still make \
+sense on its own (Telegram shows only the text)."""
+
+
 class RenderResult(dict):
     """{"ok": bool, "tree": node | None, "errors": [str]}"""
 

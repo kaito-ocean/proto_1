@@ -25,7 +25,7 @@ async def dashboard(request: Request, db: Session = Depends(get_db)):
 @router.post("/dashboard/insights/refresh", response_model=insights_svc.InsightSet)
 async def refresh_insights(request: Request, db: Session = Depends(get_db)):
     """Ask the local AI for fresh insights now (falls back to the rule-based ones, with a note, if it can't)."""
-    return await insights_svc.refresh(request.app.state, db)
+    return insights_svc.with_ui(db, await insights_svc.refresh(request.app.state, db))
 
 
 @router.get("/dashboard/productivity", response_model=productivity_svc.Productivity)

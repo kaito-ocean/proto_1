@@ -1,0 +1,57 @@
+{
+  "source": "rules",
+  "generated_at": "2026-12-05T07:09:04.274098Z",
+  "slot": null,
+  "model": null,
+  "items": [
+    {
+      "text": "1 overdue task waiting.",
+      "why": "The oldest is \u201cRenew passport\u201d, due Wed 02 Dec.",
+      "kind": "attention",
+      "show": "overdue_tasks",
+      "ui": {
+        "type": "Stack",
+        "props": {
+          "direction": "column"
+        },
+        "children": [
+          {
+            "type": "TaskCard",
+            "props": {
+              "task": {
+                "id": 4,
+                "title": "Renew passport",
+                "description": null,
+                "due_at": "2026-12-02T07:09:04.182484Z",
+                "priority": "medium",
+                "category": null,
+                "status": "not_started",
+                "estimated_minutes": null,
+                "course_id": null,
+                "created_at": "2026-12-05T07:09:04.183263Z",
+                "updated_at": "2026-12-05T07:09:04.183263Z",
+                "completed_at": null,
+                "timer_started_at": null,
+                "tracked_seconds": null,
+                "first_started_at": null,
+                "project_id": null,
+                "project": null,
+                "tags": null,
+                "due_has_time": null,
+                "position": null,
+                "repeat": null,
+                "repeat_every": null,
+                "remind_minutes": null,
+                "subtasks": [],
+                "is_overdue": true,
+                "actual_seconds": 0
+              }
+            },
+            "children": []
+          }
+        ]
+      }
+    }
+  ],
+  "note": null
+}

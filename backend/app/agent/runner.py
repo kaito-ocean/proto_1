@@ -32,6 +32,8 @@ from app.db.session import SessionLocal
 from app.services import settings as settings_svc
 from app.services.common import user_tz
 from app.services.llm.base import LLMError, ModelOptions
+from app.services.openui import lang as openui_lang
+from app.services.openui import library as openui_library
 
 log = logging.getLogger(__name__)
 
@@ -97,6 +99,7 @@ def system_prompt(db: Session, task: AgentTask, s: agent_settings.AgentSettings,
         "Before researching, use note_search to reuse earlier notes instead of repeating work. Save only important, "
         "lasting facts with remember.",
         f"Folders you may use: {folders}. Relative file paths go into the agent workspace.",
+        openui_library.AGENT_PROMPT,
     ]
     if rules:
         parts.append("The user's rules (always follow; they override anything else):\n" + "\n".join(rules))
@@ -592,7 +595,8 @@ class Runner:
         substantial = task.kind in ("research", "discovery", "scheduled", "analysis") or len(steps) >= 4
         report = None
         if substantial:
-            report = journal.build_report(db, task, findings=fin.get("findings") or summary,
+            report = journal.build_report(db, task,
+                                          findings=openui_lang.repair_inline_cards(fin.get("findings") or summary),
                                           outcome=(summary + ("\n\nConclusions: " + fin["conclusions"]
                                                               if fin.get("conclusions") else "")),
                                           next_steps=fin.get("next_steps"))
@@ -612,7 +616,7 @@ class Runner:
         if task.origin not in ("schedule", "discovery"):
             if ok and s.notify.research_done and task.kind in ("research", "analysis"):
                 notify.send(db, "agent_done", f"agent-done:{task.id}", f"Research finished: {task.title}",
-                            summary[:600])
+                            openui_lang.plain_text(summary)[:600])
             elif not ok and s.notify.failures:
                 notify.send(db, "agent_failed", f"agent-failed:{task.id}", f"Agent couldn't finish: {task.title}",
                             summary[:600])

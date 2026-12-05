@@ -314,6 +314,6 @@ def build(db: Session) -> DashboardData:
                            tasks_created=w.tasks_created, previous_week_tasks_completed=w.previous_week_tasks_completed),
         focus_today=focus_svc.today(db),
         time_today=analytics.time_breakdown(db, "today", hide_academic=True),
-        insights=insights_svc.current(db),
+        insights=insights_svc.with_ui(db, insights_svc.current(db)),
         agent_activity=insights_svc.agent_activity(db),
     )

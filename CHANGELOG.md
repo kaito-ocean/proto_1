@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — Interactive replies (OpenUI), phase 3: Agent reports and Dashboard insights
+- **Dashboard insights** can show what they're about: "Show the tasks" under an overdue-tasks insight opens task
+  cards (complete, start a timer), "Show tomorrow" opens tomorrow's events and tasks, "Show the chart" opens a bar
+  chart (tasks done or focus hours per day vs last week) or a donut (when tasks get done). The AI only picks what
+  to show; the app builds it from your live data, never with anything academic. Nothing to show = no link.
+- **Agent reports**: the weekly report now has charts from the real weekly numbers and cards for the tasks due in
+  the next 7 days. The agent's own reports can include cards, tables and charts too; when a small model writes
+  "TaskCard(3)" in plain words, the app turns it into a real card. Research notes show them as well.
+- Telegram and notifications only ever get the text of a report (cards come in phase 4). Copy copies the text.
+- Buttons that would ask the AI are hidden outside the chat (there's nobody to ask there).
+
 ## Unreleased — Interactive replies (OpenUI), phase 2: tables and charts
 - The AI Assistant can now answer with **tables** (OpenUI's `Table` / `Col`: bold header, numbers right-aligned)
   and **charts**: bar (grouped or stacked), line and donut charts with a legend of values and percentages.

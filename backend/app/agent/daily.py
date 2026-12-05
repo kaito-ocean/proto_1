@@ -43,7 +43,7 @@ def analyze(db: Session, days: int = 7, now: datetime | None = None) -> dict:
                           "hours_left": round((a.due_at - now).total_seconds() / 3600, 1)})
     for t in db.scalars(select(Task).where(Task.status != TaskStatus.completed, Task.due_at.is_not(None),
                                            Task.due_at <= horizon).order_by(Task.due_at)):
-        deadlines.append({"kind": "task", "title": t.title, "priority": t.priority.value,
+        deadlines.append({"kind": "task", "task_id": t.id, "title": t.title, "priority": t.priority.value,
                           "due": t.due_at.astimezone(tz).strftime("%a %b %-d %H:%M"),
                           "hours_left": round((t.due_at - now).total_seconds() / 3600, 1),
                           **({"overdue": True} if t.due_at < now else {})})

@@ -123,7 +123,7 @@ struct AgentNotesTab: View {
                 ForEach(revisions) { r in
                     VStack(alignment: .leading, spacing: 3) {
                         Text("\(AgentUI.when(r.at)) · changed by \(r.by == "user" ? "you" : "the agent")").font(.caption.weight(.semibold))
-                        Text((r.snapshot["summary"]?.text ?? "") + "\n" + (r.snapshot["findings"]?.text ?? "").prefix(600))
+                        Text((r.snapshot["summary"]?.text ?? "") + "\n" + ReplyParts.plainText(r.snapshot["findings"]?.text ?? "").prefix(600))
                             .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                     }
                     Divider()
@@ -147,7 +147,9 @@ struct AgentNotesTab: View {
         if let text, !text.isEmpty {
             VStack(alignment: .leading, spacing: Space.xs) {
                 header(title)
-                if markdown, let a = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
+                if markdown && ReplyParts.hasUI(text) {
+                    ReplyView(text: text)
+                } else if markdown, let a = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
                     Text(a).textSelection(.enabled)
                 } else {
                     Text(text).textSelection(.enabled)
@@ -308,7 +310,14 @@ struct AgentReportsTab: View {
                     sectionTitle("4. Sources")
                     SourceLinks(sources: s)
                 }
-                part("5. Findings", r.findings)
+                if let f = r.findings, ReplyParts.hasUI(f) {
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        sectionTitle("5. Findings")
+                        ReplyView(text: f)
+                    }
+                } else {
+                    part("5. Findings", r.findings)
+                }
                 part("6. Outcome", r.outcome)
                 if let e = r.errors, !e.isEmpty { part("7. Errors and limitations", e.map { "• \($0)" }.joined(separator: "\n")) }
                 if let n = r.nextSteps, !n.isEmpty { part("8. Next steps", n.map { "• \($0)" }.joined(separator: "\n")) }
@@ -337,7 +346,7 @@ struct AgentReportsTab: View {
     private func markdown(_ r: AgentReport) -> String {
         var out = ["# \(r.title)", ""]
         if let o = r.objective { out += ["## Objective", o, ""] }
-        if let f = r.findings { out += ["## Findings", f, ""] }
+        if let f = r.findings { out += ["## Findings", ReplyParts.plainText(f), ""] }
         if let o = r.outcome { out += ["## Outcome", o, ""] }
         if let s = r.sources, !s.isEmpty { out += ["## Sources"] + s.map { "- [\($0.title ?? $0.url ?? "")](\($0.url ?? ""))" } + [""] }
         if let n = r.nextSteps, !n.isEmpty { out += ["## Next steps"] + n.map { "- \($0)" } }

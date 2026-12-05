@@ -18,6 +18,7 @@ struct DashboardView: View {
     @State private var showingAI = false
     @State private var showingTelegram = false
     @State private var aiStatus: AIStatus?
+    @State private var openInsights: Set<String> = []  // insights whose cards/chart are shown
     @State private var refreshingInsights = false
 
     var body: some View {
@@ -191,7 +192,27 @@ struct DashboardView: View {
                 Text(i.text).fixedSize(horizontal: false, vertical: true)
                 Text("Why: " + i.why).font(.captionText).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let ui = i.ui {
+                    let open = openInsights.contains(i.text)
+                    Button {
+                        withAnimation(.snappy) { if open { openInsights.remove(i.text) } else { openInsights.insert(i.text) } }
+                    } label: {
+                        Label(open ? "Hide" : showLabel(i.show), systemImage: open ? "chevron.up" : "chevron.down")
+                    }
+                    .buttonStyle(.borderless).font(.captionText)
+                    if open { OpenUINodeView(node: ui).padding(.top, Space.xxs) }
+                }
             }
+        }
+    }
+
+    private func showLabel(_ show: String?) -> String {
+        switch show {
+        case "overdue_tasks": "Show the tasks"
+        case "due_today": "Show today's tasks"
+        case "tomorrow": "Show tomorrow"
+        case "tasks_week", "focus_week", "completion_times": "Show the chart"
+        default: "Show"
         }
     }
 

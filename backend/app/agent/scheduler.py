@@ -252,6 +252,22 @@ async def run_digest(app_state, db: Session, r: AgentSchedule, now: datetime) ->
     return f"Digest with {len(items)}"
 
 
+def weekly_ui(db: Session, a: dict) -> str:
+    """Charts from the real weekly numbers and cards for the open tasks due next (OpenUI; drawn by the app)."""
+    from app.ai.tools import _week_charts
+    from app.services.analytics import week_report
+    from app.services.openui.lang import block
+    lines = _week_charts(week_report(db, 0)).split("\n")[1:]
+    names = [ln.split(" = ", 1)[0] for ln in lines]
+    for i, d in enumerate([d for d in a["deadlines"] if d.get("task_id")][:5]):
+        lines.append(f"due{i} = TaskCard({d['task_id']})")
+        names.append(f"due{i}")
+    if any(n.startswith("due") for n in names):
+        lines.append('dueTitle = TextContent("Due in the next 7 days", "large")')
+        names.insert(next(i for i, n in enumerate(names) if n.startswith("due")), "dueTitle")
+    return block(f"root = Stack([{', '.join(names)}])\n" + "\n".join(lines))
+
+
 async def run_weekly(app_state, db: Session, r: AgentSchedule, now: datetime) -> str:
     since = now - timedelta(days=7)
     tasks = list(db.scalars(select(AgentTask).where(AgentTask.created_at >= since)))
@@ -268,7 +284,8 @@ async def run_weekly(app_state, db: Session, r: AgentSchedule, now: datetime) ->
         f"{len(a['overloaded_days'])} overloaded days",
     ])
     rep = AgentReport(kind="weekly", title=f"Weekly report — week of {since.astimezone(user_tz(db)):%b %-d}",
-                      objective="Summarize the agent's week and the week ahead", findings=findings,
+                      objective="Summarize the agent's week and the week ahead",
+                      findings=findings + "\n\n" + weekly_ui(db, a),
                       outcome=f"{len(done)} tasks completed", next_steps=a["suggestions"][:5],
                       actions=[{"at": t.created_at.isoformat(), "tool": t.kind, "status": t.status, "summary": t.title}
                                for t in tasks[:30]])

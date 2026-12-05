@@ -103,3 +103,29 @@ def test_agent_activity_skips_academic_entries(c):
         db.commit()
     acts = c.get("/api/dashboard").json()["agent_activity"]
     assert [a["action"] for a in acts] == ["Researched laptop prices", "Organised Downloads folder"]
+
+
+def test_insights_show_live_cards_and_charts_never_academic(c):
+    """Each insight may show OpenUI built from live data; the AI only picks what (unknown picks are dropped)."""
+    past = (datetime.now(UTC) - timedelta(days=2)).isoformat()
+    rent = c.post("/api/tasks", json={"title": "Pay rent", "due_at": past}).json()
+    course = c.post("/api/courses", json={"name": "Chemistry"}).json()
+    with SessionLocal() as db:
+        db.add(Task(title="Lab report", course_id=course["id"], due_at=datetime.now(UTC) - timedelta(days=5)))
+        db.commit()
+    first = c.get("/api/dashboard").json()["insights"]["items"][0]
+    assert first["show"] == "overdue_tasks"
+    cards = first["ui"]["children"]
+    assert [n["type"] for n in cards] == ["TaskCard"] and cards[0]["props"]["task"]["id"] == rent["id"]
+    assert "Lab report" not in json.dumps(first)
+    with SessionLocal() as db:
+        for key in ("tasks_week", "tomorrow"):
+            s = insights.InsightSet(source="ai", items=[insights.Insight(text="x", why="y", kind="positive", show=key)])
+            ui = insights.with_ui(db, s).items[0].ui
+            assert ui is not None, key
+        for key in ("completion_times", "focus_week"):  # no data yet: nothing drawn (never zeros)
+            assert insights.with_ui(db, insights.InsightSet(source="ai", items=[insights.Insight(
+                text="x", why="y", kind="positive", show=key)])).items[0].ui is None
+    got = insights.validate({"insights": [{"text": "a", "why": "b", "kind": "attention", "show": "overdue_tasks"},
+                                          {"text": "c", "why": "d", "kind": "positive", "show": "rm -rf"}]})
+    assert [i.show for i in got] == ["overdue_tasks", None]

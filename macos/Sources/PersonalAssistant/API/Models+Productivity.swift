@@ -437,6 +437,9 @@ struct Insight: Codable, Sendable, Hashable {
     var text: String
     var why: String
     var kind: String
+    var show: String?
+    /// Cards or a chart under the insight (OpenUI tree built by the backend from live data).
+    var ui: OpenUINode?
 }
 
 /// One of the Agent's latest journal entries (academic ones are never sent to the Dashboard).

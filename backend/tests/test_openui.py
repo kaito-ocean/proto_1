@@ -199,3 +199,46 @@ def test_weekly_report_offers_ready_charts_with_real_numbers(c):
     assert r["ok"] and not r["errors"]
     series = r["tree"]["children"][0]["props"]["series"][0]
     assert series["name"] == "Tasks done" and sum(series["values"]) == out["tasks_completed"] == 1
+
+
+def test_plain_text_drops_ui_blocks():
+    assert lang.plain_text("Found 3 things.\n```openui-lang\nroot = Stack([])\n```\nMore text") == \
+        "Found 3 things.\n\nMore text"
+    assert lang.plain_text(None) == ""
+
+
+def test_weekly_agent_report_has_charts_and_due_task_cards(c):
+    from app.agent import daily, scheduler
+    soon = (datetime.now(UTC) + timedelta(days=2)).isoformat()
+    t = c.post("/api/tasks", json={"title": "Pay rent", "due_at": soon}).json()
+    with SessionLocal() as db:
+        src = scheduler.weekly_ui(db, daily.analyze(db, 7))
+        parts = lang.split_reply(src)
+        assert [k for k, _ in parts] == ["ui"]
+        r = library.render(db, parts[0][1])
+    assert r["ok"] and not r["errors"]
+    types = [n["type"] for n in r["tree"]["children"]]
+    assert types[0] == "BarChart" and "TextContent" in types and types[-1] == "TaskCard"
+    assert r["tree"]["children"][-1]["props"]["task"]["id"] == t["id"]
+
+
+def test_agent_prompt_explains_report_ui():
+    from app.agent import runner
+    assert "finish.findings" in library.AGENT_PROMPT and "show_as" in library.AGENT_PROMPT
+    assert "openui_library.AGENT_PROMPT" in open(runner.__file__).read()
+
+
+def test_inline_card_mentions_become_a_block():
+    text = ('Open tasks: TaskCard(3) "Book dentist" (overdue), TaskCard(2) "Renew passport".\n'
+            'Gym: EventCard("event-4"). Again TaskCard(3).')
+    fixed = lang.repair_inline_cards(text)
+    parts = lang.split_reply(fixed)
+    assert [k for k, _ in parts] == ["text", "ui"]
+    assert "TaskCard" not in parts[0][1] and '"Book dentist"' in parts[0][1]
+    prog = lang.parse(parts[1][1])
+    assert [c.name for n, c in prog.statements.items() if n != "root"] == ["TaskCard", "TaskCard", "EventCard"]
+    only = lang.split_reply(lang.repair_inline_cards("TaskCard(3), TaskCard(2), TaskCard(1)"))
+    assert [k for k, _ in only] == ["ui"]
+    assert lang.repair_inline_cards("No cards here.") == "No cards here."
+    done = "Text\n```openui-lang\nroot = Stack([TaskCard(1)])\n```"
+    assert lang.repair_inline_cards(done) == done  # cards already inside a block are left alone

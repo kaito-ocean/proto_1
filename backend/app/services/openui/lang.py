@@ -57,6 +57,49 @@ def split_reply(text: str) -> list[tuple[str, str]]:
     return out
 
 
+def plain_text(text: str | None) -> str:
+    """The reply without its UI blocks (for Telegram, notifications and previews)."""
+    return "\n\n".join(t.strip() for k, t in split_reply(text or "") if k == "text" and t.strip())
+
+
+INLINE_CARD = re.compile(r'\b(TaskCard)\((\d+)\)|\b(EventCard)\(\s*"([^"\n]{1,80})"\s*\)')
+
+
+def repair_inline_cards(text: str | None, limit: int = 8) -> str | None:
+    """Small models sometimes write `TaskCard(3) "Pay rent" …` in plain text instead of a block. Move those cards
+    into one block at the end (keeping the words around them) so they're drawn as cards, not shown as code."""
+    if not text or not INLINE_CARD.search(plain_text(text)):
+        return text
+    parts = split_reply(text)
+    cards: list[str] = []
+    out: list[str] = []
+    for kind, chunk in parts:
+        if kind == "ui":
+            out.append(block(chunk))
+            continue
+
+        def take(m: re.Match) -> str:
+            card = f"TaskCard({m.group(2)})" if m.group(1) else f'EventCard("{m.group(4)}")'
+            if card not in cards:
+                cards.append(card)
+            return ""
+        cleaned = INLINE_CARD.sub(take, chunk)
+        cleaned = re.sub(r"[ \t]*,[ \t]*(?=,|$)", "", cleaned, flags=re.M)  # "a, , b" leftovers
+        cleaned = re.sub(r"^[ \t,;:-]+|[ \t,;]+$", "", cleaned, flags=re.M)
+        if cleaned.strip():
+            out.append(cleaned.strip())
+    if cards:
+        cards = cards[:limit]
+        names = [f"c{i}" for i in range(len(cards))]
+        out.append(block(f"root = Stack([{', '.join(names)}])\n" +
+                         "\n".join(f"{n} = {c}" for n, c in zip(names, cards))))
+    return "\n\n".join(out)
+
+
+def block(source: str) -> str:
+    return f"```openui-lang\n{source.strip()}\n```"
+
+
 # ---------- tokens ----------
 
 TOKEN = re.compile(r"""

@@ -13,6 +13,7 @@ Two layers, kept apart:
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import date, datetime, timedelta
 from typing import Literal
@@ -30,6 +31,8 @@ from app.services import settings as settings_svc
 from app.services import tasks as tasks_svc
 from app.services.common import day_bounds, local_today, user_tz
 
+log = logging.getLogger(__name__)
+
 CACHE_KEY = "dashboard_insights"
 MAX_ITEMS = 4
 MORNING_HOUR, EVENING_HOUR = 6, 17
@@ -41,12 +44,17 @@ ACADEMIC_WORDS = re.compile(r"\b(class(es)?|course|lecture|exam|midterm|final|as
 FIELD_NAME = re.compile(r"\b[a-z]+_[a-z_]+\b")  # "tracked_days_this_week": a raw key leaked into the text
 
 Kind = Literal["positive", "attention", "suggestion"]
+# What an insight can show under it (interactive, OpenUI). The backend builds it from live data; the AI only picks.
+Show = Literal["overdue_tasks", "due_today", "tomorrow", "tasks_week", "focus_week", "completion_times"]
+SHOWS = set(Show.__args__)
 
 
 class Insight(BaseModel):
     text: str
     why: str
     kind: Kind
+    show: Show | None = None
+    ui: dict | None = None  # the rendered OpenUI tree for `show`, filled in when served (never cached)
 
 
 class InsightSet(BaseModel):
@@ -157,11 +165,12 @@ def rules(f: dict) -> list[Insight]:
         o = t["oldest_overdue"]
         out.append(Insight(kind="attention",
                            text=f"{t['overdue']} overdue task{'s' if t['overdue'] != 1 else ''} waiting.",
-                           why=f"The oldest is “{o['title']}”, due {o['due']}."))
+                           why=f"The oldest is “{o['title']}”, due {o['due']}.", show="overdue_tasks"))
     y = f.get("yesterday")
     if y and y["carried_over"] >= 2:
         out.append(Insight(kind="attention", text=f"{y['carried_over']} tasks were carried over from yesterday.",
-                           why=f"{y['due']} were due yesterday and {y['completed']} tasks were completed."))
+                           why=f"{y['due']} were due yesterday and {y['completed']} tasks were completed.",
+                           show="overdue_tasks"))
     for h in f["habits"]:
         gap = h["days_since_last_done"]
         if h["frequency"] == "daily" and h["age_days"] >= 3 and not h["done_today"] and (gap is None or gap >= 3):
@@ -174,13 +183,14 @@ def rules(f: dict) -> list[Insight]:
     if s["busy_minutes_tomorrow"] >= s["average_busy_minutes_last_7_days"] + 120:
         out.append(Insight(kind="suggestion", text="Tomorrow looks busier than usual.",
                            why=f"{_h(s['busy_minutes_tomorrow'])} scheduled vs. a {_h(s['average_busy_minutes_last_7_days'])} "
-                               f"average over the last 7 days" + (f", and {s['tasks_due_tomorrow']} tasks are due." if s['tasks_due_tomorrow'] else ".")))
+                               f"average over the last 7 days" + (f", and {s['tasks_due_tomorrow']} tasks are due." if s['tasks_due_tomorrow'] else "."),
+                           show="tomorrow"))
     done, before = t["completed_this_week_so_far"], t["completed_same_days_last_week"]
     if done + before >= 3 and abs(done - before) >= 2:
         up = done > before
         out.append(Insight(kind="positive" if up else "attention",
                            text=f"You've completed {'more' if up else 'fewer'} tasks than at this point last week.",
-                           why=f"{done} so far this week vs. {before} by the same day last week."))
+                           why=f"{done} so far this week vs. {before} by the same day last week.", show="tasks_week"))
     fo = f.get("focus")
     if fo and "timer_minutes_same_days_last_week" in fo \
             and fo["timer_minutes_this_week_so_far"] + fo["timer_minutes_same_days_last_week"] >= 60:
@@ -188,14 +198,16 @@ def rules(f: dict) -> list[Insight]:
         if abs(a - b) >= 30:
             out.append(Insight(kind="positive" if a > b else "attention",
                                text=f"Your focus time is {'up' if a > b else 'down'} on last week.",
-                               why=f"{_h(a)} recorded with timers so far vs. {_h(b)} by the same day last week."))
+                               why=f"{_h(a)} recorded with timers so far vs. {_h(b)} by the same day last week.",
+                               show="focus_week"))
     p = f.get("completion_by_time_of_day_last_30_days")
     if p:
         best = max(p, key=p.get)
         if p[best] >= 0.5 * sum(p.values()):
             label = {"morning_before_12": "mornings", "afternoon_12_17": "afternoons", "evening_after_17": "evenings"}[best]
             out.append(Insight(kind="suggestion", text=f"You finish most tasks in the {label}.",
-                               why=f"{p[best]} of {sum(p.values())} tasks completed in the last 30 days."))
+                               why=f"{p[best]} of {sum(p.values())} tasks completed in the last 30 days.",
+                               show="completion_times"))
     for g in f.get("goals_behind_pace", [])[:1]:
         out.append(Insight(kind="attention", text=f"Goal “{g}” is behind pace.",
                            why="Its progress is behind an even pace toward its target date."))
@@ -215,7 +227,10 @@ Rules:
   days this month". Never show field names, underscores or raw decimals.
 - Don't comment on how much data exists or how long tracking has run; only on what the data shows.
 - At most 4 items, most useful first. Never mention school, classes or studying.
-Reply with JSON only: {"insights": [{"text": "...", "why": "...", "kind": "attention"}]}"""
+- Optional "show": what the app should display under the item, one of "overdue_tasks", "due_today", "tomorrow"
+  (tomorrow's calendar), "tasks_week" (tasks done per day vs last week), "focus_week" (timer hours per day vs last
+  week), "completion_times" (when tasks get done). Only when it matches the item; the app fills in the real data.
+Reply with JSON only: {"insights": [{"text": "...", "why": "...", "kind": "attention", "show": "overdue_tasks"}]}"""
 
 
 def validate(raw) -> list[Insight]:
@@ -231,8 +246,94 @@ def validate(raw) -> list[Insight]:
             continue
         if len(text) > 160 or len(why) > 220 or ACADEMIC_WORDS.search(text + " " + why) or FIELD_NAME.search(text + " " + why):
             continue
-        out.append(Insight(text=text, why=why, kind=kind))
+        show = it.get("show")
+        out.append(Insight(text=text, why=why, kind=kind, show=show if show in SHOWS else None))
     return out[:MAX_ITEMS]
+
+
+# ---------- what an insight shows (OpenUI, from live data) ----------
+
+def _show_source(db: Session, key: str) -> str | None:
+    tz = user_tz(db)
+    now = utcnow()
+    today = local_today(tz)
+    start, end = day_bounds(today, tz)
+    q = lambda x: json.dumps(str(x), ensure_ascii=False)
+    if key in ("overdue_tasks", "due_today"):
+        open_tasks = [t for t in academic_filter.non_academic_tasks(list(db.scalars(select(Task))), db)
+                      if t.status != TaskStatus.completed]
+        if key == "overdue_tasks":
+            picked = sorted((t for t in open_tasks if tasks_svc.overdue(t, now)), key=lambda t: t.due_at)
+        else:
+            picked = sorted((t for t in open_tasks if t.due_at and start <= t.due_at < end), key=lambda t: t.due_at)
+        if not picked:
+            return None
+        names = [f"t{i}" for i in range(min(3, len(picked)))]
+        lines = [f"t{i} = TaskCard({t.id})" for i, t in enumerate(picked[:3])]
+        if len(picked) > 3:
+            names.append("more")
+            lines.append(f'more = Buttons([Button("All {len(picked)} in the To-Do List", @OpenTask({picked[0].id}))])')
+        return f"root = Stack([{', '.join(names)}])\n" + "\n".join(lines)
+    if key == "tomorrow":
+        d = today + timedelta(days=1)
+        s, e = day_bounds(d, tz)
+        items = [i for i in academic_filter.anonymize(schedule_svc.get_schedule(db, s, e, tz), db)
+                 if not i.id.startswith("busy-") and not i.all_day][:4]
+        due = sorted((t for t in academic_filter.non_academic_tasks(list(db.scalars(select(Task))), db)
+                      if t.status != TaskStatus.completed and t.due_at and s <= t.due_at < e), key=lambda t: t.due_at)[:3]
+        lines = [f"e{n} = EventCard({q(i.id)})" for n, i in enumerate(items)]
+        lines += [f"t{n} = TaskCard({t.id})" for n, t in enumerate(due)]
+        lines.append(f'open = Buttons([Button("Open tomorrow in the Calendar", @OpenCalendar({q(d.isoformat())}))])')
+        names = [f"e{n}" for n in range(len(items))] + [f"t{n}" for n in range(len(due))] + ["open"]
+        return f"root = Stack([{', '.join(names)}])\n" + "\n".join(lines)
+    general = settings_svc.get_general(db)
+    ws = habits_svc.week_start(today, general.week_start)
+    days = [ws + timedelta(days=i) for i in range((today - ws).days + 1)]
+    labels = ", ".join(q(d.strftime("%a")) for d in days)
+    if key == "tasks_week":
+        tasks = academic_filter.non_academic_tasks(list(db.scalars(select(Task))), db)
+
+        def done_on(d):
+            s, e = day_bounds(d, tz)
+            return sum(1 for t in tasks if t.completed_at and s <= t.completed_at < e)
+        this = ", ".join(str(done_on(d)) for d in days)
+        last = ", ".join(str(done_on(d - timedelta(days=7))) for d in days)
+        return (f"root = Stack([c])\nc = BarChart([{labels}], [Series(\"This week\", [{this}]), "
+                f"Series(\"Last week\", [{last}])], \"grouped\", \"Day\", \"Tasks done\")")
+    if key == "focus_week":
+        hist = {x.day: x for x in focus_svc.days(db, ws - timedelta(days=7), today).days}
+
+        def hours(d):
+            x = hist.get(d)
+            return f"{x.total_seconds / 3600:.1f}" if x and x.tracked else "null"
+        this = ", ".join(hours(d) for d in days)
+        last = ", ".join(hours(d - timedelta(days=7)) for d in days)
+        return (f"root = Stack([c])\nc = BarChart([{labels}], [Series(\"This week\", [{this}]), "
+                f"Series(\"Last week\", [{last}])], \"grouped\", \"Day\", \"Hours\")")
+    if key == "completion_times":
+        p = facts(db).get("completion_by_time_of_day_last_30_days")
+        if not p:
+            return None
+        return (f"root = Stack([c])\nc = PieChart([\"Mornings\", \"Afternoons\", \"Evenings\"], "
+                f"[{p['morning_before_12']}, {p['afternoon_12_17']}, {p['evening_after_17']}], \"Tasks done, last 30 days\")")
+    return None
+
+
+def with_ui(db: Session, s: InsightSet) -> InsightSet:
+    """A copy of the set with each item's `show` drawn from live data (dropped quietly if there's nothing to show)."""
+    from app.services.openui import library
+    items = []
+    for it in s.items:
+        ui = None
+        if it.show:
+            try:
+                src = _show_source(db, it.show)
+                r = library.render(db, src) if src else None
+                ui = r["tree"] if r and r["ok"] else None
+            except Exception:  # an attachment must never break the Dashboard
+                log.exception("Insight attachment %s failed", it.show)
+        items.append(it.model_copy(update={"ui": ui}))
+    return s.model_copy(update={"items": items})
 
 
 def cached(db: Session) -> InsightSet | None:

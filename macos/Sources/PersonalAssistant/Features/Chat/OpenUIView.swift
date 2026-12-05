@@ -14,16 +14,13 @@ struct OpenUIResult: Decodable, Sendable {
     var errors: [String]
 }
 
-struct OpenUINode: Decodable, Sendable, Identifiable {
+struct OpenUINode: Codable, Sendable, Hashable {
     var type: String
     var props: OpenUIProps
     var children: [OpenUINode]
-    let id = UUID()
-
-    private enum CodingKeys: String, CodingKey { case type, props, children }
 }
 
-struct OpenUIProps: Decodable, Sendable {
+struct OpenUIProps: Codable, Sendable, Hashable {
     var text: String?
     var size: String?
     var direction: String?
@@ -44,19 +41,19 @@ struct OpenUIProps: Decodable, Sendable {
     var yLabel: String?
 }
 
-struct OpenUIColumn: Decodable, Sendable, Hashable {
+struct OpenUIColumn: Codable, Sendable, Hashable {
     var label: String
     var type: String  // text, number, date, percent, currency
     var isNumeric: Bool { ["number", "percent", "currency"].contains(type) }
 }
 
-struct OpenUISeries: Decodable, Sendable, Hashable {
+struct OpenUISeries: Codable, Sendable, Hashable {
     var name: String
     var values: [Double?]
 }
 
-struct OpenUIAction: Decodable, Sendable, Hashable {
-    struct Args: Decodable, Sendable, Hashable {
+struct OpenUIAction: Codable, Sendable, Hashable {
+    struct Args: Codable, Sendable, Hashable {
         var message: String?
         var url: String?
         var taskId: Int?
@@ -72,7 +69,8 @@ struct OpenUIAction: Decodable, Sendable, Hashable {
 
 /// What the buttons can do in this place (the chat: ask the AI, switch tabs, and which conversation to log to).
 struct OpenUIContext: Sendable {
-    var ask: @MainActor @Sendable (String) -> Void = { _ in }
+    /// nil where there's no chat to ask (Dashboard, Agent): buttons that only ask the AI are hidden there.
+    var ask: (@MainActor @Sendable (String) -> Void)?
     var openSection: @MainActor @Sendable (SidebarItem) -> Void = { _ in }
     var conversationId: Int?
 }
@@ -256,7 +254,7 @@ struct OpenUINodeView: View {
     }
 
     private var children: some View {
-        ForEach(node.children) { OpenUINodeView(node: $0) }
+        ForEach(Array(node.children.enumerated()), id: \.offset) { OpenUINodeView(node: $0.element) }
     }
 
     private var textContent: some View {
@@ -286,7 +284,7 @@ struct OpenUIActionRunner {
         var note: String?
         for step in steps {
             switch step.name {
-            case "ToAssistant": if let m = step.args.message { context.ask(m) }
+            case "ToAssistant": if let m = step.args.message { context.ask?(m) }
             case "OpenUrl":
                 if let s = step.args.url, let url = URL(string: s), ["http", "https"].contains(url.scheme) {
                     NSWorkspace.shared.open(url)
@@ -338,6 +336,14 @@ private struct OpenUIButton: View {
     }
 
     var body: some View {
+        if context.ask == nil && !actions.isEmpty && actions.allSatisfy({ $0.name == "ToAssistant" }) {
+            EmptyView()  // nobody to ask here
+        } else {
+            button
+        }
+    }
+
+    private var button: some View {
         VStack(alignment: .leading, spacing: Space.xxs) {
             Group {
                 if primary {

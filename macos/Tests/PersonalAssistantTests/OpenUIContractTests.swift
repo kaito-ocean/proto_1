@@ -48,3 +48,13 @@ private func fixture<T: Decodable>(_ name: String, as: T.Type) throws -> T {
     #expect(kids[2].props.labels?.count == 4 && kids[2].props.series?.first?.values.last == 8)
     #expect(kids[3].props.values == [6, 2, 4] && kids[3].props.title == "Hours by category")
 }
+
+/// GET /api/dashboard insights from the real backend (same script): an overdue-task insight carries task cards.
+@Test func decodesInsightWithCards() throws {
+    let s = try fixture("insights_ui", as: InsightSet.self)
+    let first = try #require(s.items.first)
+    #expect(first.kind == "attention" && first.show == "overdue_tasks")
+    let cards = try #require(first.ui?.children)
+    #expect(!cards.isEmpty && cards.allSatisfy { $0.type == "TaskCard" })
+    #expect(cards.contains { $0.props.task?.title == "Renew passport" })
+}
