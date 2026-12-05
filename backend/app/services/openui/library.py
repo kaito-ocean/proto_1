@@ -37,7 +37,20 @@ COMPONENTS: dict[str, tuple[list[str], int]] = {
     "TaskCard": (["taskId"], 1),
     "EventCard": (["eventId"], 1),
     "Checklist": (["title", "items"], 2),
+    # Phase 2: tables and charts. Table/Col/BarChart follow OpenUI's own signatures; LineChart and PieChart are
+    # sudoAI's, in the same style. Col and Series only appear inside a Table / chart.
+    "Table": (["columns"], 1),
+    "BarChart": (["labels", "series", "variant", "xLabel", "yLabel", "height"], 2),
+    "LineChart": (["labels", "series", "xLabel", "yLabel", "height"], 2),
+    "PieChart": (["labels", "values", "title"], 2),
 }
+PARTS: dict[str, tuple[list[str], int]] = {
+    "Col": (["label", "data", "type"], 2),
+    "Series": (["category", "values"], 2),
+}
+COL_TYPES = {"text", "number", "date", "percent", "currency"}
+MAX_ROWS, MAX_COLS = 50, 8
+MAX_LABELS, MAX_SERIES = 31, 5
 ALIASES = {"Root": "Stack"}
 
 # Actions: name -> (argument names, required count, changes data?)
@@ -74,6 +87,13 @@ Components:
 - EventCard(eventId) — a calendar item; eventId is the "id" from get_schedule (e.g. "event-12", "google-abc")
 - Checklist(title, items) — items: list of strings; the user can tick them and add them to the To-Do List
 - Buttons(buttons, direction?), Button(label, action, variant?) — variant "primary" or "secondary"
+- Table(columns) with Col(label, data, type?) — one Col per column, data = that column's values top to bottom; \
+type "text", "number", "date", "percent". Use it to compare options (one row per option).
+- BarChart(labels, series, variant?, xLabel?, yLabel?) — series: [Series("Hours", [2, 3.5, 1])]; one value per \
+label; variant "grouped" or "stacked"
+- LineChart(labels, series, xLabel?, yLabel?) — same data as BarChart, for change over time
+- PieChart(labels, values, title?) — shares of a whole
+Charts and tables: only numbers from tool results or the user's message. Never make data up.
 
 Actions (for Button): @ToAssistant("message"), @OpenTask(taskId), @OpenCalendar("YYYY-MM-DD"), \
 @CompleteTask(taskId), @StartTimer(taskId), @AddTask("title", "YYYY-MM-DDTHH:MM"?), @OpenUrl("https://…"). \
@@ -88,6 +108,13 @@ t1 = TaskCard(12)
 t2 = TaskCard(15)
 gym = EventCard("event-3")
 next = Buttons([Button("Plan my evening", @ToAssistant("Plan my evening around these tasks"), "secondary")])
+```
+
+Example (after get_weekly_report returned hours for three days):
+```openui-lang
+root = Stack([chart, table])
+chart = BarChart(["Mon", "Tue", "Wed"], [Series("Focus (h)", [2, 3.5, 1])], "grouped", "Day", "Hours")
+table = Table([Col("Day", ["Mon", "Tue", "Wed"]), Col("Focus (h)", [2, 3.5, 1], "number")])
 ```
 
 Example (a plan the user can tick off):
@@ -250,6 +277,121 @@ class _Resolver:
             raise OpenUIError(f"{path}: Checklist has no items")
         return {"type": "Checklist", "props": {"title": self.text(p["title"], path, "title")[:120], "items": texts},
                 "children": []}
+
+    # ---- tables and charts ----
+
+    def part(self, v: Any, kind: str, path: str) -> dict:
+        """Col(...) / Series(...) as a dict of named args; plain objects ({label:…, data:…}) work too."""
+        v = self.deref(v, path)
+        names, required = PARTS[kind]
+        if isinstance(v, Call) and not v.action and v.name == kind:
+            out = dict(zip(names, v.args))
+            out.update({k: x for k, x in v.kwargs.items() if k in names})
+        elif isinstance(v, dict):
+            out = dict(v)
+            if kind == "Series":
+                out.setdefault("category", out.get("name") or out.get("label"))
+                out.setdefault("values", out.get("data"))
+        else:
+            raise OpenUIError(f"{path}: expected {kind}(...)")
+        if any(out.get(n) is None for n in names[:required]):
+            raise OpenUIError(f"{path}: {kind} needs {', '.join(names[:required])}")
+        return {k: self.deref(x, path) for k, x in out.items()}
+
+    def labels(self, v: Any, path: str, limit: int) -> list[str]:
+        v = self.deref(v, path)
+        if not isinstance(v, list) or not v:
+            raise OpenUIError(f"{path}: labels must be a list")
+        return [self.cell(x, path) for x in v[:limit]]
+
+    def numbers(self, v: Any, path: str, n: int) -> list[float | None]:
+        v = self.deref(v, path)
+        if not isinstance(v, list):
+            raise OpenUIError(f"{path}: values must be a list of numbers")
+        out: list[float | None] = []
+        for x in v[:n]:
+            x = self.deref(x, path)
+            if isinstance(x, str):
+                try:
+                    x = float(x.replace(",", "").replace("%", "").strip())
+                except ValueError:
+                    x = None
+            out.append(float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else None)
+        if len(out) != n:
+            self.errors.append(f"{path}: {len(v)} values for {n} labels")
+        out += [None] * (n - len(out))
+        if all(x is None for x in out):
+            raise OpenUIError(f"{path}: no numbers to draw")
+        return out
+
+    def cell(self, v: Any, path: str) -> str:
+        v = self.deref(v, path)
+        if v is None:
+            return ""
+        if isinstance(v, bool):
+            return "Yes" if v else "No"
+        if isinstance(v, float) and v.is_integer():
+            v = int(v)
+        if isinstance(v, (int, float, str)):
+            return str(v).strip()[:200]
+        raise OpenUIError(f"{path}: a table cell must be text or a number")
+
+    def _c_Table(self, p, depth, path):
+        cols = self.deref(p["columns"], path)
+        if not isinstance(cols, list) or not cols:
+            raise OpenUIError(f"{path}: Table needs a list of Col(...)")
+        columns, data = [], []
+        for i, c in enumerate(cols[:MAX_COLS]):
+            c = self.part(c, "Col", f"{path}.columns[{i}]")
+            values = c["data"] if isinstance(c["data"], list) else [c["data"]]
+            kind = c.get("type") if c.get("type") in COL_TYPES else "text"
+            columns.append({"label": self.text(c["label"], path, "label")[:60], "type": kind})
+            data.append([self.cell(x, path) for x in values[:MAX_ROWS]])
+        n = max(len(d) for d in data)
+        if n == 0:
+            raise OpenUIError(f"{path}: Table has no rows")
+        if any(len(d) != n for d in data):
+            self.errors.append(f"{path}: columns have different lengths")
+        rows = [[d[r] if r < len(d) else "" for d in data] for r in range(n)]
+        return {"type": "Table", "props": {"columns": columns, "rows": rows}, "children": []}
+
+    def _chart(self, kind: str, p, path):
+        labels = self.labels(p["labels"], path, MAX_LABELS)
+        raw = self.deref(p["series"], path)
+        if isinstance(raw, list) and raw and not isinstance(self.deref(raw[0], path), (Call, dict)):
+            raw = [{"category": "Value", "values": raw}]  # one plain list of numbers
+        if not isinstance(raw, list) or not raw:
+            raise OpenUIError(f"{path}: series must be a list of Series(...)")
+        series = []
+        for i, sr in enumerate(raw[:MAX_SERIES]):
+            sr = self.part(sr, "Series", f"{path}.series[{i}]")
+            series.append({"name": self.text(sr["category"], path, "category")[:40],
+                           "values": self.numbers(sr["values"], f"{path}.series[{i}]", len(labels))})
+        props: dict[str, Any] = {"labels": labels, "series": series}
+        for k in ("xLabel", "yLabel"):
+            v = self.deref(p.get(k), path)
+            if isinstance(v, str) and v.strip():
+                props[k] = v.strip()[:40]
+        if kind == "BarChart":
+            props["variant"] = "stacked" if self.deref(p.get("variant"), path) == "stacked" else "grouped"
+        return {"type": kind, "props": props, "children": []}
+
+    def _c_BarChart(self, p, depth, path):
+        return self._chart("BarChart", p, path)
+
+    def _c_LineChart(self, p, depth, path):
+        return self._chart("LineChart", p, path)
+
+    def _c_PieChart(self, p, depth, path):
+        labels = self.labels(p["labels"], path, 12)
+        values = self.numbers(p["values"], path, len(labels))
+        if any(v is not None and v < 0 for v in values):
+            raise OpenUIError(f"{path}: a pie chart can't have negative values")
+        props: dict[str, Any] = {"labels": labels, "values": [v or 0 for v in values]}
+        title = self.deref(p.get("title"), path)
+        if isinstance(title, str) and title.strip():
+            props["title"] = title.strip()[:120]
+        return {"type": "PieChart", "props": props, "children": []}
 
     # ---- data ----
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — Interactive replies (OpenUI), phase 2: tables and charts
+- The AI Assistant can now answer with **tables** (OpenUI's `Table` / `Col`: bold header, numbers right-aligned)
+  and **charts**: bar (grouped or stacked), line and donut charts with a legend of values and percentages.
+  Colours come from the app's 10-colour data palette.
+- Numbers are checked before drawing: text like "3.5" becomes a number, missing values are left as gaps (never
+  zero), negative pie slices and charts with no numbers are refused. The model is told to use only numbers from
+  look-ups or from your message.
+- "How was my week?" comes with ready-made charts built from the real weekly numbers (tasks done per day, hours by
+  category), so even the small model draws them correctly.
+
 ## Unreleased — Interactive replies (OpenUI), phase 1: chat cards and checklists
 - The **AI Assistant** can answer with interactive cards, written in a subset of OpenUI Lang
   (github.com/thesysdev/openui, MIT) and drawn natively with the app's own design:

@@ -674,7 +674,7 @@ class WeekArgs(ToolArgs):
 async def get_weekly_report(ctx: ToolContext, a: WeekArgs) -> dict:
     from app.services.analytics import week_report
     r = week_report(ctx.db, a.weeks_ago)
-    return {
+    out = {
         "week": f"{r.start} to {r.end}", "tasks_completed": r.tasks_completed,
         "tasks_completed_previous_week": r.previous_week_tasks_completed, "tasks_created": r.tasks_created,
         "tasks_overdue": r.tasks_overdue_now, "assignments_completed": r.assignments_completed,
@@ -684,6 +684,22 @@ async def get_weekly_report(ctx: ToolContext, a: WeekArgs) -> dict:
         "per_day": [{"day": d.day.strftime("%a"), "tasks_done": d.tasks_completed,
                      "habits": f"{d.habits_done}/{d.habits_total}"} for d in r.days],
     }
+    if _ui(ctx):
+        out["show_as"] = _week_charts(r)
+    return out
+
+
+def _week_charts(r) -> str:
+    """Ready-made OpenUI charts from the report's real numbers (small models copy these instead of retyping)."""
+    q = lambda s: json.dumps(str(s), ensure_ascii=False)
+    days = ", ".join(q(d.day.strftime("%a")) for d in r.days)
+    done = ", ".join(str(d.tasks_completed) for d in r.days)
+    lines = [f"tasks = BarChart([{days}], [Series(\"Tasks done\", [{done}])], \"grouped\", \"Day\", \"Tasks\")"]
+    cats = {k: round(v / 60, 1) for k, v in r.minutes_by_category.items() if v > 0}
+    if cats:
+        lines.append(f"time = PieChart([{', '.join(q(k) for k in cats)}], [{', '.join(str(v) for v in cats.values())}], "
+                     "\"Hours by category\")")
+    return "Charts in an openui-lang block (copy these lines, add them to root = Stack([...])):\n" + "\n".join(lines)
 
 
 # ======================= memory =======================

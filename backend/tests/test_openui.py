@@ -152,3 +152,50 @@ def test_task_and_schedule_tools_suggest_cards_in_the_mac_app_only(c):
         assert 'EventCard("event-' in asyncio.run(get_schedule(mac, GetScheduleArgs()))["show_as"]
         tg = ToolContext(db=db, tz=ZoneInfo("UTC"), principal=Principal(role=Role.SUPER_USER, telegram_user_id=5))
         assert "show_as" not in asyncio.run(get_tasks(tg, GetTasksArgs()))
+
+
+def test_tables_follow_openui_columns(c):
+    r = render(c, 'root = Stack([t])\n'
+                  't = Table([Col("Option", ["Bus", "Bike"]), Col("Minutes", [35, 20.0], "number"), '
+                  'Col("Cost", ["$2", null])])')
+    assert r["ok"] and not r["errors"]
+    t = r["tree"]["children"][0]["props"]
+    assert t["columns"] == [{"label": "Option", "type": "text"}, {"label": "Minutes", "type": "number"},
+                            {"label": "Cost", "type": "text"}]
+    assert t["rows"] == [["Bus", "35", "$2"], ["Bike", "20", ""]]
+    # uneven columns are padded and reported; a table without Col() is an error
+    r = render(c, 'root = Stack([Table([Col("A", [1, 2]), Col("B", [1])])])')
+    assert r["ok"] and r["tree"]["children"][0]["props"]["rows"][1] == ["2", ""] and r["errors"]
+    assert not render(c, 'root = Stack([Table(["a", "b"])])')["ok"]
+
+
+def test_charts_check_their_numbers(c):
+    r = render(c, 'root = Stack([b, l, p])\n'
+                  'b = BarChart(["Mon", "Tue"], [Series("Focus", [2, "3.5"]), {name: "Breaks", values: [1]}], '
+                  '"stacked", "Day", "Hours")\n'
+                  'l = LineChart(["W1", "W2", "W3"], [4, 5, 6])\n'
+                  'p = PieChart(["Study", "Gym"], [6, 2], "Hours")')
+    b, l, p = r["tree"]["children"]
+    assert b["props"] == {"labels": ["Mon", "Tue"], "variant": "stacked", "xLabel": "Day", "yLabel": "Hours",
+                          "series": [{"name": "Focus", "values": [2.0, 3.5]},
+                                     {"name": "Breaks", "values": [1.0, None]}]}
+    assert any("1 values for 2 labels" in e for e in r["errors"])
+    assert l["type"] == "LineChart" and l["props"]["series"] == [{"name": "Value", "values": [4.0, 5.0, 6.0]}]
+    assert p["props"] == {"labels": ["Study", "Gym"], "values": [6.0, 2.0], "title": "Hours"}
+    bad = render(c, 'root = Stack([PieChart(["a"], [-1]), BarChart(["a"], [Series("x", ["n/a"])])])')
+    assert not bad["ok"] and len(bad["errors"]) == 2
+
+
+def test_weekly_report_offers_ready_charts_with_real_numbers(c):
+    import asyncio
+    from zoneinfo import ZoneInfo
+    from app.ai.tools import ToolContext, WeekArgs, get_weekly_report
+    t = c.post("/api/tasks", json={"title": "Pay rent"}).json()
+    c.post(f"/api/tasks/{t['id']}/complete", json={})
+    with SessionLocal() as db:
+        out = asyncio.run(get_weekly_report(ToolContext(db=db, tz=ZoneInfo("UTC")), WeekArgs()))
+    src = out["show_as"].split("\n", 1)[1]
+    r = render(c, f"root = Stack([tasks])\n{src}")
+    assert r["ok"] and not r["errors"]
+    series = r["tree"]["children"][0]["props"]["series"][0]
+    assert series["name"] == "Tasks done" and sum(series["values"]) == out["tasks_completed"] == 1

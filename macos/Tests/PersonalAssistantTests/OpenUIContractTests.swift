@@ -35,3 +35,16 @@ private func fixture<T: Decodable>(_ name: String, as: T.Type) throws -> T {
     #expect(ReplyParts.plainText(text) == "Here you go:\n\nAnything else?")
     #expect(ReplyParts.split("plain").count == 1 && !ReplyParts.hasUI("plain"))
 }
+
+/// Tables and charts from the real backend (same script): column types, rows, series and pie values.
+@Test func decodesOpenUITablesAndCharts() throws {
+    let r = try fixture("openui_charts", as: OpenUIResult.self)
+    let kids = try #require(r.tree?.children)
+    #expect(kids.map(\.type) == ["Table", "BarChart", "LineChart", "PieChart"])
+    #expect(kids[0].props.columns?.map(\.isNumeric) == [false, true, false])
+    #expect(kids[0].props.rows == [["Bus", "35", "$2"], ["Bike", "20", "Free"]])
+    #expect(kids[1].props.series?.map(\.name) == ["Focus", "Breaks"] && kids[1].props.variant == "grouped")
+    #expect(kids[1].props.series?.first?.values == [2, 3.5, 1] && kids[1].props.yLabel == "Hours")
+    #expect(kids[2].props.labels?.count == 4 && kids[2].props.series?.first?.values.last == 8)
+    #expect(kids[3].props.values == [6, 2, 4] && kids[3].props.title == "Hours by category")
+}

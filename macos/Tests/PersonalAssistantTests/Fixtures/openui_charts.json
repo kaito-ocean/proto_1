@@ -1,0 +1,116 @@
+{
+  "ok": true,
+  "tree": {
+    "type": "Stack",
+    "props": {
+      "direction": "column"
+    },
+    "children": [
+      {
+        "type": "Table",
+        "props": {
+          "columns": [
+            {
+              "label": "Option",
+              "type": "text"
+            },
+            {
+              "label": "Minutes",
+              "type": "number"
+            },
+            {
+              "label": "Cost",
+              "type": "text"
+            }
+          ],
+          "rows": [
+            [
+              "Bus",
+              "35",
+              "$2"
+            ],
+            [
+              "Bike",
+              "20",
+              "Free"
+            ]
+          ]
+        },
+        "children": []
+      },
+      {
+        "type": "BarChart",
+        "props": {
+          "labels": [
+            "Mon",
+            "Tue",
+            "Wed"
+          ],
+          "series": [
+            {
+              "name": "Focus",
+              "values": [
+                2.0,
+                3.5,
+                1.0
+              ]
+            },
+            {
+              "name": "Breaks",
+              "values": [
+                1.0,
+                0.5,
+                2.0
+              ]
+            }
+          ],
+          "xLabel": "Day",
+          "yLabel": "Hours",
+          "variant": "grouped"
+        },
+        "children": []
+      },
+      {
+        "type": "LineChart",
+        "props": {
+          "labels": [
+            "W1",
+            "W2",
+            "W3",
+            "W4"
+          ],
+          "series": [
+            {
+              "name": "Tasks done",
+              "values": [
+                4.0,
+                6.0,
+                5.0,
+                8.0
+              ]
+            }
+          ]
+        },
+        "children": []
+      },
+      {
+        "type": "PieChart",
+        "props": {
+          "labels": [
+            "Study",
+            "Gym",
+            "Work"
+          ],
+          "values": [
+            6.0,
+            2.0,
+            4.0
+          ],
+          "title": "Hours by category"
+        },
+        "children": []
+      }
+    ]
+  },
+  "errors": []
+}

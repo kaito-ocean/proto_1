@@ -1,4 +1,5 @@
 import AppKit
+import Charts
 import SwiftUI
 
 // Interactive replies (OpenUI Lang, github.com/thesysdev/openui). The model writes ```openui-lang blocks inside
@@ -33,6 +34,25 @@ struct OpenUIProps: Decodable, Sendable {
     var event: ScheduleItem?
     var title: String?
     var items: [String]?
+    // Phase 2: tables and charts
+    var columns: [OpenUIColumn]?
+    var rows: [[String]]?
+    var labels: [String]?
+    var series: [OpenUISeries]?
+    var values: [Double]?
+    var xLabel: String?
+    var yLabel: String?
+}
+
+struct OpenUIColumn: Decodable, Sendable, Hashable {
+    var label: String
+    var type: String  // text, number, date, percent, currency
+    var isNumeric: Bool { ["number", "percent", "currency"].contains(type) }
+}
+
+struct OpenUISeries: Decodable, Sendable, Hashable {
+    var name: String
+    var values: [Double?]
 }
 
 struct OpenUIAction: Decodable, Sendable, Hashable {
@@ -225,6 +245,12 @@ struct OpenUINodeView: View {
         case "TaskCard": if let t = node.props.task { OpenUITaskCard(task: t) }
         case "EventCard": if let e = node.props.event { OpenUIEventCard(item: e) }
         case "Checklist": OpenUIChecklist(title: node.props.title ?? "Checklist", items: node.props.items ?? [])
+        case "Table": OpenUITable(columns: node.props.columns ?? [], rows: node.props.rows ?? [])
+        case "BarChart", "LineChart":
+            OpenUIXYChart(line: node.type == "LineChart", labels: node.props.labels ?? [],
+                          series: node.props.series ?? [], stacked: node.props.variant == "stacked",
+                          xLabel: node.props.xLabel, yLabel: node.props.yLabel)
+        case "PieChart": OpenUIPieChart(title: node.props.title, labels: node.props.labels ?? [], values: node.props.values ?? [])
         default: EmptyView()
         }
     }
@@ -518,4 +544,166 @@ private struct OpenUIChecklist: View {
             events.tasksChanged()
         } catch { note = "Couldn't add them: \(error.localizedDescription)" }
     }
+}
+
+// MARK: Tables and charts (phase 2)
+
+/// A real grid: bold header, a line under each row, numbers right-aligned; scrolls sideways only when very wide.
+private struct OpenUITable: View {
+    let columns: [OpenUIColumn]
+    let rows: [[String]]
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            grid
+            ScrollView(.horizontal, showsIndicators: false) { grid }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardBackground()
+    }
+
+    private var grid: some View {
+            Grid(alignment: .leading, horizontalSpacing: Space.lg, verticalSpacing: Space.sm) {
+                GridRow {
+                    ForEach(Array(columns.enumerated()), id: \.offset) { _, c in
+                        Text(c.label).font(.captionText.weight(.semibold)).foregroundStyle(.secondary)
+                            .gridColumnAlignment(c.isNumeric ? .trailing : .leading)
+                    }
+                }
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    Divider().gridCellUnsizedAxes(.horizontal)
+                    GridRow {
+                        ForEach(Array(columns.enumerated()), id: \.offset) { i, c in
+                            Text(i < row.count ? row[i] : "")
+                                .font(c.isNumeric ? .body.monospacedDigit() : .body)
+                                .fontWeight(i == 0 ? .medium : .regular)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: 240, alignment: c.isNumeric ? .trailing : .leading)
+                        }
+                    }
+                }
+            }
+            .textSelection(.enabled)
+            .padding(Space.md)
+    }
+}
+
+/// Bar (grouped or stacked) or line chart. Colours come from the data palette, one per series.
+private struct OpenUIXYChart: View {
+    let line: Bool
+    let labels: [String]
+    let series: [OpenUISeries]
+    let stacked: Bool
+    let xLabel: String?
+    let yLabel: String?
+
+    private struct Point: Identifiable {
+        let id: String
+        let label: String
+        let series: String
+        let value: Double
+    }
+
+    private var points: [Point] {
+        series.flatMap { s in
+            labels.enumerated().compactMap { i, l in
+                guard i < s.values.count, let v = s.values[i] else { return nil }
+                return Point(id: "\(s.name)|\(i)", label: l, series: s.name, value: v)
+            }
+        }
+    }
+
+    private var names: [String] { series.map(\.name) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            Chart(points) { p in
+                if line {
+                    LineMark(x: .value(xLabel ?? "Label", p.label), y: .value(yLabel ?? "Value", p.value))
+                        .foregroundStyle(by: .value("Series", p.series))
+                        .interpolationMethod(.monotone)
+                    PointMark(x: .value(xLabel ?? "Label", p.label), y: .value(yLabel ?? "Value", p.value))
+                        .foregroundStyle(by: .value("Series", p.series))
+                } else if stacked || series.count == 1 {
+                    BarMark(x: .value(xLabel ?? "Label", p.label), y: .value(yLabel ?? "Value", p.value))
+                        .foregroundStyle(by: .value("Series", p.series))
+                } else {
+                    BarMark(x: .value(xLabel ?? "Label", p.label), y: .value(yLabel ?? "Value", p.value))
+                        .foregroundStyle(by: .value("Series", p.series))
+                        .position(by: .value("Series", p.series))
+                }
+            }
+            .chartForegroundStyleScale(domain: names, range: names.indices.map { EventColor.series($0) })
+            .chartXScale(domain: labels)
+            .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) }
+            .modifier(AxisTitles(x: xLabel, y: yLabel))
+            .chartLegend(series.count > 1 ? .visible : .hidden)
+            .chartLegend(position: .bottom, alignment: .leading)
+            .frame(height: 180)
+        }
+        .padding(Space.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardBackground()
+    }
+}
+
+/// Axis titles only when given (an empty title still takes room).
+private struct AxisTitles: ViewModifier {
+    let x: String?
+    let y: String?
+
+    func body(content: Content) -> some View {
+        switch (x, y) {
+        case let (x?, y?): content.chartXAxisLabel(x).chartYAxisLabel(y)
+        case let (x?, nil): content.chartXAxisLabel(x)
+        case let (nil, y?): content.chartYAxisLabel(y)
+        case (nil, nil): content
+        }
+    }
+}
+
+/// Shares of a whole: a donut with a legend that lists each part's value and percentage.
+private struct OpenUIPieChart: View {
+    let title: String?
+    let labels: [String]
+    let values: [Double]
+
+    private var total: Double { values.reduce(0, +) }
+    private var parts: [(label: String, value: Double, n: Int)] {
+        labels.enumerated().map { i, l in (l, i < values.count ? values[i] : 0, i) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            if let title { Text(title).font(.cardTitle) }
+            HStack(alignment: .center, spacing: Space.lg) {
+                Chart(parts, id: \.n) { p in
+                    SectorMark(angle: .value("Value", p.value), innerRadius: .ratio(0.58), angularInset: 1)
+                        .foregroundStyle(by: .value("Part", p.label))
+                }
+                .chartForegroundStyleScale(domain: labels, range: labels.indices.map { EventColor.series($0) })
+                .chartLegend(.hidden)
+                .frame(width: 130, height: 130)
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    ForEach(parts, id: \.n) { p in
+                        HStack(spacing: Space.sm) {
+                            Circle().fill(EventColor.series(p.n)).frame(width: 8, height: 8)
+                            Text(p.label).lineLimit(1)
+                            Spacer(minLength: Space.sm)
+                            Text(number(p.value)).monospacedDigit()
+                            Text(total > 0 ? "\(Int((p.value / total * 100).rounded()))%" : "–")
+                                .monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 36, alignment: .trailing)
+                        }
+                        .font(.callout)
+                    }
+                }
+                .frame(maxWidth: 280)
+            }
+        }
+        .padding(Space.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardBackground()
+    }
+
+    private func number(_ v: Double) -> String { v.rounded() == v ? "\(Int(v))" : String(format: "%.1f", v) }
 }
