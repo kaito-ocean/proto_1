@@ -1,0 +1,199 @@
+{
+  "days": 7,
+  "start": "2026-11-29",
+  "end": "2026-12-05",
+  "tracking_since": "2026-12-05",
+  "focus": [
+    {
+      "day": "2026-11-29",
+      "task_seconds": 0,
+      "habit_seconds": 0,
+      "total_seconds": 0,
+      "tracked": false
+    },
+    {
+      "day": "2026-11-30",
+      "task_seconds": 0,
+      "habit_seconds": 0,
+      "total_seconds": 0,
+      "tracked": false
+    },
+    {
+      "day": "2026-12-01",
+      "task_seconds": 0,
+      "habit_seconds": 0,
+      "total_seconds": 0,
+      "tracked": false
+    },
+    {
+      "day": "2026-12-02",
+      "task_seconds": 0,
+      "habit_seconds": 0,
+      "total_seconds": 0,
+      "tracked": false
+    },
+    {
+      "day": "2026-12-03",
+      "task_seconds": 0,
+      "habit_seconds": 0,
+      "total_seconds": 0,
+      "tracked": false
+    },
+    {
+      "day": "2026-12-04",
+      "task_seconds": 0,
+      "habit_seconds": 0,
+      "total_seconds": 0,
+      "tracked": false
+    },
+    {
+      "day": "2026-12-05",
+      "task_seconds": 0,
+      "habit_seconds": 0,
+      "total_seconds": 0,
+      "tracked": true
+    }
+  ],
+  "focus_total_seconds": 0,
+  "focus_tracked_days": 1,
+  "focus_previous_seconds": null,
+  "tasks": [
+    {
+      "day": "2026-11-29",
+      "completed": 0,
+      "created": 0,
+      "due": null,
+      "carried_over": null
+    },
+    {
+      "day": "2026-11-30",
+      "completed": 0,
+      "created": 0,
+      "due": null,
+      "carried_over": null
+    },
+    {
+      "day": "2026-12-01",
+      "completed": 0,
+      "created": 0,
+      "due": null,
+      "carried_over": null
+    },
+    {
+      "day": "2026-12-02",
+      "completed": 0,
+      "created": 0,
+      "due": null,
+      "carried_over": null
+    },
+    {
+      "day": "2026-12-03",
+      "completed": 0,
+      "created": 0,
+      "due": null,
+      "carried_over": null
+    },
+    {
+      "day": "2026-12-04",
+      "completed": 0,
+      "created": 0,
+      "due": null,
+      "carried_over": null
+    },
+    {
+      "day": "2026-12-05",
+      "completed": 1,
+      "created": 2,
+      "due": null,
+      "carried_over": null
+    }
+  ],
+  "tasks_completed": 1,
+  "tasks_created": 2,
+  "tasks_completed_previous": 0,
+  "snapshot_days": 0,
+  "tasks_due": 0,
+  "tasks_carried_over": 0,
+  "on_time_rate": null,
+  "time": {
+    "period": "range",
+    "start": "2026-11-29",
+    "end": "2026-12-05",
+    "total_minutes": 10080,
+    "busy_minutes": 135,
+    "free_minutes": 9945,
+    "slices": [
+      {
+        "label": "Busy",
+        "minutes": 75,
+        "kind": "busy"
+      },
+      {
+        "label": "Gym",
+        "minutes": 60,
+        "kind": "event"
+      },
+      {
+        "label": "Free time",
+        "minutes": 9945,
+        "kind": "free"
+      }
+    ],
+    "by_day": [
+      {
+        "day": "2026-12-05",
+        "label": "Busy",
+        "minutes": 75
+      },
+      {
+        "day": "2026-12-05",
+        "label": "Gym",
+        "minutes": 60
+      }
+    ]
+  },
+  "workload": [
+    {
+      "day": "2026-12-05",
+      "busy_minutes": 135,
+      "events": 2,
+      "tasks_due": 0
+    },
+    {
+      "day": "2026-12-06",
+      "busy_minutes": 0,
+      "events": 0,
+      "tasks_due": 0
+    },
+    {
+      "day": "2026-12-07",
+      "busy_minutes": 0,
+      "events": 0,
+      "tasks_due": 0
+    },
+    {
+      "day": "2026-12-08",
+      "busy_minutes": 0,
+      "events": 0,
+      "tasks_due": 0
+    },
+    {
+      "day": "2026-12-09",
+      "busy_minutes": 0,
+      "events": 0,
+      "tasks_due": 0
+    },
+    {
+      "day": "2026-12-10",
+      "busy_minutes": 0,
+      "events": 0,
+      "tasks_due": 0
+    },
+    {
+      "day": "2026-12-11",
+      "busy_minutes": 0,
+      "events": 0,
+      "tasks_due": 0
+    }
+  ]
+}

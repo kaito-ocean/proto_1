@@ -28,3 +28,14 @@ private func fixture<T: Decodable>(_ name: String, as: T.Type) throws -> T {
     #expect(t.slices.contains { $0.label == "Busy" && $0.kind == "busy" })
     #expect(!t.slices.contains { $0.kind == "class" })
 }
+
+/// /api/dashboard/productivity?days=7 from the real backend (same data as above): tracking starts today, so
+/// earlier days are unknown (not zero), and the course meeting is only anonymous "Busy" time.
+@Test func decodesProductivity() throws {
+    let p = try fixture("productivity", as: Productivity.self)
+    #expect(p.days == 7 && p.focus.count == 7 && p.tasks.count == 7 && p.workload.count == 7)
+    #expect(p.focus.filter(\.tracked).count == 1 && p.focusPreviousSeconds == nil)
+    #expect(p.tasks.first?.due == nil && p.tasksCompleted == 1 && p.onTimeRate == nil)
+    #expect(p.time.slices.contains { $0.label == "Busy" } && !p.time.slices.contains { $0.kind == "class" })
+    #expect(p.time.period == "range")
+}

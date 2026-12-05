@@ -57,7 +57,7 @@ def week_report(db: Session, offset_weeks: int = 0, hide_academic: bool = False)
     # (e.g. sleep 23:00–06:30) is split between the days it covers instead of counted on its start day.
     raw = schedule_svc.get_schedule(db, s, e, tz)
     if hide_academic:
-        raw = academic_filter.anonymize(raw)
+        raw = academic_filter.anonymize(raw, db)
     schedule = [it for it in raw if not it.all_day and not it.transparent]
 
     def minutes_within(it, lo, hi) -> int:
@@ -125,13 +125,16 @@ class TimeBreakdown(BaseModel):
     by_day: list[DaySlice] = []   # minutes per day per slice label (week view), free time excluded
 
 
-def time_breakdown(db: Session, period: str = "today", top: int = 6, hide_academic: bool = False) -> TimeBreakdown:
+def time_breakdown(db: Session, period: str = "today", top: int = 6, hide_academic: bool = False,
+                   start: date | None = None, end: date | None = None) -> TimeBreakdown:
     """Where the time goes, by what you were doing: each event title (e.g. "Sleep Time") or Classes, the rest as
     "Other events", plus free time (hours with nothing scheduled). All-day and "free" events don't count.
     Overlapping events are counted once each in their own slice, but free time is from the real gaps."""
     tz = user_tz(db)
     today = local_today(tz)
-    if period == "week":
+    if start is not None and end is not None:
+        period = "range"
+    elif period == "week":
         start = habits_svc.week_start(today, settings_svc.get_general(db).week_start)
         end = start + timedelta(days=6)
     else:
@@ -140,7 +143,7 @@ def time_breakdown(db: Session, period: str = "today", top: int = 6, hide_academ
     _, e = day_bounds(end, tz)
     raw = schedule_svc.get_schedule(db, s, e, tz)
     if hide_academic:  # Dashboard: classes and Canvas items become one anonymous "Busy" slice
-        raw = academic_filter.anonymize(raw)
+        raw = academic_filter.anonymize(raw, db)
     items = [it for it in raw if not it.all_day and not it.transparent]
 
     def clip(it):

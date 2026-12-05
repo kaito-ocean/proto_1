@@ -15,7 +15,6 @@ struct DashboardView: View {
     @State private var error: String?
     @State private var editingHabit: Habit?
     @State private var newTask = false
-    @State private var timeBreakdown: TimeBreakdown?
     @State private var showingAI = false
     @State private var showingTelegram = false
     @State private var aiStatus: AIStatus?
@@ -43,8 +42,7 @@ struct DashboardView: View {
                 } else {
                     habitsCard
                 }
-                AdaptiveColumns(minColumnWidth: 280) { busyCard; tasksDoneCard; tasksDonutCard }
-                timeCard
+                ProductivitySection(openTasks: openTasks, openSection: openSection)
                 statusStrip
             }
             .padding(Layout.page)
@@ -394,121 +392,11 @@ struct DashboardView: View {
 
     // MARK: Charts
 
-    private var busyCard: some View {
-        Card(title: "Busy hours", icon: "chart.bar.fill", fillHeight: true) {
-            if let w = summary?.week {
-                let total = w.days.reduce(0) { $0 + $1.scheduledMinutes }
-                Text("\(hours(total)) scheduled this week").font(.caption).foregroundStyle(.secondary)
-                WeekBusyChart(days: w.days).frame(height: 130)
-            } else { ProgressView() }
-        }
-    }
-
-    private var tasksDoneCard: some View {
-        Card(title: "Tasks done", icon: "checkmark.circle", fillHeight: true) {
-            if let w = summary?.week {
-                Text("\(w.tasksCompleted) done · \(w.tasksCreated) added this week").font(.caption).foregroundStyle(.secondary)
-                WeekTasksChart(days: w.days).frame(height: 130)
-            } else { ProgressView() }
-        }
-    }
-
-    private var tasksDonutCard: some View {
-        Card(title: "Open tasks", icon: "tray.full", fillHeight: true, actionTitle: "All", action: { openSection(.tasks) }) {
-            if openTasks.isEmpty {
-                CardEmpty(icon: "tray", text: "No open tasks.")
-            } else {
-                let order: [(Priority, String, Color)] = [(.urgent, "Urgent", Theme.danger), (.high, "High", Theme.warning),
-                                                          (.medium, "Medium", Theme.info), (.low, "Low", Theme.textMuted)]
-                let slices = order.compactMap { p, name, color -> DonutChart.Slice? in
-                    let n = openTasks.filter { $0.priority == p }.count
-                    return n == 0 ? nil : DonutChart.Slice(label: name, value: Double(n), color: color)
-                }
-                DonutChart(slices: slices, center: "\(openTasks.count)", centerLabel: "open")
-                let withDate = openTasks.filter { $0.dueAt != nil }.count
-                Text("\(withDate) with a due date · \(openTasks.count - withDate) without")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-    }
-
     /// 4-week trend vs the 4 weeks before (only when both are known and they differ by 10 points or more).
     private func trend(_ w: HabitWeek) -> (icon: String, color: Color, help: String)? {
         guard let now = w.rate4w, let before = w.ratePrev4w, abs(now - before) >= 0.1 else { return nil }
         let help = "Last 4 weeks \(Int(now * 100))% · the 4 weeks before \(Int(before * 100))%"
         return now > before ? ("arrow.up.right", Theme.success, help) : ("arrow.down.right", Theme.warning, help)
-    }
-
-    /// Where the time goes, by activity (e.g. Sleep), other events, private "Busy" time and free time — today or this week.
-    private var timeCard: some View {
-        Card(title: "Your week: where the time goes", icon: "chart.pie") {
-            HStack {
-                Spacer()
-                if let t = timeBreakdown {
-                    Text("\(hours(t.busyMinutes)) scheduled · \(hours(t.freeMinutes)) free of \(hours(t.totalMinutes))")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            if let t = timeBreakdown {
-                let shown = t.slices.filter { $0.minutes > 0 }
-                let colors = sliceColors(shown)
-                HStack(alignment: .top, spacing: 28) {
-                    DonutChart(slices: shown.map { .init(label: $0.label, value: Double($0.minutes), color: colors[$0.label] ?? Theme.textMuted) },
-                               center: hours(t.freeMinutes), centerLabel: "free", format: { hours(Int($0)) },
-                               showLegend: false)
-                        .frame(width: 140)
-                    // Share of the period per activity.
-                    VStack(alignment: .leading, spacing: 7) {
-                        ForEach(shown, id: \.label) { sl in
-                            let share = Double(sl.minutes) / Double(max(1, t.totalMinutes))
-                            HStack(spacing: Space.sm) {
-                                Circle().fill(colors[sl.label] ?? Theme.textMuted).frame(width: 8, height: 8)
-                                Text(sl.label).font(.callout).lineLimit(1).frame(width: 190, alignment: .leading)
-                                ProgressBar(value: share, tint: colors[sl.label] ?? Theme.textMuted)
-                                Text(hours(sl.minutes)).font(.callout.monospacedDigit()).frame(width: 62, alignment: .trailing)
-                                Text("\(Int((share * 100).rounded()))%").font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    if t.period == "week", let days = t.byDay, !days.isEmpty {
-                        Chart(days, id: \.self) { d in
-                            BarMark(x: .value("Day", DayString.date(d.day) ?? .now, unit: .day),
-                                    y: .value("Hours", Double(d.minutes) / 60))
-                                .foregroundStyle(colors[d.label] ?? Theme.textMuted)
-                                .cornerRadius(2)
-                        }
-                        .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: AppTime.style(.dateTime.weekday(.narrow))) } }
-                        .chartYAxis { AxisMarks(position: .leading, values: [0, 6, 12, 18, 24]) { v in AxisGridLine(); AxisValueLabel("\(v.as(Int.self) ?? 0)h") } }
-                        .chartYScale(domain: 0...24)
-                        .frame(width: 300, height: 170)
-                    }
-                }
-                Text(t.period == "week" ? "Bars: scheduled hours each day by activity; the rest of each day is free. All-day and “free” events aren't counted."
-                                        : "Share of today (24 h) by activity. All-day and “free” events aren't counted.")
-                    .font(.caption).foregroundStyle(.secondary)
-            } else {
-                ProgressView().frame(maxWidth: .infinity)
-            }
-        }
-        .task(id: events.dataVersion) {  // today's breakdown is in the Today card
-            timeBreakdown = try? await api?.get("/dashboard/time", query: ["period": "week"])  // classes only as "Busy"
-        }
-    }
-
-    /// One colour per activity, the same in the ring, the list and the week chart.
-    private func sliceColors(_ slices: [TimeSlice]) -> [String: Color] {
-        var out: [String: Color] = [:]
-        for sl in slices {
-            switch sl.kind {
-            case "free": out[sl.label] = EventColor.green.opacity(0.75)
-            case "other": out[sl.label] = Theme.textMuted
-            case "busy": out[sl.label] = Theme.textMuted.opacity(0.6)  // classes and other private commitments
-            default: out[sl.label] = EventColor.forTitle(sl.label)  // same colour as in the calendar
-            }
-        }
-        return out
     }
 
     // MARK: Lists

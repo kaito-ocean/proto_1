@@ -61,22 +61,9 @@ class InsightSet(BaseModel):
 # ---------- facts ----------
 
 def _busy_minutes(db: Session, d: date, tz) -> int:
+    from app.services.productivity import busy_minutes
     s, e = day_bounds(d, tz)
-    items = [i for i in academic_filter.anonymize(schedule_svc.get_schedule(db, s, e, tz)) if schedule_svc.is_busy(i)]
-    spans = sorted((max(i.start_at, s), min(i.end_at, e)) for i in items)
-    total, cur_a, cur_b = 0, None, None
-    for a, b in spans:
-        if b <= a:
-            continue
-        if cur_b is None or a > cur_b:
-            if cur_b is not None:
-                total += int((cur_b - cur_a).total_seconds() // 60)
-            cur_a, cur_b = a, b
-        else:
-            cur_b = max(cur_b, b)
-    if cur_b is not None:
-        total += int((cur_b - cur_a).total_seconds() // 60)
-    return total
+    return busy_minutes(academic_filter.anonymize(schedule_svc.get_schedule(db, s, e, tz), db), s, e)
 
 
 def facts(db: Session) -> dict:
@@ -368,13 +355,12 @@ class AgentActivity(BaseModel):
 
 def agent_activity(db: Session, limit: int = 5) -> list[AgentActivity]:
     """The Agent's latest journal entries, skipping anything that mentions school or a course by name."""
-    from app.db.models import AgentJournal, Course
-    names = [n.lower() for n in db.scalars(select(Course.name)) if n and len(n) >= 3]
+    from app.db.models import AgentJournal
+    courses = academic_filter.Courses.load(db)
 
     def academic(*texts: str | None) -> bool:
         blob = " ".join(t for t in texts if t)
-        low = blob.lower()
-        return bool(ACADEMIC_WORDS.search(blob)) or any(n in low for n in names)
+        return bool(ACADEMIC_WORDS.search(blob)) or courses.in_text(blob)
 
     out: list[AgentActivity] = []
     seen: set[str] = set()

@@ -117,7 +117,7 @@ def today(db: Session) -> FocusToday:
     d = local_today(tz)
     f = days(db, d, d).days[0]
     running = db.scalar(select(Task).where(Task.timer_started_at.is_not(None)).limit(1))
-    if running is not None and academic_filter.is_academic_task(running):
+    if running is not None and academic_filter.is_academic_task(running, academic_filter.Courses.load(db)):
         title = None  # still running, but the Dashboard never names course tasks
     else:
         title = running.title if running is not None else None

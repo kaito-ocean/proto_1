@@ -214,7 +214,7 @@ def next_action(tasks: list[Task], slots: list[tuple[datetime, datetime]], now: 
 def tomorrow_preview(db: Session, tasks: list[Task], today: date, tz) -> TomorrowPreview:
     d = today + timedelta(days=1)
     s, e = day_bounds(d, tz)
-    items = [i for i in academic_filter.anonymize(schedule_svc.get_schedule(db, s, e, tz))
+    items = [i for i in academic_filter.anonymize(schedule_svc.get_schedule(db, s, e, tz), db)
              if schedule_svc.is_busy(i) and i.start_at >= s]
     items.sort(key=lambda i: i.start_at)
     first = items[0] if items else None
@@ -284,7 +284,7 @@ def build(db: Session) -> DashboardData:
     start, end = day_bounds(today, tz)
     now = utcnow()
 
-    schedule = academic_filter.anonymize(schedule_svc.get_schedule(db, start, end, tz))
+    schedule = academic_filter.anonymize(schedule_svc.get_schedule(db, start, end, tz), db)
     gaps = [(s, e) for s, e in schedule_svc.free_slots(schedule, today, tz) if e > now]
     slots = [FreeSlot(start_at=s.isoformat(), end_at=e.isoformat(), minutes=int((e - s).total_seconds() // 60))
              for s, e in gaps]

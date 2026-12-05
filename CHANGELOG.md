@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — Dashboard redesign, phase 6: productivity analytics
+- **Your productivity** section with a **7 / 30 / 90 days** switch (remembered):
+  - **Focus time**: timer time per day (tasks and habits), with the previous period only when it's fully known.
+  - **Tasks**: done and carried over per day, done vs. the period before, and the share of due tasks done on time.
+    "Due" and "carried over" exist only from the day history started; earlier days show as no data, not zero.
+  - **Where your time goes**: the calendar over the period by activity (replaces the week-only card).
+  - **Next 7 days**: scheduled hours per day with tasks due on top, and the busiest day.
+  - **Open tasks** by priority stays. The old "Busy hours" and "Tasks done" week charts are replaced.
+- **Fix (no academics on the Dashboard)**: your own calendar events and tasks whose title has one of your course codes
+  (e.g. "FIN2800", "COMP 1111 (Lab)") or a course's full name, or words like exam or lecture, now count only as
+  anonymous "Busy" time (tasks are left out). Before, only Canvas/class items and course-linked items were caught.
+- API: `GET /api/dashboard/productivity?days=7|30|90`.
+
 ## Unreleased — Dashboard redesign, phase 5: insights and agent activity
 - **Insights** card under Today's priorities: up to four observations from your own data (overdue tasks, tasks
   carried over, habits not logged lately, a busier-than-usual tomorrow, this week vs. the same days last week, focus

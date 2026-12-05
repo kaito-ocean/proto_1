@@ -112,8 +112,9 @@ def _events(db: Session, day: date, tz_user: ZoneInfo, tz_loc: ZoneInfo, hide_ac
     from app.services import schedule as schedule_svc
     s, e = day_bounds(day, tz_user)
     out = []
+    courses = academic_filter.Courses.load(db) if hide_academic else None
     for it in schedule_svc.get_schedule(db, s, e, tz_user):
-        if it.all_day or (hide_academic and academic_filter.is_academic_item(it)):
+        if it.all_day or (hide_academic and academic_filter.is_academic_item(it, courses)):
             continue
         out.append({"title": it.title, "location": it.location,
                     "start": it.start_at.astimezone(tz_loc).replace(tzinfo=None)})

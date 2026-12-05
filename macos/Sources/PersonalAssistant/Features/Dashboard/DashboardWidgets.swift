@@ -64,39 +64,6 @@ struct DayTimeline: View {
     }
 }
 
-/// Busy hours per day this week; today in the accent colour.
-struct WeekBusyChart: View {
-    let days: [DayStat]
-
-    var body: some View {
-        Chart(days, id: \.day) { d in
-            let date = DayString.date(d.day) ?? .now
-            BarMark(x: .value("Day", date, unit: .day), y: .value("Hours", Double(d.scheduledMinutes) / 60))
-                .foregroundStyle(AppTime.calendar.isDateInToday(date) ? EventColor.blue : EventColor.blue.opacity(0.4))
-                .cornerRadius(4)
-        }
-        .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: AppTime.style(.dateTime.weekday(.narrow))) } }
-        .chartYAxis { AxisMarks(position: .leading) { v in AxisGridLine(); AxisValueLabel("\(v.as(Int.self) ?? 0)h") } }
-    }
-}
-
-/// Tasks completed per day this week.
-struct WeekTasksChart: View {
-    let days: [DayStat]
-
-    var body: some View {
-        Chart(days, id: \.day) { d in
-            let date = DayString.date(d.day) ?? .now
-            BarMark(x: .value("Day", date, unit: .day), y: .value("Done", d.tasksCompleted))
-                .foregroundStyle(EventColor.teal.gradient)
-                .cornerRadius(4)
-        }
-        .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: AppTime.style(.dateTime.weekday(.narrow))) } }
-        .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { v in AxisGridLine(); AxisValueLabel("\(v.as(Int.self) ?? 0)") } }
-        .chartYScale(domain: 0...max(3, days.map(\.tasksCompleted).max() ?? 0))
-    }
-}
-
 /// A ring chart with a legend and a number in the middle.
 struct DonutChart: View {
     struct Slice: Identifiable { let label: String; let value: Double; let color: Color; var id: String { label } }

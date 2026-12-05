@@ -604,3 +604,49 @@ struct TimeBreakdown: Codable, Sendable {
     var slices: [TimeSlice]
     var byDay: [DaySlice]?
 }
+
+/// GET /dashboard/productivity?days=7|30|90. Days before history tracking started: focus `tracked == false`,
+/// tasks `due`/`carriedOver` nil (unknown, not zero). Never academic.
+struct Productivity: Codable, Sendable {
+    var days: Int
+    var start: String
+    var end: String
+    var trackingSince: String
+    var focus: [FocusDay]
+    var focusTotalSeconds: Int
+    var focusTrackedDays: Int
+    var focusPreviousSeconds: Int?
+    var tasks: [TaskDay]
+    var tasksCompleted: Int
+    var tasksCreated: Int
+    var tasksCompletedPrevious: Int
+    var snapshotDays: Int
+    var tasksDue: Int
+    var tasksCarriedOver: Int
+    var onTimeRate: Double?
+    var time: TimeBreakdown
+    var workload: [WorkloadDay]
+}
+
+struct FocusDay: Codable, Hashable, Sendable {
+    var day: String
+    var taskSeconds: Int
+    var habitSeconds: Int
+    var totalSeconds: Int
+    var tracked: Bool
+}
+
+struct TaskDay: Codable, Hashable, Sendable {
+    var day: String
+    var completed: Int
+    var created: Int
+    var due: Int?
+    var carriedOver: Int?
+}
+
+struct WorkloadDay: Codable, Hashable, Sendable {
+    var day: String
+    var busyMinutes: Int
+    var events: Int
+    var tasksDue: Int
+}

@@ -7,6 +7,7 @@ from app.db.session import get_db
 from app.services import dashboard_data
 from app.services import focus as focus_svc
 from app.services import insights as insights_svc
+from app.services import productivity as productivity_svc
 from app.services.analytics import TimeBreakdown, WeekReport, time_breakdown, week_report
 from app.services.common import local_today, user_tz
 from app.services.dashboard import TodaySummary, today_summary
@@ -25,6 +26,15 @@ async def dashboard(request: Request, db: Session = Depends(get_db)):
 async def refresh_insights(request: Request, db: Session = Depends(get_db)):
     """Ask the local AI for fresh insights now (falls back to the rule-based ones, with a note, if it can't)."""
     return await insights_svc.refresh(request.app.state, db)
+
+
+@router.get("/dashboard/productivity", response_model=productivity_svc.Productivity)
+async def dashboard_productivity(request: Request, days: int = 7, db: Session = Depends(get_db)):
+    """Focus, tasks, time allocation and the next 7 days' workload over the last 7, 30 or 90 days."""
+    if days not in productivity_svc.RANGES:
+        raise HTTPException(422, "days must be 7, 30 or 90")
+    await request.app.state.gsync.ensure_fresh()
+    return productivity_svc.report(db, days)
 
 
 @router.get("/dashboard/time", response_model=TimeBreakdown)
