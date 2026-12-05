@@ -398,7 +398,7 @@ private struct ChatPane: View {
                     }
                     .padding(.top, Space.xs)
                 } else {
-                    ReplyView(text: model.streamingText)
+                    ReplyView(text: model.streamingText, streaming: true)
                 }
                 ForEach(model.liveActions) { a in ActionCard(actionId: a.id, model: model) }
             }

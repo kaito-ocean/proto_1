@@ -242,3 +242,22 @@ def test_inline_card_mentions_become_a_block():
     assert lang.repair_inline_cards("No cards here.") == "No cards here."
     done = "Text\n```openui-lang\nroot = Stack([TaskCard(1)])\n```"
     assert lang.repair_inline_cards(done) == done  # cards already inside a block are left alone
+
+
+# Seen with qwen3.5 4B: a pie written like a bar chart, the block never closed, tool-call tags after it.
+PIE_REPLY = ('Here\'s the donut chart:\n\n```openui-lang\nroot = Stack([pie])\n'
+             'pie = PieChart(["Sleep", "Gym"], [Series("Hours", [9.5, 3]), "grouped", "Activity", "Hours"])\n'
+             '</parameter>\n</function>\n</tool_call>')
+
+
+def test_finished_replies_are_tidied():
+    tidy = lang.tidy_reply(PIE_REPLY)
+    assert "</" not in tidy and tidy.endswith("\n```")
+    assert lang.tidy_reply("Plain answer.") == "Plain answer."
+    assert lang.tidy_reply("```python\nx = 1\n```") == "```python\nx = 1\n```"
+
+
+def test_pie_written_like_a_bar_chart_still_draws(c):
+    src = lang.split_reply(lang.tidy_reply(PIE_REPLY))[1][1]
+    r = render(c, src)
+    assert r["ok"] and r["tree"]["children"][0]["props"]["values"] == [9.5, 3.0]

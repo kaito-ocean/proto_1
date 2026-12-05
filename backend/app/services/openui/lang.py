@@ -96,6 +96,20 @@ def repair_inline_cards(text: str | None, limit: int = 8) -> str | None:
     return "\n\n".join(out)
 
 
+TOOL_XML = re.compile(r"^[ \t]*</?(?:tool_call|function|parameter)(?:[ =][^>\n]*)?>[ \t]*$\n?", re.M)
+
+
+def tidy_reply(text: str) -> str:
+    """A finished reply: drop stray tool-call tags some models print (`</parameter>` …) and close a UI block the
+    model left open, so it's drawn instead of waiting forever."""
+    if "```openui" not in text and "</" not in text:
+        return text
+    out = TOOL_XML.sub("", text).rstrip()
+    if out.count("```") % 2 == 1:  # an unclosed fence (UI or code)
+        out += "\n```"
+    return out
+
+
 def block(source: str) -> str:
     return f"```openui-lang\n{source.strip()}\n```"
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — Fix: a card that stayed on "Building a card…"
+- When the model forgot to close its card block (seen with the 4B model on a donut chart, followed by stray
+  `</parameter></function></tool_call>` tags), the finished reply kept showing "Building a card…". Finished
+  replies now draw whatever the block holds, the stray tags are removed before the reply is saved, and a donut
+  written like a bar chart (`PieChart(labels, [Series(…), …])`) is drawn from its series. Earlier replies show too.
+
 ## Unreleased — Interactive replies (OpenUI), phase 3: Agent reports and Dashboard insights
 - **Dashboard insights** can show what they're about: "Show the tasks" under an overdue-tasks insight opens task
   cards (complete, start a timer), "Show tomorrow" opens tomorrow's events and tasks, "Show the chart" opens a bar

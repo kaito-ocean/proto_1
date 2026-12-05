@@ -20,6 +20,7 @@ from app.services import settings as settings_svc
 from app.services.common import user_tz
 from app.services.dashboard import today_summary
 from app.services.llm.base import LLMError, ModelOptions
+from app.services.openui import lang as openui_lang
 
 log = logging.getLogger(__name__)
 
@@ -252,7 +253,7 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
                 yield {"type": "error", "message": str(e)}
                 return
             finally:
-                content = "".join(text)
+                content = openui_lang.tidy_reply("".join(text))
                 wrote_text = wrote_text or bool(content.strip())
                 if content or calls:
                     msg = Message(conversation_id=conv_id, role="assistant", content=content,

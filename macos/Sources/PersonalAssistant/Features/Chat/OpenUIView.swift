@@ -133,6 +133,9 @@ enum ReplyParts {
 /// A whole assistant reply: Markdown text with interactive blocks where the model wrote OpenUI Lang.
 struct ReplyView: View {
     let text: String
+    /// Still arriving: an unclosed block shows "Building a card…". Once finished, an unclosed block (the model
+    /// forgot the closing fence) is drawn with what's there instead of waiting forever.
+    var streaming = false
 
     var body: some View {
         if !ReplyParts.hasUI(text) {
@@ -145,7 +148,11 @@ struct ReplyView: View {
                     switch part {
                     case .text(let t): MarkdownView(text: t)
                     case .ui(let source, let closed):
-                        if closed { OpenUIBlock(source: source, quietOnFailure: hasText) } else { OpenUIPlaceholder() }
+                        if closed || !streaming {
+                            OpenUIBlock(source: source, quietOnFailure: hasText)
+                        } else {
+                            OpenUIPlaceholder()
+                        }
                     }
                 }
             }

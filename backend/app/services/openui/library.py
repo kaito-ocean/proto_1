@@ -92,7 +92,8 @@ type "text", "number", "date", "percent". Use it to compare options (one row per
 - BarChart(labels, series, variant?, xLabel?, yLabel?) — series: [Series("Hours", [2, 3.5, 1])]; one value per \
 label; variant "grouped" or "stacked"
 - LineChart(labels, series, xLabel?, yLabel?) — same data as BarChart, for change over time
-- PieChart(labels, values, title?) — shares of a whole
+- PieChart(labels, values, title?) — shares of a whole (a donut); values is a plain list of numbers, no Series: \
+PieChart(["Sleep", "Gym"], [8, 1.5], "Hours today")
 Charts and tables: only numbers from tool results or the user's message. Never make data up.
 
 Actions (for Button): @ToAssistant("message"), @OpenTask(taskId), @OpenCalendar("YYYY-MM-DD"), \
@@ -393,7 +394,15 @@ class _Resolver:
 
     def _c_PieChart(self, p, depth, path):
         labels = self.labels(p["labels"], path, 12)
-        values = self.numbers(p["values"], path, len(labels))
+        raw = self.deref(p["values"], path)
+        # Small models sometimes write a pie like a bar chart: [Series("Hours", [...]), "grouped", …]. Use the series.
+        if isinstance(raw, (Call, dict)):
+            raw = [raw]
+        if isinstance(raw, list):
+            first = next((self.deref(x, path) for x in raw if isinstance(self.deref(x, path), (Call, dict))), None)
+            if first is not None:
+                raw = self.part(first, "Series", path)["values"]
+        values = self.numbers(raw, path, len(labels))
         if any(v is not None and v < 0 for v in values):
             raise OpenUIError(f"{path}: a pie chart can't have negative values")
         props: dict[str, Any] = {"labels": labels, "values": [v or 0 for v in values]}
