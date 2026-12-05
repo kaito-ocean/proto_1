@@ -29,9 +29,9 @@ struct AgentJournalTab: View {
                 Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                 if mode == .timeline {
-                    Button { shift(-1) } label: { Image(systemName: "chevron.left") }.buttonStyle(.borderless)
-                    DatePicker("", selection: $day, displayedComponents: .date).labelsHidden().fixedSize()
-                    Button { shift(1) } label: { Image(systemName: "chevron.right") }.buttonStyle(.borderless)
+                    IconButton(icon: "chevron.left", help: "Previous day") { shift(-1) }
+                    DatePicker("Day", selection: $day, displayedComponents: .date).labelsHidden().fixedSize()
+                    IconButton(icon: "chevron.right", help: "Next day") { shift(1) }
                         .disabled(AppTime.calendar.isDateInToday(day))
                     Button("Today") { day = .now }.disabled(AppTime.calendar.isDateInToday(day))
                 } else {

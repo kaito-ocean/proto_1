@@ -309,6 +309,7 @@ struct ChatView: View {
                                         Button("Delete…", role: .destructive) { deletingConv = conv }
                                     } label: { Image(systemName: "ellipsis") }
                                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                                    .help("Chat actions").accessibilityLabel("Actions for \(conv.title)")
                                 }
                             }
                             .selectableRow(model.selectedId == conv.id) { Task { await model.select(conv.id) } }

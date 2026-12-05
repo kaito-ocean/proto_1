@@ -136,6 +136,7 @@ private struct GoalCard: View {
                     Button("Delete…", role: .destructive, action: onDelete)
                 } label: { Image(systemName: "ellipsis.circle") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .help("Goal actions").accessibilityLabel("Actions for \(goal.title)")
             }
             Spacer(minLength: 0)
             HStack(spacing: Space.sm) {
@@ -144,6 +145,8 @@ private struct GoalCard: View {
                     if !editing { Task { await patch(GoalPatch(progress: progress)) } }
                 }
                 .tint(paceColor)
+                .accessibilityLabel("Progress for \(goal.title)")
+                .accessibilityValue("\(Int((progress * 100).rounded())) percent")
             }
         }
         .onAppear { progress = goal.progress }

@@ -23,7 +23,7 @@ struct ProductivitySection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.gap) {
             SectionHeader(title: "Your productivity", subtitle: subtitle) {
-                PageTabs(selection: $range, tabs: Range.allCases)
+                PageTabs(selection: $range, tabs: Range.allCases, label: "Time range")
             }
             if failed && data == nil {
                 Card { CardEmpty(icon: "chart.bar.xaxis", text: "Couldn't load your analytics. They'll retry on the next refresh.") }

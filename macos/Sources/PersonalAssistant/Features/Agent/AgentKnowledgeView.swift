@@ -83,7 +83,7 @@ struct AgentNotesTab: View {
                             .popover(isPresented: $showHistory) { history }
                     }
                     Button("Edit") { editing = true }
-                    Button(role: .destructive) { deleting = n } label: { Image(systemName: "trash") }
+                    IconButton(icon: "trash", help: "Delete note", role: .destructive) { deleting = n }
                 }
                 HStack(spacing: 6) {
                     if let t = n.topic { chip(t, "tag") }
@@ -290,7 +290,7 @@ struct AgentReportsTab: View {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(markdown(r), forType: .string)
                     }
-                    Button(role: .destructive) { deleting = r } label: { Image(systemName: "trash") }
+                    IconButton(icon: "trash", help: "Delete report", role: .destructive) { deleting = r }
                 }
                 part("1. Objective", r.objective)
                 if let p = r.plan, !p.isEmpty {
@@ -482,8 +482,8 @@ struct AgentMemoryTab: View {
                             }
                         }
                         .help("Importance")
-                        Button { editing = m } label: { Image(systemName: "pencil") }.buttonStyle(.borderless)
-                        Button { deleting = m } label: { Image(systemName: "trash") }.buttonStyle(.borderless)
+                        IconButton(icon: "pencil", help: "Edit memory") { editing = m }
+                        IconButton(icon: "trash", help: "Delete memory", role: .destructive) { deleting = m }
                     }
                     .padding(.vertical, 3)
                 }

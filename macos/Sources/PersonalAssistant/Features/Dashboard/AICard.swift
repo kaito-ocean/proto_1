@@ -132,6 +132,8 @@ struct AIAssistantCard: View {
         .buttonStyle(.plain)
         .disabled(busy)
         .help(isSelected ? "Selected" : "Use \(m.name)")
+        .accessibilityLabel(Self.title(m))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     @ViewBuilder private var powerButton: some View {

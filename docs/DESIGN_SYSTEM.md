@@ -121,7 +121,7 @@ The Dashboard is the one page with an in-page heading (greeting + date) instead 
 - One **primary** action per area (filled accent): "New Task", "New Event", "Save"… Title Case labels.
 - **Secondary** (bordered) for other actions next to it; **tertiary** (plain accent text) for low-emphasis links.
 - **Destructive** actions use `role: .destructive` and always confirm (`confirmDelete`).
-- Icon-only buttons use `IconButton` (26 pt, hover highlight, tooltip).
+- Icon-only buttons use `IconButton` (26 pt, hover highlight, tooltip); its `help` text is also the VoiceOver name, so say what it does ("Delete note", not "Trash"). Icon-only menus get `.help` and `.accessibilityLabel` too, and every picker, slider or date field with a hidden label still gets a real one.
 - Standard control size everywhere; `.large` only for a screen's single main action (AI start/stop, habit timer).
 
 ## Forms and sheets

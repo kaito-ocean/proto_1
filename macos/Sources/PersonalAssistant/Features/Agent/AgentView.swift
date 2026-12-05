@@ -21,7 +21,7 @@ struct AgentView: View {
     var body: some View {
         VStack(spacing: 0) {
             PageActions {
-                PageTabs(selection: $tab, tabs: Tab.allCases)
+                PageTabs(selection: $tab, tabs: Tab.allCases, label: "Agent section")
             } trailing: {
                 SearchField(prompt: "Search journal, notes, reports…", text: $search) { Task { await runSearch() } }
                     .frame(width: 240)

@@ -111,14 +111,13 @@ struct AgentSettingsSection: View {
                     Image(systemName: "folder").foregroundStyle(.secondary)
                     Text(f.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Picker("", selection: Binding(get: { f.mode }, set: { m in setFolders(s.folders.map { $0.path == f.path ? AgentFolder(path: $0.path, mode: m) : $0 }) })) {
+                    Picker("Access", selection: Binding(get: { f.mode }, set: { m in setFolders(s.folders.map { $0.path == f.path ? AgentFolder(path: $0.path, mode: m) : $0 }) })) {
                         Text("Read only").tag("read")
                         Text("Read & write").tag("readwrite")
                         Text("Restricted").tag("restricted")
                     }
                     .labelsHidden().fixedSize()
-                    Button { setFolders(s.folders.filter { $0.path != f.path }) } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.borderless)
+                    IconButton(icon: "minus.circle", help: "Stop sharing this folder") { setFolders(s.folders.filter { $0.path != f.path }) }
                 }
             }
             Button("Add Folder…") { addFolder(s) }
@@ -408,6 +407,7 @@ private struct InterestChips: View {
                 HStack(spacing: Space.xs) {
                     Text(i).font(.caption)
                     Button { remove(i) } label: { Image(systemName: "xmark").font(.caption2) }.buttonStyle(.borderless)
+                        .help("Remove \(i)").accessibilityLabel("Remove \(i)")
                 }
                 .padding(.horizontal, Space.sm).padding(.vertical, 3)
                 .background(Capsule().fill(Theme.accent.opacity(0.14)))

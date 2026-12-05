@@ -169,9 +169,11 @@ extension PageActions where Trailing == EmptyView {
 struct PageTabs<T: Hashable & Identifiable & RawRepresentable>: View where T.RawValue == String {
     @Binding var selection: T
     let tabs: [T]
+    /// What VoiceOver calls the tabs (the label is hidden on screen).
+    var label: String = "Section"
 
     var body: some View {
-        Picker("", selection: $selection) {
+        Picker(label, selection: $selection) {
             ForEach(tabs) { Text($0.rawValue).tag($0) }
         }
         .pickerStyle(.segmented)
@@ -854,7 +856,13 @@ struct TrailingSwitchStyle: ToggleStyle {
             configuration.label
             Spacer(minLength: Space.sm)
             Toggle("", isOn: configuration.$isOn).labelsHidden().toggleStyle(.switch)
+                .accessibilityHidden(true)
         }
+        // One switch for VoiceOver, named by the row's label (the inner switch has no name of its own).
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(configuration.isOn ? "On" : "Off")
+        .accessibilityAction { configuration.isOn.toggle() }
     }
 }
 

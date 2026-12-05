@@ -129,8 +129,7 @@ struct SchedulingSettingsSection: View {
                             HHMMPicker(label: "", value: b.blocked[i].start).labelsHidden()
                             Text("–")
                             HHMMPicker(label: "", value: b.blocked[i].end).labelsHidden()
-                            Button(role: .destructive) { b.wrappedValue.blocked.remove(at: i) } label: { Image(systemName: "minus.circle") }
-                                .buttonStyle(.borderless)
+                            IconButton(icon: "minus.circle", help: "Remove this blocked time", role: .destructive) { b.wrappedValue.blocked.remove(at: i) }
                         }
                         HStack(spacing: Space.xs) {
                             ForEach(0..<7, id: \.self) { d in
@@ -166,8 +165,8 @@ struct SchedulingSettingsSection: View {
                         HHMMPicker(label: "", value: list[i].start).labelsHidden()
                         Text("–")
                         HHMMPicker(label: "", value: list[i].end).labelsHidden()
-                        Button { list.wrappedValue.remove(at: i) } label: { Image(systemName: "minus.circle") }
-                            .buttonStyle(.borderless).disabled(list.wrappedValue.count <= 1)
+                        IconButton(icon: "minus.circle", help: "Remove this time range") { list.wrappedValue.remove(at: i) }
+                            .disabled(list.wrappedValue.count <= 1)
                     }
                 }
                 Button("Add Range") { list.wrappedValue.append(TimeWindow(start: "19:00", end: "21:00")) }

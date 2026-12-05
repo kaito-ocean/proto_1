@@ -77,7 +77,7 @@ struct ScheduleView: View {
 
     private var header: some View {
         PageActions {
-            PageTabs(selection: $mode, tabs: Mode.allCases)
+            PageTabs(selection: $mode, tabs: Mode.allCases, label: "Calendar view")
             ControlGroup {
                 Button { shift(-1) } label: { Image(systemName: "chevron.left") }.help("Previous")
                 Button("Today") { anchor = .now }.help("Go to today")

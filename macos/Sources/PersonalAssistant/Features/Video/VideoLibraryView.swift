@@ -33,7 +33,7 @@ struct VideoLibraryView: View {
         VStack(spacing: 0) {
             PageActions {
                 SearchField(prompt: "Search videos", text: $search).frame(maxWidth: 240)
-                PageTabs(selection: $show, tabs: Show.allCases)
+                PageTabs(selection: $show, tabs: Show.allCases, label: "Show")
             } trailing: {
                 IconButton(icon: "folder.badge.gearshape", help: "Manage topics") { managing = true }
                 Button { adding = true } label: { Label("Add Video", systemImage: "plus") }.primaryAction()

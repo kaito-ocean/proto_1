@@ -16,7 +16,7 @@ struct AcademicsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageActions { PageTabs(selection: $tab, tabs: Tab.allCases) }
+            PageActions { PageTabs(selection: $tab, tabs: Tab.allCases, label: "Academics section") }
             Group {
                 switch tab {
                 case .overview: AcademicOverviewTab()
