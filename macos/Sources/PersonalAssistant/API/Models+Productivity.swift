@@ -400,6 +400,37 @@ struct TodaySummary: Codable, Sendable {
     var habits: [HabitToday]
 }
 
+/// GET /dashboard: everything the Dashboard shows, in one response. Never contains academic information
+/// (classes and Canvas items arrive as anonymous "Busy" blocks; course tasks are left out).
+struct DashboardData: Codable, Sendable {
+    var date: String
+    var timezone: String
+    var generatedAt: Date
+    var schedule: [ScheduleItem]
+    var freeSlots: [FreeSlot]
+    var taskCounts: DashboardTaskCounts
+    var priorities: [TaskItem]
+    var habits: [HabitToday]
+    var week: DashboardWeek
+}
+
+struct DashboardTaskCounts: Codable, Hashable, Sendable {
+    var open: Int
+    var overdue: Int
+    var dueToday: Int
+    var completedToday: Int
+    var completedThisWeek: Int
+}
+
+struct DashboardWeek: Codable, Sendable {
+    var start: String
+    var end: String
+    var days: [DayStat]
+    var tasksCompleted: Int
+    var tasksCreated: Int
+    var previousWeekTasksCompleted: Int
+}
+
 /// Backend date-only strings ("2026-11-26") <-> Date, using the Mac's calendar.
 enum DayString {
     static func from(_ date: Date) -> String {

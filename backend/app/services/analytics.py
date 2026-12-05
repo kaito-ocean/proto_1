@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import Assignment, HabitFrequency, Task
+from app.services import academic_filter
 from app.services import habits as habits_svc
 from app.services import schedule as schedule_svc
 from app.services import settings as settings_svc
@@ -36,7 +37,9 @@ class WeekReport(BaseModel):
     previous_week_tasks_completed: int
 
 
-def week_report(db: Session, offset_weeks: int = 0) -> WeekReport:
+def week_report(db: Session, offset_weeks: int = 0, hide_academic: bool = False) -> WeekReport:
+    """hide_academic (Dashboard): classes and Canvas items count only as anonymous "busy" time; course tasks and
+    assignments are left out."""
     tz = user_tz(db)
     today = local_today(tz)
     ws = settings_svc.get_general(db).week_start
@@ -47,10 +50,15 @@ def week_report(db: Session, offset_weeks: int = 0) -> WeekReport:
     prev_s, _ = day_bounds(start - timedelta(days=7), tz)
 
     tasks = list(db.scalars(select(Task)))
+    if hide_academic:
+        tasks = academic_filter.non_academic_tasks(tasks)
     done = [t for t in tasks if t.completed_at and s <= t.completed_at < e]
     # Busy time only: all-day and "show as free" items don't count, and anything crossing midnight
     # (e.g. sleep 23:00–06:30) is split between the days it covers instead of counted on its start day.
-    schedule = [it for it in schedule_svc.get_schedule(db, s, e, tz) if not it.all_day and not it.transparent]
+    raw = schedule_svc.get_schedule(db, s, e, tz)
+    if hide_academic:
+        raw = academic_filter.anonymize(raw)
+    schedule = [it for it in raw if not it.all_day and not it.transparent]
 
     def minutes_within(it, lo, hi) -> int:
         a, b = max(it.start_at, lo), min(it.end_at, hi)
@@ -86,7 +94,7 @@ def week_report(db: Session, offset_weeks: int = 0) -> WeekReport:
         tasks_overdue_now=sum(1 for t in tasks if t.status.value != "completed" and t.due_at and t.due_at < e
                               and t.due_at < day_bounds(today, tz)[0]),
         # Completed work that was due this week (counting by "last updated" also counted Canvas imports).
-        assignments_completed=sum(1 for a in db.scalars(select(Assignment).where(Assignment.completed.is_(True)))
+        assignments_completed=0 if hide_academic else sum(1 for a in db.scalars(select(Assignment).where(Assignment.completed.is_(True)))
                                   if a.due_at and s <= a.due_at < e),
         habit_completion_rate=round(sum(x.habits_done for x in days) / total, 3) if total else 0.0,
         best_habit=ranked[0][1] if ranked and ranked[0][0] > 0 else None,
@@ -117,7 +125,7 @@ class TimeBreakdown(BaseModel):
     by_day: list[DaySlice] = []   # minutes per day per slice label (week view), free time excluded
 
 
-def time_breakdown(db: Session, period: str = "today", top: int = 6) -> TimeBreakdown:
+def time_breakdown(db: Session, period: str = "today", top: int = 6, hide_academic: bool = False) -> TimeBreakdown:
     """Where the time goes, by what you were doing: each event title (e.g. "Sleep Time") or Classes, the rest as
     "Other events", plus free time (hours with nothing scheduled). All-day and "free" events don't count.
     Overlapping events are counted once each in their own slice, but free time is from the real gaps."""
@@ -130,7 +138,10 @@ def time_breakdown(db: Session, period: str = "today", top: int = 6) -> TimeBrea
         period, start, end = "today", today, today
     s, _ = day_bounds(start, tz)
     _, e = day_bounds(end, tz)
-    items = [it for it in schedule_svc.get_schedule(db, s, e, tz) if not it.all_day and not it.transparent]
+    raw = schedule_svc.get_schedule(db, s, e, tz)
+    if hide_academic:  # Dashboard: classes and Canvas items become one anonymous "Busy" slice
+        raw = academic_filter.anonymize(raw)
+    items = [it for it in raw if not it.all_day and not it.transparent]
 
     def clip(it):
         return max(it.start_at, s), min(it.end_at, e)
@@ -145,6 +156,8 @@ def time_breakdown(db: Session, period: str = "today", top: int = 6) -> TimeBrea
             continue
         if it.kind == "class":
             key, kind, name = "classes", "class", "Classes"
+        elif it.category == academic_filter.BUSY_CATEGORY and it.title == academic_filter.BUSY_TITLE:
+            key, kind, name = "busy", "busy", academic_filter.BUSY_TITLE
         else:
             name = " ".join((it.title or "Untitled").split())
             key, kind = name.lower(), "event"

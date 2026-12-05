@@ -17,9 +17,10 @@ def _svc(request: Request) -> wx.WeatherService:
 
 @router.get("")
 async def weather(request: Request, day: str = Query("today", pattern="^(today|tomorrow)$"),
-                  db: Session = Depends(get_db)):
+                  dashboard: bool = False, db: Session = Depends(get_db)):
+    """dashboard=true: the weather notes leave out classes and other academic events."""
     try:
-        return await wx.report(_svc(request), db, day)
+        return await wx.report(_svc(request), db, day, hide_academic=dashboard)
     except WeatherError as e:
         raise HTTPException(503, str(e))  # no data rather than made-up data
 

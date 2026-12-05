@@ -1,0 +1,182 @@
+{
+  "date": "2026-12-05",
+  "timezone": "UTC",
+  "generated_at": "2026-12-05T03:13:40.938057Z",
+  "schedule": [
+    {
+      "id": "busy-0",
+      "kind": "event",
+      "event_id": null,
+      "course_id": null,
+      "title": "Busy",
+      "start_at": "2026-12-05T09:00:00Z",
+      "end_at": "2026-12-05T10:15:00Z",
+      "category": "busy",
+      "location": null,
+      "completed": false,
+      "conflicts_with": [],
+      "google_ref": null,
+      "calendar_id": null,
+      "calendar_name": null,
+      "color": null,
+      "all_day": false,
+      "recurring": false,
+      "transparent": false,
+      "writable": false
+    },
+    {
+      "id": "event-1",
+      "kind": "event",
+      "event_id": 1,
+      "course_id": null,
+      "title": "Gym",
+      "start_at": "2026-12-05T18:00:00Z",
+      "end_at": "2026-12-05T19:00:00Z",
+      "category": "workout",
+      "location": null,
+      "completed": false,
+      "conflicts_with": [],
+      "google_ref": null,
+      "calendar_id": null,
+      "calendar_name": null,
+      "color": null,
+      "all_day": false,
+      "recurring": false,
+      "transparent": false,
+      "writable": false
+    }
+  ],
+  "free_slots": [
+    {
+      "start_at": "2026-12-05T07:00:00+00:00",
+      "end_at": "2026-12-05T09:00:00+00:00",
+      "minutes": 120
+    },
+    {
+      "start_at": "2026-12-05T10:15:00+00:00",
+      "end_at": "2026-12-05T18:00:00+00:00",
+      "minutes": 465
+    },
+    {
+      "start_at": "2026-12-05T19:00:00+00:00",
+      "end_at": "2026-12-05T22:00:00+00:00",
+      "minutes": 180
+    }
+  ],
+  "task_counts": {
+    "open": 1,
+    "overdue": 0,
+    "due_today": 0,
+    "completed_today": 1,
+    "completed_this_week": 1
+  },
+  "priorities": [
+    {
+      "id": 1,
+      "title": "Pay rent",
+      "description": null,
+      "due_at": null,
+      "priority": "urgent",
+      "category": null,
+      "status": "not_started",
+      "estimated_minutes": null,
+      "course_id": null,
+      "created_at": "2026-12-05T03:13:40.901904Z",
+      "updated_at": "2026-12-05T03:13:40.901905Z",
+      "completed_at": null,
+      "timer_started_at": null,
+      "tracked_seconds": null,
+      "first_started_at": null,
+      "project_id": null,
+      "project": null,
+      "tags": null,
+      "due_has_time": null,
+      "position": null,
+      "repeat": null,
+      "repeat_every": null,
+      "remind_minutes": null,
+      "subtasks": [],
+      "is_overdue": false,
+      "actual_seconds": 0
+    }
+  ],
+  "habits": [
+    {
+      "id": 1,
+      "name": "Read",
+      "frequency": "daily",
+      "target_per_period": 1,
+      "target_value": null,
+      "unit": null,
+      "stats": {
+        "streak_unit": "days",
+        "current_streak": 0,
+        "longest_streak": 0,
+        "done_today": false,
+        "today_value": null,
+        "period_progress": 0,
+        "completion_rate_week": 0.0,
+        "completion_rate_month": 0.0,
+        "total_completions": 0
+      }
+    }
+  ],
+  "week": {
+    "start": "2026-11-30",
+    "end": "2026-12-06",
+    "days": [
+      {
+        "day": "2026-11-30",
+        "tasks_completed": 0,
+        "habits_done": 0,
+        "habits_total": 0,
+        "scheduled_minutes": 0
+      },
+      {
+        "day": "2026-12-01",
+        "tasks_completed": 0,
+        "habits_done": 0,
+        "habits_total": 0,
+        "scheduled_minutes": 0
+      },
+      {
+        "day": "2026-12-02",
+        "tasks_completed": 0,
+        "habits_done": 0,
+        "habits_total": 0,
+        "scheduled_minutes": 0
+      },
+      {
+        "day": "2026-12-03",
+        "tasks_completed": 0,
+        "habits_done": 0,
+        "habits_total": 0,
+        "scheduled_minutes": 0
+      },
+      {
+        "day": "2026-12-04",
+        "tasks_completed": 0,
+        "habits_done": 0,
+        "habits_total": 0,
+        "scheduled_minutes": 0
+      },
+      {
+        "day": "2026-12-05",
+        "tasks_completed": 1,
+        "habits_done": 0,
+        "habits_total": 1,
+        "scheduled_minutes": 135
+      },
+      {
+        "day": "2026-12-06",
+        "tasks_completed": 0,
+        "habits_done": 0,
+        "habits_total": 0,
+        "scheduled_minutes": 0
+      }
+    ],
+    "tasks_completed": 1,
+    "tasks_created": 2,
+    "previous_week_tasks_completed": 0
+  }
+}

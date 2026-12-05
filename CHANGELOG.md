@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — Dashboard redesign, phase 1 (foundation)
+- **No academic information on the Dashboard.** Classes, Canvas items and study/course events show only as a grey
+  "Busy" block (they still count as busy time, so free time stays right); course tasks, assignments and the
+  "Upcoming deadlines" card are gone from the Dashboard, and weather notes there never mention classes. The Academics
+  tab, Canvas and all academic data are unchanged.
+- One request for the Dashboard (`GET /api/dashboard`, built by the new dashboard data service) and
+  `GET /api/dashboard/time`; the older endpoints the AI tools use are unchanged.
+- New order: greeting with a one-line summary and four numbers (done today, due/overdue, habits, free time left),
+  then **Today's priorities** beside **Today**, weather, habits and goals, weekly charts, where your time goes.
+- Cards sit side by side when there's room and stack in one column in a narrow window.
+- The AI-model and Telegram cards became a small status strip at the bottom; each opens the same controls.
+- Fixed: the Dashboard counted a task due "today" (no time) as overdue before the day was over.
+- Design system: `AdaptiveColumns`, `MetricChip`, `ProgressBar`, `StatusChip`, and `Theme.ai` (purple, AI content only).
+
 ## v3.6.0 — 2026-12-02
 **To-Do List (replaces Tasks).**
 - **Planning → To-Do List**: three parts — navigation (Inbox, Today, Upcoming, All Tasks, Completed, Projects with

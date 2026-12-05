@@ -1,0 +1,37 @@
+{
+  "period": "today",
+  "start": "2026-12-05",
+  "end": "2026-12-05",
+  "total_minutes": 1440,
+  "busy_minutes": 135,
+  "free_minutes": 1305,
+  "slices": [
+    {
+      "label": "Busy",
+      "minutes": 75,
+      "kind": "busy"
+    },
+    {
+      "label": "Gym",
+      "minutes": 60,
+      "kind": "event"
+    },
+    {
+      "label": "Free time",
+      "minutes": 1305,
+      "kind": "free"
+    }
+  ],
+  "by_day": [
+    {
+      "day": "2026-12-05",
+      "label": "Busy",
+      "minutes": 75
+    },
+    {
+      "day": "2026-12-05",
+      "label": "Gym",
+      "minutes": 60
+    }
+  ]
+}

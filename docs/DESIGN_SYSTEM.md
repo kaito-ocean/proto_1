@@ -37,6 +37,7 @@ theme. `Theme.onAccent` is the text/icon colour on an accent fill. The main side
 | `warning` | Needs attention, paused, waiting, errors you can fix |
 | `danger` | Overdue, failed, destructive |
 | `info` | Neutral highlight (e.g. medium priority, info banners) |
+| `ai` | Content written by the AI (insights, suggestions, AI status) — purple, only for AI-made content |
 | `hover`, `selected`, `disabledOpacity` | Interaction states |
 
 **Data palette (rule): every graph and every calendar/schedule block uses `EventColor` — nothing else.**
@@ -107,6 +108,10 @@ The Dashboard is the one page with an in-page heading (greeting + date) instead 
 | `UndoToast` / `.undoToast($toast)` | Bottom message with Undo after completing, deleting or moving something; hides itself after 10 s |
 | `Priority.tint` | Priority colour: Low/Normal neutral, High orange (`warning`), Urgent red (`danger`) — red only for Urgent/overdue |
 | `EventColor.named(_:)` | Palette colour stored by name (To-Do projects), so it follows the theme |
+| `AdaptiveColumns(weights:minColumnWidth:)` | Cards side by side when there's room, one column in a narrow window (no horizontal overflow); side by side, `fillHeight` cards share the row's height. Use instead of fixed-width `HStack` rows |
+| `MetricChip` | Compact number with an icon or ring, for summary rows (Dashboard welcome); `StatTile` when a number needs its own card |
+| `ProgressBar` | Thin bar for a share or progress (0…1) inside rows |
+| `StatusChip` | Small clickable status (dot + icon + text) for a status strip; opens its controls (e.g. a popover) |
 
 ## Buttons
 - One **primary** action per area (filled accent): "New Task", "New Event", "Save"… Title Case labels.

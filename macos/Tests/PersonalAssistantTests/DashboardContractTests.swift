@@ -1,0 +1,23 @@
+import Foundation
+import Testing
+@testable import PersonalAssistant
+
+private func fixture<T: Decodable>(_ name: String, as: T.Type) throws -> T {
+    let url = try #require(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))
+    return try APIClient.decoder.decode(T.self, from: Data(contentsOf: url))
+}
+
+/// Fixtures come from the real backend (scratchpad dashboard_fixtures.py → /api/dashboard, /api/dashboard/time),
+/// with a course meeting today: it must arrive only as an anonymous "Busy" block.
+@Test func decodesDashboard() throws {
+    let d = try fixture("dashboard", as: DashboardData.self)
+    #expect(d.schedule.contains { $0.title == "Gym" })
+    let busy = try #require(d.schedule.first { $0.title == "Busy" })
+    #expect(busy.location == nil && busy.courseId == nil && busy.kind == "event")
+    #expect(d.priorities.map(\.title) == ["Pay rent"])
+    #expect(d.taskCounts.open == 1 && d.taskCounts.completedToday == 1 && d.taskCounts.completedThisWeek == 1)
+    #expect(d.habits.first?.name == "Read" && d.week.days.count == 7)
+    let t = try fixture("dashboard_time", as: TimeBreakdown.self)
+    #expect(t.slices.contains { $0.label == "Busy" && $0.kind == "busy" })
+    #expect(!t.slices.contains { $0.kind == "class" })
+}

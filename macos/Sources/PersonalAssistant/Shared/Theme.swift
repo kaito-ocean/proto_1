@@ -90,6 +90,8 @@ enum Theme {
     static var warning: Color { EventColor.orange }
     static var danger: Color { EventColor.red }
     static var info: Color { EventColor.blue }
+    /// Content written by the AI (insights, suggestions, the AI status). Only for AI-made content.
+    static var ai: Color { EventColor.purple }
 
     // MARK: States
 

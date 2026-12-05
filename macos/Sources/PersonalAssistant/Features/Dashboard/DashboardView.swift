@@ -6,8 +6,7 @@ struct DashboardView: View {
     @Environment(DataEvents.self) private var events
     var openSection: (SidebarItem) -> Void
 
-    @State private var summary: TodaySummary?
-    @State private var week: WeekReport?
+    @State private var summary: DashboardData?   // one request; never contains academic information
     @State private var openTasks: [TaskItem] = []
     @State private var habitDays: [DayCompletion] = []
     @State private var goals: [Goal] = []
@@ -18,23 +17,28 @@ struct DashboardView: View {
     @State private var editingHabit: Habit?
     @State private var newTask = false
     @State private var timeBreakdown: TimeBreakdown?
+    @State private var showingAI = false
+    @State private var showingTelegram = false
+    @State private var aiStatus: AIStatus?
     @AppStorage("dashboardTimePeriod") private var timePeriod = "today"
 
     var body: some View {
         ScrollView {
+            // Most actionable first: today (what to do, when), then weather, habits, and analytics further down.
+            // Columns stack into one in a narrow window. No academic information anywhere on this page.
             VStack(alignment: .leading, spacing: Layout.gap) {
                 header
                 if let error { ErrorBanner(message: error) { self.error = nil } }
-                TimelineView(.everyMinute) { _ in stats }  // "Free today" counts down live
+                TimelineView(.everyMinute) { _ in metrics }  // "Free left" counts down live
+                AdaptiveColumns(weights: [3, 2], minColumnWidth: 340) { prioritiesCard; todayCard }
                 WeatherCard(openSettings: {
                     UserDefaults.standard.set("Weather", forKey: "settingsPage")
                     openSection(.settings)
                 })
-                row { todayCard.frame(maxWidth: .infinity).layoutPriority(2); focusCard.frame(width: 360) }
-                row { busyCard; tasksDoneCard; tasksDonutCard }
-                row { habitsCard; habitHeatmapCard; goalsCard }
+                AdaptiveColumns(minColumnWidth: 280) { habitsCard; habitHeatmapCard; goalsCard }
+                AdaptiveColumns(minColumnWidth: 280) { busyCard; tasksDoneCard; tasksDonutCard }
                 timeCard
-                row { deadlinesCard; AIAssistantCard(); telegramCard }
+                statusStrip
             }
             .padding(Layout.page)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -50,13 +54,9 @@ struct DashboardView: View {
                 await load()
             }
         }
-        .task { telegram = try? await api?.get("/telegram/status") }
-    }
-
-    /// Cards side by side, all as tall as the tallest one.
-    private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        HStack(alignment: .top, spacing: Space.lg) { content() }
-            .fixedSize(horizontal: false, vertical: true)
+        // Status strip: refreshed when its popovers close (the model or the bot may have been switched there).
+        .task(id: showingTelegram) { if !showingTelegram { telegram = try? await api?.get("/telegram/status") } }
+        .task(id: showingAI) { if !showingAI { aiStatus = try? await api?.get("/ai/status") } }
     }
 
     // MARK: Header & numbers
@@ -67,6 +67,7 @@ struct DashboardView: View {
                 Text(greeting + (userName.map { ", \($0)" } ?? (isLate ? ", night owl" : "")))
                     .font(.heroTitle)
                 Text(AppTime.longDate(.now)).foregroundStyle(.secondary)
+                if let line = summaryLine { Text(line).font(.secondaryText).padding(.top, Space.xxs) }
             }
             Spacer()
             HStack(spacing: Space.sm) {
@@ -77,24 +78,38 @@ struct DashboardView: View {
         }
     }
 
-    private var stats: some View {
+    /// Today in four numbers. The rest is in the cards below.
+    private var metrics: some View {
         let c = summary?.taskCounts
         let habits = summary?.habits ?? []
         let done = habits.filter(\.stats.doneToday).count
-        let freeMin = freeLeft
         let overdue = c?.overdue ?? 0
-        return HStack(spacing: Space.md) {
-            StatTile(value: "\(c?.open ?? 0)", label: "Open tasks", icon: "tray.full", color: Theme.accent)
-            StatTile(value: "\(c?.dueToday ?? 0)", label: "Due today", icon: "calendar.badge.clock", color: EventColor.purple)
-            StatTile(value: "\(overdue)", label: "Overdue", icon: "exclamationmark.triangle",
-                     color: overdue == 0 ? .secondary : Theme.warning)
-            StatTile(value: habits.isEmpty ? "–" : "\(done)/\(habits.count)", label: "Habits today", icon: "flame",
-                     color: Theme.success, progress: habits.isEmpty ? nil : Double(done) / Double(habits.count))
-            StatTile(value: hours(freeMin), label: "Free today", icon: "clock", color: EventColor.green)
-            StatTile(value: "\(c?.completedThisWeek ?? 0)", label: "Done this week", icon: "checkmark.circle", color: EventColor.teal,
-                     note: week.flatMap { trend($0.tasksCompleted, $0.previousWeekTasksCompleted) })
+        return AdaptiveColumns(minColumnWidth: 150, spacing: Space.md) {
+            MetricChip(value: "\(c?.completedToday ?? 0)", label: "Done today", icon: "checkmark", tint: Theme.success)
+            if overdue > 0 {
+                MetricChip(value: "\(overdue)", label: "Overdue", icon: "exclamationmark.triangle", tint: Theme.warning)
+            } else {
+                MetricChip(value: "\(c?.dueToday ?? 0)", label: "Due today", icon: "calendar.badge.clock", tint: Theme.info)
+            }
+            MetricChip(value: habits.isEmpty ? "–" : "\(done)/\(habits.count)", label: "Habits today", icon: "flame",
+                       tint: Theme.success, progress: habits.isEmpty ? nil : Double(done) / Double(habits.count))
+            MetricChip(value: hours(freeLeft), label: "Free left today", icon: "clock", tint: Theme.info)
         }
-        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// One plain sentence about today, built only from the numbers above (nothing guessed).
+    private var summaryLine: String? {
+        guard let s = summary else { return nil }
+        var parts: [String] = []
+        let open = s.taskCounts.dueToday + s.taskCounts.overdue
+        if open > 0 { parts.append("\(open) task\(open == 1 ? "" : "s") due") }
+        if let next = s.schedule.first(where: { $0.startAt > .now && $0.allDay != true }) {
+            parts.append("next: \(next.title) at \(AppTime.time(next.startAt))")
+        }
+        if freeLeft >= 30 { parts.append("\(hours(freeLeft)) free") }
+        guard !parts.isEmpty else { return nil }
+        let line = parts.joined(separator: " · ")
+        return line.prefix(1).uppercased() + line.dropFirst() + "."
     }
 
     // MARK: Today
@@ -148,9 +163,9 @@ struct DashboardView: View {
         }
     }
 
-    private var focusCard: some View {
-        Card(title: "Needs attention", icon: "bolt", fillHeight: true, actionTitle: "Tasks", action: { openSection(.tasks) }) {
-            let items = summary?.attention ?? []
+    private var prioritiesCard: some View {
+        Card(title: "Today's priorities", icon: "bolt", fillHeight: true, actionTitle: "To-Do List", action: { openSection(.tasks) }) {
+            let items = summary?.priorities ?? []
             if items.isEmpty {
                 CardEmpty(icon: "checkmark.seal",
                           text: (summary?.taskCounts.open ?? 0) == 0 ? "No open tasks." : "Nothing urgent. Nice work.")
@@ -169,7 +184,7 @@ struct DashboardView: View {
 
     private var busyCard: some View {
         Card(title: "Busy hours", icon: "chart.bar.fill", fillHeight: true) {
-            if let w = week {
+            if let w = summary?.week {
                 let total = w.days.reduce(0) { $0 + $1.scheduledMinutes }
                 Text("\(hours(total)) scheduled this week").font(.caption).foregroundStyle(.secondary)
                 WeekBusyChart(days: w.days).frame(height: 130)
@@ -179,7 +194,7 @@ struct DashboardView: View {
 
     private var tasksDoneCard: some View {
         Card(title: "Tasks done", icon: "checkmark.circle", fillHeight: true) {
-            if let w = week {
+            if let w = summary?.week {
                 Text("\(w.tasksCompleted) done · \(w.tasksCreated) added this week").font(.caption).foregroundStyle(.secondary)
                 WeekTasksChart(days: w.days).frame(height: 130)
             } else { ProgressView() }
@@ -218,7 +233,7 @@ struct DashboardView: View {
         }
     }
 
-    /// Where the time goes, by activity (e.g. Sleep, classes), other events and free time — today or this week.
+    /// Where the time goes, by activity (e.g. Sleep), other events, private "Busy" time and free time — today or this week.
     private var timeCard: some View {
         Card(title: "Where your time goes", icon: "chart.pie") {
             HStack {
@@ -248,13 +263,7 @@ struct DashboardView: View {
                             HStack(spacing: Space.sm) {
                                 Circle().fill(colors[sl.label] ?? Theme.textMuted).frame(width: 8, height: 8)
                                 Text(sl.label).font(.callout).lineLimit(1).frame(width: 190, alignment: .leading)
-                                GeometryReader { g in
-                                    ZStack(alignment: .leading) {
-                                        Capsule().fill(Color.secondary.opacity(0.12))
-                                        Capsule().fill(colors[sl.label] ?? Theme.textMuted).frame(width: max(3, g.size.width * share))
-                                    }
-                                }
-                                .frame(height: 6)
+                                ProgressBar(value: share, tint: colors[sl.label] ?? Theme.textMuted)
                                 Text(hours(sl.minutes)).font(.callout.monospacedDigit()).frame(width: 62, alignment: .trailing)
                                 Text("\(Int((share * 100).rounded()))%").font(.caption.monospacedDigit())
                                     .foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
@@ -283,7 +292,7 @@ struct DashboardView: View {
             }
         }
         .task(id: "\(timePeriod)|\(events.dataVersion)") {
-            timeBreakdown = try? await api?.get("/analytics/time", query: ["period": timePeriod])
+            timeBreakdown = try? await api?.get("/dashboard/time", query: ["period": timePeriod])  // classes only as "Busy"
         }
     }
 
@@ -294,7 +303,7 @@ struct DashboardView: View {
             switch sl.kind {
             case "free": out[sl.label] = EventColor.green.opacity(0.75)
             case "other": out[sl.label] = Theme.textMuted
-            case "class": out[sl.label] = EventColor.indigo
+            case "busy": out[sl.label] = Theme.textMuted.opacity(0.6)  // classes and other private commitments
             default: out[sl.label] = EventColor.forTitle(sl.label)  // same colour as in the calendar
             }
         }
@@ -349,18 +358,49 @@ struct DashboardView: View {
         }
     }
 
-    private var deadlinesCard: some View {
-        Card(title: "Upcoming deadlines", icon: "graduationcap", fillHeight: true, actionTitle: "Academics", action: { openSection(.school) }) {
-            let items = summary?.assignments ?? []
-            if items.isEmpty {
-                CardEmpty(icon: "checkmark.circle", text: "Nothing due in the next two weeks.")
-            } else {
-                VStack(spacing: Space.xs) { ForEach(items.prefix(5)) { AssignmentRow(assignment: $0, showCourse: true) } }
+    // MARK: System
+
+    /// The local AI and the Telegram bot, one click away (they used to be two full cards). Each opens its controls.
+    private var statusStrip: some View {
+        HStack(spacing: Space.sm) {
+            StatusChip(icon: "sparkles", text: aiText, tint: aiTint) { showingAI = true }
+                .help("Local AI (Ollama): choose, start or stop the model")
+                .popover(isPresented: $showingAI, arrowEdge: .top) { AIAssistantCard().frame(width: 400).padding(Space.sm) }
+            StatusChip(icon: "paperplane", text: telegramText, tint: telegramTint) { showingTelegram = true }
+                .help("Telegram bot: connect or disconnect")
+                .popover(isPresented: $showingTelegram, arrowEdge: .top) { telegramCard.frame(width: 340).padding(Space.sm) }
+            Spacer(minLength: Space.sm)
+            if let t = summary?.generatedAt {
+                Text("Updated \(AppTime.time(t))").font(.captionText).foregroundStyle(Theme.textMuted)
             }
         }
     }
 
-    // MARK: System
+    private var aiRunning: Bool {
+        guard let a = aiStatus, a.reachable else { return false }
+        return (a.loaded ?? []).contains(a.model)
+    }
+
+    private var aiText: String {
+        guard let a = aiStatus else { return "Local AI" }
+        if !a.reachable { return "Local AI off" }
+        return "\(a.model) · " + (aiRunning ? "running" : a.modelAvailable ? "ready" : "not installed")
+    }
+
+    private var aiTint: Color {
+        guard let a = aiStatus else { return Theme.textMuted }
+        return !a.reachable ? Theme.textMuted : aiRunning ? Theme.success : a.modelAvailable ? Theme.info : Theme.warning
+    }
+
+    private var telegramText: String {
+        guard let t = telegram else { return "Telegram" }
+        return !t.configured ? "Telegram not set up" : t.running ? (t.paused ? "Telegram paused" : "Telegram on") : "Telegram off"
+    }
+
+    private var telegramTint: Color {
+        guard let t = telegram, t.configured else { return Theme.textMuted }
+        return t.error != nil ? Theme.warning : t.running ? Theme.success : Theme.textMuted
+    }
 
     /// The Telegram bot in its own box: disconnecting it leaves the assistant in the app untouched.
     private var telegramCard: some View {
@@ -447,10 +487,9 @@ struct DashboardView: View {
     private func load() async {
         guard let api else { return }
         do {
-            async let s: TodaySummary = api.get("/dashboard/today")
-            async let w: WeekReport = api.get("/analytics/week")
+            async let s: DashboardData = api.get("/dashboard")
             async let st: AllSettings = api.get("/settings")
-            (summary, week) = try await (s, w)
+            summary = try await s
             let settings = try? await st
             userName = settings?.general.userName
             error = nil
@@ -458,7 +497,7 @@ struct DashboardView: View {
             async let t: [TaskItem] = api.get("/tasks")
             async let hc: [DayCompletion] = api.get("/habits/completion", query: ["days": "42"])
             async let g: [Goal] = api.get("/goals")
-            openTasks = ((try? await t) ?? []).filter { $0.status != .completed }
+            openTasks = ((try? await t) ?? []).filter { $0.status != .completed && $0.courseId == nil }  // no academics
             habitDays = (try? await hc) ?? []
             goals = (try? await g) ?? []
         } catch is CancellationError {

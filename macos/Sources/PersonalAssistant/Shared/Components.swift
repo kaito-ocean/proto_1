@@ -263,6 +263,137 @@ struct StatTile: View {
     }
 }
 
+/// Cards side by side when there's room, stacked in one column when the window is narrow (no horizontal overflow).
+/// Side by side, every card is offered the row's height, so cards with `fillHeight` line up; `weights` sets their
+/// relative widths (e.g. [3, 2] gives the first card 60 %). Stacked, cards keep their order.
+struct AdaptiveColumns: SwiftUI.Layout {
+    var weights: [CGFloat] = []
+    var minColumnWidth: CGFloat = 300
+    var spacing: CGFloat = Layout.gap
+
+    private func sideBySide(_ width: CGFloat, _ n: Int) -> Bool {
+        n > 1 && width >= minColumnWidth * CGFloat(n) + spacing * CGFloat(n - 1)
+    }
+
+    private func widths(_ total: CGFloat, _ n: Int) -> [CGFloat] {
+        let w = (0..<n).map { $0 < weights.count ? max(weights[$0], 0.1) : 1 }
+        let sum = w.reduce(0, +)
+        let available = total - spacing * CGFloat(n - 1)
+        return w.map { available * $0 / sum }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let width = proposal.width ?? minColumnWidth * CGFloat(subviews.count)
+        if sideBySide(width, subviews.count) {
+            let ws = widths(width, subviews.count)
+            let h = zip(subviews, ws).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
+            return CGSize(width: width, height: h)
+        }
+        let heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+        return CGSize(width: width, height: heights.reduce(0, +) + spacing * CGFloat(subviews.count - 1))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        if sideBySide(bounds.width, subviews.count) {
+            var x = bounds.minX
+            for (view, w) in zip(subviews, widths(bounds.width, subviews.count)) {
+                view.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: w, height: bounds.height))
+                x += w + spacing
+            }
+        } else {
+            var y = bounds.minY
+            for view in subviews {
+                let h = view.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+                view.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: h))
+                y += h + spacing
+            }
+        }
+    }
+}
+
+/// A compact number for summary rows (the Dashboard's welcome section): an icon or a progress ring, the value and a
+/// short label. Use StatTile when the number needs a card of its own.
+struct MetricChip: View {
+    let value: String
+    let label: String
+    var icon: String? = nil
+    var tint: Color = Theme.accent
+    var progress: Double? = nil  // 0...1: draws a ring instead of the icon
+
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            Group {
+                if let progress {
+                    ZStack {
+                        Circle().stroke(tint.opacity(0.2), lineWidth: 3)
+                        Circle().trim(from: 0, to: max(0.001, min(1, progress)))
+                            .stroke(tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                    }
+                    .padding(3)
+                } else if let icon {
+                    Image(systemName: icon).font(.system(size: IconSize.small + 1, weight: .semibold)).foregroundStyle(tint)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(tint.opacity(0.15), in: Circle())
+                }
+            }
+            .frame(width: IconSize.button, height: IconSize.button)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(value).font(.metricSmall).lineLimit(1)
+                Text(label).font(.captionText).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .insetBackground()
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A thin horizontal bar for a share or progress (0...1). Never shows less than a sliver, so small values stay visible.
+struct ProgressBar: View {
+    let value: Double
+    var tint: Color = Theme.accent
+    var height: CGFloat = 6
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.textMuted.opacity(0.18))
+                Capsule().fill(tint).frame(width: max(height / 2, g.size.width * min(1, max(0, value))))
+            }
+        }
+        .frame(height: height)
+        .accessibilityValue("\(Int((min(1, max(0, value)) * 100).rounded())) percent")
+    }
+}
+
+/// A small clickable status for a status strip: a coloured dot, a short text, and an action (often a popover).
+struct StatusChip: View {
+    let icon: String
+    let text: String
+    var tint: Color = Theme.textMuted
+    var action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Space.xs + 2) {
+                Circle().fill(tint).frame(width: 7, height: 7)
+                Image(systemName: icon).font(.system(size: IconSize.small)).foregroundStyle(.secondary)
+                Text(text).font(.captionText).lineLimit(1)
+            }
+            .padding(.horizontal, Space.sm + 2).padding(.vertical, Space.xs + 1)
+            .background(hovering ? Theme.hover : .clear, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.border))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}
+
 /// A row of equal stat tiles.
 struct StatRow<Content: View>: View {
     @ViewBuilder var content: Content

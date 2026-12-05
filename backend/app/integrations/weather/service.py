@@ -107,12 +107,13 @@ class WeatherService:
         return await self.provider.search(q)
 
 
-def _events(db: Session, day: date, tz_user: ZoneInfo, tz_loc: ZoneInfo) -> list[dict]:
+def _events(db: Session, day: date, tz_user: ZoneInfo, tz_loc: ZoneInfo, hide_academic: bool = False) -> list[dict]:
+    from app.services import academic_filter
     from app.services import schedule as schedule_svc
     s, e = day_bounds(day, tz_user)
     out = []
     for it in schedule_svc.get_schedule(db, s, e, tz_user):
-        if it.all_day:
+        if it.all_day or (hide_academic and academic_filter.is_academic_item(it)):
             continue
         out.append({"title": it.title, "location": it.location,
                     "start": it.start_at.astimezone(tz_loc).replace(tzinfo=None)})
@@ -125,7 +126,7 @@ def _hour_out(h, u: an.Units) -> dict:
             "windy": h.gust >= 45 or h.wind >= 30}
 
 
-async def report(svc: WeatherService, db: Session, which: str = "today") -> dict:
+async def report(svc: WeatherService, db: Session, which: str = "today", hide_academic: bool = False) -> dict:
     """Everything the dashboard shows: current, next 24 hours, 3 days, analysis for today or tomorrow."""
     s = get_settings(db)
     if not s.enabled:
@@ -140,7 +141,7 @@ async def report(svc: WeatherService, db: Session, which: str = "today") -> dict
     tz_loc = ZoneInfo(f.timezone)
     now = datetime.now(tz_loc).replace(tzinfo=None, second=0, microsecond=0)
     day = now.date() + timedelta(days=1 if which == "tomorrow" else 0)
-    events = _events(db, day, user_tz(db), tz_loc) if s.calendar_warnings else []
+    events = _events(db, day, user_tz(db), tz_loc, hide_academic) if s.calendar_warnings else []
     a = an.analyse(f, day, u, now=now if which == "today" else None, events=events)
     c = f.current
     d0 = an.day_of(f, now.date())

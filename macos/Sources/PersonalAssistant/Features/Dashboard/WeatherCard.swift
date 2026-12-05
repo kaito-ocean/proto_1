@@ -270,7 +270,8 @@ struct WeatherCard: View {
         guard let api else { return }
         defer { loading = false }
         do {
-            report = try await api.get("/weather", query: ["day": day])
+            // dashboard: the weather notes never mention classes or other academic events
+            report = try await api.get("/weather", query: ["day": day, "dashboard": "true"])
             error = nil
         } catch is CancellationError {
         } catch {
