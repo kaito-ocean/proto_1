@@ -911,11 +911,11 @@ extension View {
     func undoToast(_ toast: Binding<UndoToastData?>) -> some View {
         overlay(alignment: .bottom) {
             if let t = toast.wrappedValue {
-                UndoToast(data: t) { withAnimation(.snappy) { toast.wrappedValue = nil } }
+                UndoToast(data: t) { withAnimation(Motion.or(.snappy)) { toast.wrappedValue = nil } }
                     .padding(.bottom, Layout.page)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(.slideIn(from: .bottom))
             }
         }
-        .animation(.snappy, value: toast.wrappedValue)
+        .animation(Motion.or(.snappy), value: toast.wrappedValue)
     }
 }

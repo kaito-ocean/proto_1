@@ -87,7 +87,7 @@ final class TodoStore {
             async let p: [TodoProject] = api.get("/tasks/projects")
             async let o: TaskOverview = api.get("/tasks/overview")
             let (tl, pl, ov) = try await (t, p, o)
-            withAnimation(.snappy) {
+            withAnimation(Motion.or(.snappy)) {
                 tasks = tl
                 justCompleted.subtract(justCompleted.filter { id in !tl.contains { $0.id == id } })
             }
@@ -129,7 +129,7 @@ final class TodoStore {
             }
             return
         }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { _ = justCompleted.insert(task.id) }
+        withAnimation(Motion.or(.spring(response: 0.3, dampingFraction: 0.6))) { _ = justCompleted.insert(task.id) }
         Task {
             do {
                 let _: TaskItem = try await api.post("/tasks/\(task.id)/complete", [String: String]())
@@ -206,7 +206,7 @@ final class TodoStore {
             do {
                 let r: RestoreRef = try await api.deleting("/tasks/\(task.id)")
                 if selectedId == task.id { selectedId = nil; detached = nil }
-                withAnimation(.snappy) { tasks.removeAll { $0.id == task.id } }
+                withAnimation(Motion.or(.snappy)) { tasks.removeAll { $0.id == task.id } }
                 toast = UndoToastData(message: "Deleted “\(task.title)”", icon: "trash") { [weak self] in
                     self?.restore(r.restoreId)
                 }
@@ -229,7 +229,7 @@ final class TodoStore {
         var list = visible
         list.move(fromOffsets: source, toOffset: destination)
         let ids = list.map(\.id)
-        withAnimation(.snappy) {
+        withAnimation(Motion.or(.snappy)) {
             tasks.sort { (ids.firstIndex(of: $0.id) ?? .max) < (ids.firstIndex(of: $1.id) ?? .max) }
         }
         sort = .manual

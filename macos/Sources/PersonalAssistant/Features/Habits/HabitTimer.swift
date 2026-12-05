@@ -99,6 +99,7 @@ func fmtAmount(_ v: Double) -> String { v == v.rounded() ? String(Int(v)) : Stri
 /// app was quit) comes back here with "Record progress".
 struct HabitTimerBanner: View {
     @Environment(\.api) private var api
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(DataEvents.self) private var events
     @Environment(HabitTimerStore.self) private var timer
     let session: HabitSession
@@ -111,7 +112,7 @@ struct HabitTimerBanner: View {
                 Circle().fill(tint.opacity(0.15)).frame(width: 44, height: 44)
                 Image(systemName: stopped ? "stop.fill" : session.isRunning ? "timer" : "pause.fill")
                     .font(.title3).foregroundStyle(tint)
-                    .symbolEffect(.pulse, options: .repeating, isActive: session.isRunning)
+                    .symbolEffect(.pulse, options: .repeating, isActive: session.isRunning && !reduceMotion)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(session.habitName ?? "Habit").font(.headline)

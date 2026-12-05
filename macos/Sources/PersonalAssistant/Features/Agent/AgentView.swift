@@ -169,6 +169,7 @@ struct SourceLinks: View {
 
 private struct AgentOverviewTab: View {
     @Environment(\.api) private var api
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(DataEvents.self) private var events
     var openTask: (AgentTask) -> Void
     var showTab: (AgentView.Tab) -> Void
@@ -263,7 +264,7 @@ private struct AgentOverviewTab: View {
                 ZStack {
                     Circle().fill(stateColor.opacity(0.15)).frame(width: 46, height: 46)
                     Image(systemName: stateIcon).font(.title3).foregroundStyle(stateColor)
-                        .symbolEffect(.pulse, options: .repeating, isActive: status?.state == "working")
+                        .symbolEffect(.pulse, options: .repeating, isActive: status?.state == "working" && !reduceMotion)
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(stateTitle).font(.headline)

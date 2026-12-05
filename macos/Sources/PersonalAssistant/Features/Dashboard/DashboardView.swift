@@ -195,7 +195,7 @@ struct DashboardView: View {
                 if let ui = i.ui {
                     let open = openInsights.contains(i.text)
                     Button {
-                        withAnimation(.snappy) { if open { openInsights.remove(i.text) } else { openInsights.insert(i.text) } }
+                        withAnimation(Motion.or(.snappy)) { if open { openInsights.remove(i.text) } else { openInsights.insert(i.text) } }
                     } label: {
                         Label(open ? "Hide" : showLabel(i.show), systemImage: open ? "chevron.up" : "chevron.down")
                     }

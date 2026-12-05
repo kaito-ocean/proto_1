@@ -101,12 +101,12 @@ struct TodoCheckbox: View {
                     Image(systemName: "checkmark")
                         .font(.system(size: size * 0.5, weight: .bold))
                         .foregroundStyle(Theme.onAccent)
-                        .transition(.scale.combined(with: .opacity))
+                        .transition(.pop)
                 }
             }
             .frame(width: size, height: size)
             .scaleEffect(done ? 1.0 : 0.96)
-            .animation(.spring(response: 0.28, dampingFraction: 0.55), value: done)
+            .animation(Motion.or(.spring(response: 0.28, dampingFraction: 0.55)), value: done)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)

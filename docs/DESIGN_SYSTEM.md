@@ -149,6 +149,13 @@ go there, not on toolbar buttons, so they can be found and work from any page.
 - Actions shown only on hover also appear on keyboard focus, and in a context menu or `.accessibilityAction`.
 - Colour is never the only signal: VoiceOver labels say the state ("done", "clashes with another event").
 
+## Motion
+
+- Motion respects Reduce motion (System Settings › Accessibility › Display). Wrap animations in
+  `Motion.or(...)` (a short fade when it's on), use `.slideIn(from:)` / `.pop` instead of `.move` / `.scale`
+  transitions, and stop repeating effects (`symbolEffect(.pulse…)`) with `\.accessibilityReduceMotion`.
+- Keep motion short (under 0.3 s) and only for a change of state the Owner caused or is waiting on.
+
 ## States
 - Loading: `LoadingState` for areas, `ProgressView().controlSize(.small)` inside buttons.
 - Empty: `EmptyState` with a next step (button) when there is one.

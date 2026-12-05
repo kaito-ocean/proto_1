@@ -87,7 +87,7 @@ struct WeatherCard: View {
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
             Spacer(minLength: 8)
-            Button { withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() } } label: {
+            Button { withAnimation(Motion.or(.easeInOut(duration: 0.2))) { expanded.toggle() } } label: {
                 Label(expanded ? "Less" : "More", systemImage: expanded ? "chevron.up" : "chevron.down")
                     .font(.callout)
             }

@@ -30,11 +30,11 @@ struct TodoView: View {
                     TodoInspector(store: store, task: task)
                         .id(task.id)
                         .frame(width: detailsWidth)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .transition(.slideIn(from: .trailing))
                 }
             }
         }
-        .animation(.snappy(duration: 0.25), value: store.selectedId)
+        .animation(Motion.or(.snappy(duration: 0.25)), value: store.selectedId)
         .navigationTitle("To-Do List")
         .undoToast($store.toast)
         .task(id: reloadKey) {
