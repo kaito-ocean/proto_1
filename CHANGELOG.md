@@ -6,6 +6,10 @@
   when something needs it: a chat, a Telegram message, a scheduled Agent task, insights, note search. The first
   reply after a quiet spell takes a few seconds longer. Status checks never start it; the Dashboard shows
   "Local AI idle". Only an Ollama on this Mac is started or stopped.
+- **AI Assistant**: while the AI is idle, a quiet "The local AI is idle. It starts by itself when you send a
+  message" line replaces the red "AI unavailable" banner. The status is checked every 15 seconds and right after
+  each reply, so the line or banner disappears as soon as the AI is running. The Dashboard's AI chip refreshes with
+  the Dashboard.
 - Dashboard: **Agent activity** shows the last 7 entries, one line each (full text on hover), filling its card;
   the "N of M done today" line is gone from **Habits** (the count is in the numbers at the top).
 

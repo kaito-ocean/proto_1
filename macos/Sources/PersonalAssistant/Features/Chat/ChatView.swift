@@ -100,6 +100,7 @@ final class ChatModel {
         guard let api, !content.isEmpty, !isStreaming else { return }
         error = nil
         isStreaming = true
+        if aiStatus?.idle == true { aiStatus?.idle = nil; aiStatus?.reachable = true; aiStatus?.modelAvailable = true }  // waking up
         streamingText = ""
         activity = []
         streamingTurn = nil
@@ -159,6 +160,7 @@ final class ChatModel {
         isThinking = false
         streamingTurn = nil
         Task { await loadConversations() }
+        Task { await checkAI() }  // a reply may have just woken the AI from idle: update the banner now
     }
 
     func resolve(_ action: ActionItem, confirm: Bool) async {
@@ -249,7 +251,11 @@ struct ChatView: View {
             model.api = api
             model.onDataChanged = { events.tasksChanged() }
             await model.loadConversations()
-            await model.checkAI()
+            // Live status while this page is open: Ollama may wake (Telegram, a scheduled task) or go idle.
+            while !Task.isCancelled {
+                await model.checkAI()
+                try? await Task.sleep(for: .seconds(15))
+            }
         }
         .alert("Rename conversation", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Title", text: $renameText)
@@ -332,7 +338,14 @@ private struct ChatPane: View {
                 ModelSwitcher { _ in Task { await model.checkAI() } }
             }
             .padding(.horizontal, 14).padding(.top, Space.sm)
-            if let status = model.aiStatus, !status.reachable || !status.modelAvailable {
+            if let status = model.aiStatus, status.idle == true {
+                // Idle mode: not a problem. It starts by itself when you send a message.
+                Label("The local AI is idle. It starts by itself when you send a message (the first reply takes a few seconds longer).",
+                      systemImage: "moon.zzz")
+                    .font(.captionText).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding([.horizontal, .top])
+            } else if let status = model.aiStatus, !status.reachable || !status.modelAvailable {
                 ErrorBanner(message: status.error ?? "AI unavailable") { Task { await model.checkAI() } }
                     .padding([.horizontal, .top])
             }

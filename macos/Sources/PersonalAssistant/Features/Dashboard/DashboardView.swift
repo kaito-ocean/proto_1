@@ -682,6 +682,7 @@ struct DashboardView: View {
             async let hc: [DayCompletion] = api.get("/habits/completion", query: ["days": "42"])
             openTasks = ((try? await t) ?? []).filter { $0.status != .completed && $0.courseId == nil }  // no academics
             habitDays = (try? await hc) ?? []
+            aiStatus = (try? await api.get("/ai/status")) ?? aiStatus  // keep the AI chip live (idle ↔ running)
         } catch is CancellationError {
         } catch { self.error = error.localizedDescription }
     }
