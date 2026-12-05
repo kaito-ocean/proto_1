@@ -7,7 +7,10 @@ struct AgentSettingsSection: View {
     @Environment(\.api) private var api
     @State private var s: AgentSettingsData?
     @State private var error: String?
-    @State private var saved = false
+    @State private var loadError: String?
+    /// The section whose change was saved (or failed) last, so the message shows where the change was made.
+    @State private var savedIn: String?
+    @State private var errorIn: String?
     @State private var interest = ""
     @State private var commandsText = ""
     @State private var appsText = ""
@@ -40,7 +43,13 @@ struct AgentSettingsSection: View {
                 YouTubeKeySection()
                 AgentSchedulesSection()
             } else {
-                Section { if let error { ErrorBanner(message: error) } else { ProgressView() } }
+                Section {
+                    if let loadError {
+                        ErrorBanner(message: loadError, onRetry: { Task { await load() } })
+                    } else {
+                        LoadingState(text: "Loading agent settings…")
+                    }
+                }
             }
         }
         .task { await load() }
@@ -55,7 +64,7 @@ struct AgentSettingsSection: View {
                 ForEach(Self.modes, id: \.0) { Text($0.1).tag($0.0) }
             }
             if let m = Self.modes.first(where: { $0.0 == s.mode }) {
-                Text(m.2).font(.caption).foregroundStyle(.secondary)
+                Text(m.2).font(.captionText).foregroundStyle(.secondary)
             }
             Toggle("Add agent insights to morning and evening briefings", isOn: bind(\.briefingInsights, "briefing_insights"))
             if let w = s.workspace {
@@ -63,13 +72,12 @@ struct AgentSettingsSection: View {
                     Button("Show in Finder") { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: w) }
                 }
             }
-            if let error { ErrorBanner(message: error) { self.error = nil } }
-            if saved { Label("Saved", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.success) }
+            feedback("general")
         } header: {
             Text("Agent")
         } footer: {
             Text("The agent works in the background on tasks you give it (Agent tab, or ask in the AI chat) and on its schedules. Permissions are checked by sudoAI itself before every action, so instructions inside webpages or files can't change them.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
     }
 
@@ -78,10 +86,10 @@ struct AgentSettingsSection: View {
             ForEach(Self.categoryOrder, id: \.self) { cat in
                 let eff = lookup(s.effective ?? [:], cat)
                 HStack {
-                    VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: Space.xxs) {
                         Text(eff?.label ?? cat)
                         if let e = eff {
-                            Text("Now: read \(word(e.read)), change \(word(e.write))").font(.caption2).foregroundStyle(.secondary)
+                            Text("Now: read \(word(e.read)), change \(word(e.write))").font(.captionText).foregroundStyle(.secondary)
                         }
                     }
                     Spacer()
@@ -96,11 +104,12 @@ struct AgentSettingsSection: View {
                     .labelsHidden().fixedSize()
                 }
             }
+            feedback("permissions")
         } header: {
             Text("Permissions")
         } footer: {
             Text("“Allow” can't remove approval for moving files to the Trash, commands, app control or system changes — those always ask. Messages only ever go to you.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
     }
 
@@ -108,25 +117,29 @@ struct AgentSettingsSection: View {
         Section {
             ForEach(s.folders) { f in
                 HStack {
-                    Image(systemName: "folder").foregroundStyle(.secondary)
-                    Text(f.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")).lineLimit(1).truncationMode(.middle)
+                    let shown = f.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+                    Image(systemName: "folder").foregroundStyle(.secondary).accessibilityHidden(true)
+                    Text(shown).lineLimit(1).truncationMode(.middle).help(shown)
                     Spacer()
-                    Picker("Access", selection: Binding(get: { f.mode }, set: { m in setFolders(s.folders.map { $0.path == f.path ? AgentFolder(path: $0.path, mode: m) : $0 }) })) {
+                    Picker("Access to \(URL(filePath: f.path).lastPathComponent)", selection: Binding(get: { f.mode }, set: { m in setFolders(s.folders.map { $0.path == f.path ? AgentFolder(path: $0.path, mode: m) : $0 }) })) {
                         Text("Read only").tag("read")
                         Text("Read & write").tag("readwrite")
                         Text("Restricted").tag("restricted")
                     }
                     .labelsHidden().fixedSize()
-                    IconButton(icon: "minus.circle", help: "Stop sharing this folder") { setFolders(s.folders.filter { $0.path != f.path }) }
+                    IconButton(icon: "minus.circle", help: "Stop sharing \(URL(filePath: f.path).lastPathComponent)") {
+                        setFolders(s.folders.filter { $0.path != f.path })
+                    }
                 }
             }
             Button("Add Folder…") { addFolder(s) }
-            Toggle("New files in the agent workspace don't need approval", isOn: bind(\.workspaceFree, "workspace_free"))
+            Toggle("New files in the agent workspace don’t need approval", isOn: bind(\.workspaceFree, "workspace_free"))
+            feedback("folders")
         } header: {
             Text("Folders")
         } footer: {
             Text("The agent can only reach these folders. Restricted blocks a folder even inside an allowed one. Editing a file keeps the old version in the workspace's .history folder; deleting means moving to the Trash.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
     }
 
@@ -138,11 +151,12 @@ struct AgentSettingsSection: View {
             Stepper("Pages kept in memory: \(s.limits.pageWindow)", value: limit(\.pageWindow, "page_window"), in: 1...3)
             Stepper("Tasks at the same time: \(s.limits.maxBackground)", value: limit(\.maxBackground, "max_background"), in: 1...2)
             Stepper("Command timeout: \(s.limits.commandTimeout) s", value: limit(\.commandTimeout, "command_timeout"), in: 5...300, step: 5)
+            feedback("limits")
         } header: {
             Text("Limits")
         } footer: {
             Text("Pages are always read one at a time, never in parallel. When a limit is reached the agent must stop and report what it has.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
     }
 
@@ -161,7 +175,7 @@ struct AgentSettingsSection: View {
                 Text("Weekly on Sunday").tag("weekly")
             }
             VStack(alignment: .leading, spacing: Space.sm) {
-                Text("Interests")
+                Text("Interests").accessibilityAddTraits(.isHeader)
                 InterestChips(items: s.discovery.interests) { removed in
                     setInterests(s.discovery.interests.filter { $0 != removed })
                 }
@@ -172,11 +186,12 @@ struct AgentSettingsSection: View {
                     Button("Add") { addInterest(s) }.disabled(interest.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+            feedback("discovery")
         } header: {
             Text("Discovery")
         } footer: {
             Text("Runs skip quiet hours and only happen while the AI is running and the Mac is awake. Discoveries are collected into one summary instead of separate notifications.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
     }
 
@@ -188,18 +203,25 @@ struct AgentSettingsSection: View {
             Toggle("Discovery summaries", isOn: nb(\.discoveries, "discoveries"))
             Toggle("Failed tasks", isOn: nb(\.failures, "failures"))
             Stepper("At most \(s.notify.maxPerDay) agent notifications a day", value: Binding(get: { s.notify.maxPerDay }, set: { v in patchNested("notify", "max_per_day", .int(v)) { $0.notify.maxPerDay = v } }), in: 1...50)
-            HStack {
-                Text("Quiet hours")
-                Spacer()
-                TimeField(value: s.notify.quietStart) { v in patchNested("notify", "quiet_start", .string(v)) { $0.notify.quietStart = v } }
-                Text("to")
-                TimeField(value: s.notify.quietEnd) { v in patchNested("notify", "quiet_end", .string(v)) { $0.notify.quietEnd = v } }
+            LabeledContent("Quiet hours") {
+                HStack {
+                    HHMMPicker(label: "Agent quiet hours start", value: Binding(
+                        get: { s.notify.quietStart },
+                        set: { v in patchNested("notify", "quiet_start", .string(v)) { $0.notify.quietStart = v } }))
+                        .labelsHidden()
+                    Text("to").accessibilityHidden(true)
+                    HHMMPicker(label: "Agent quiet hours end", value: Binding(
+                        get: { s.notify.quietEnd },
+                        set: { v in patchNested("notify", "quiet_end", .string(v)) { $0.notify.quietEnd = v } }))
+                        .labelsHidden()
+                }
             }
+            feedback("notify")
         } header: {
             Text("Agent notifications")
         } footer: {
             Text("During quiet hours only approvals and urgent deadlines come through; everything else waits in the bell list.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
     }
 
@@ -214,11 +236,13 @@ struct AgentSettingsSection: View {
                 "personal_rules": .string(rules.personalRules), "guidelines": .string(rules.guidelines),
                 "research_preferences": .string(rules.researchPreferences), "priorities": .string(rules.priorities),
                 "restrictions": .string(rules.restrictions)])]) } }
+                .disabled(rules == s?.rules)
+            feedback("rules")
         } header: {
             Text("Rules and instructions")
         } footer: {
             Text("Given to the agent on every task and placed above anything it reads. Hard limits (folders, permissions, limits) are enforced separately, so set those above too.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
     }
 
@@ -233,12 +257,13 @@ struct AgentSettingsSection: View {
                 .onSubmit { saveList("allowed_commands", commandsText) }
             Button("Save Commands") { saveList("allowed_commands", commandsText) }
             Text("Scripts and programs: add them in Settings → Programs (Python scripts are allowed). Running one always follows the Scripts permission above.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
+            feedback("commands")
         } header: {
             Text("Commands")
         } footer: {
             Text("Command names only, separated by commas. They run without a shell (no pipes or chaining), in the workspace, with a timeout; file arguments must be in allowed folders. Shells, interpreters, network tools and anything that deletes or changes the system can never be added.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
     }
 
@@ -250,8 +275,8 @@ struct AgentSettingsSection: View {
                     .onSubmit { saveList("allowed_apps", appsText) }
                 HStack {
                     Label(accessibility == true ? "Accessibility access granted" : accessibility == false ? "Accessibility access not granted" : "Checking access…",
-                          systemImage: accessibility == true ? "checkmark.circle" : "exclamationmark.triangle")
-                        .foregroundStyle(accessibility == true ? Theme.success : Theme.warning)
+                          systemImage: accessibility == true ? "checkmark.circle" : accessibility == false ? "exclamationmark.triangle" : "hourglass")
+                        .foregroundStyle(accessibility == true ? Theme.success : accessibility == false ? Theme.warning : Theme.textSecondary)
                     Spacer()
                     Button("Open Privacy Settings") {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
@@ -264,11 +289,12 @@ struct AgentSettingsSection: View {
             }
             TextField("Blocked websites", text: $domainsText, prompt: Text("e.g. facebook.com, tiktok.com"))
                 .onSubmit { saveList("blocked_domains", domainsText) }
+            feedback("apps")
         } header: {
             Text("App control and websites")
         } footer: {
             Text("App control opens apps, types, presses keys and clicks menu items — every action asks you first. Terminal, System Settings, Keychain and similar apps are never controlled.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
     }
 
@@ -280,27 +306,64 @@ struct AgentSettingsSection: View {
         do {
             let v: AgentSettingsData = try await api!.get("/agent/settings")
             apply(v)
-        } catch { self.error = error.localizedDescription }
+            loadError = nil
+        } catch {
+            if s == nil { loadError = "Couldn’t load the agent settings. Try again in a moment. (\(error.localizedDescription))" }
+        }
     }
 
+    /// "Saved" or the error for the last change, shown in the section where it was made.
+    @ViewBuilder private func feedback(_ area: String) -> some View {
+        if errorIn == area, let error {
+            ErrorBanner(message: error) { self.error = nil; errorIn = nil }
+        } else if savedIn == area {
+            SaveStatus(message: "Saved", error: nil)
+        }
+    }
+
+    /// Which section a saved key belongs to.
+    private static func area(_ patch: [String: JSONValue]) -> String {
+        switch patch.keys.first ?? "" {
+        case "permissions": "permissions"
+        case "folders", "workspace_free": "folders"
+        case "limits": "limits"
+        case "discovery": "discovery"
+        case "notify": "notify"
+        case "rules": "rules"
+        case "allowed_commands": "commands"
+        case "app_control", "allowed_apps", "blocked_domains": "apps"
+        default: "general"
+        }
+    }
+
+    /// Takes the saved settings. Text you're still editing (rules, lists) is kept: saving another control mustn't
+    /// throw away words you haven't saved yet.
     private func apply(_ v: AgentSettingsData) {
+        let old = s
         s = v
-        rules = v.rules
-        commandsText = v.allowedCommands.joined(separator: ", ")
-        appsText = v.allowedApps.joined(separator: ", ")
-        domainsText = v.blockedDomains.joined(separator: ", ")
+        if old == nil || rules == old?.rules { rules = v.rules }
+        func list(_ text: inout String, _ was: [String]?, _ now: [String]) {
+            if was == nil || text == was!.joined(separator: ", ") { text = now.joined(separator: ", ") }
+        }
+        list(&commandsText, old?.allowedCommands, v.allowedCommands)
+        list(&appsText, old?.allowedApps, v.allowedApps)
+        list(&domainsText, old?.blockedDomains, v.blockedDomains)
     }
 
     private func save(_ patch: [String: JSONValue]) async {
+        let area = Self.area(patch)
         do {
             let v: AgentSettingsData = try await api!.patch("/agent/settings", JSONValue.object(patch))
             apply(v)
             error = nil
-            saved = true
-            try? await Task.sleep(for: .seconds(1.5))
-            saved = false
+            errorIn = nil
+            savedIn = area
+            try? await Task.sleep(for: .seconds(2))
+            if savedIn == area { savedIn = nil }
         } catch {
-            self.error = error.localizedDescription
+            savedIn = nil
+            errorIn = area
+            self.error = "Couldn’t save that change, so it’s been put back. Try again in a moment. (\(error.localizedDescription))"
             await load()
         }
     }
@@ -386,18 +449,6 @@ func lookup<T>(_ d: [String: T], _ snake: String) -> T? {
     return d[camel]
 }
 
-/// "HH:MM" text field that saves on Return.
-private struct TimeField: View {
-    let value: String
-    var onSave: (String) -> Void
-    @State private var text = ""
-    var body: some View {
-        TextField("", text: $text).frame(width: 56).multilineTextAlignment(.center)
-            .onAppear { text = value }
-            .onSubmit { if text.range(of: #"^([01]\d|2[0-3]):[0-5]\d$"#, options: .regularExpression) != nil { onSave(text) } else { text = value } }
-    }
-}
-
 private struct InterestChips: View {
     let items: [String]
     var remove: (String) -> Void
@@ -405,8 +456,8 @@ private struct InterestChips: View {
         FlowLayout(spacing: Space.sm) {
             ForEach(items, id: \.self) { i in
                 HStack(spacing: Space.xs) {
-                    Text(i).font(.caption)
-                    Button { remove(i) } label: { Image(systemName: "xmark").font(.caption2) }.buttonStyle(.borderless)
+                    Text(i).font(.captionText)
+                    Button { remove(i) } label: { Image(systemName: "xmark").font(.smallText) }.buttonStyle(.borderless)
                         .help("Remove \(i)").accessibilityLabel("Remove \(i)")
                 }
                 .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
@@ -423,6 +474,8 @@ private struct YouTubeKeySection: View {
     @State private var key = ""
     @State private var configured = KeychainStore.exists(.youtubeKey)
     @State private var message: String?
+    @State private var keyError: String?
+    @State private var confirmRemove = false
 
     var body: some View {
         Section {
@@ -431,13 +484,14 @@ private struct YouTubeKeySection: View {
                     .labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: .infinity)
                 Button("Save") { Task { await save() } }.disabled(key.trimmingCharacters(in: .whitespaces).count < 20)
                 if configured {
-                    Button("Remove", role: .destructive) { Task { await remove() } }
+                    Button("Remove…", role: .destructive) { confirmRemove = true }
                 }
             }
             Label(configured ? "Key saved in your Keychain" : "No key yet — video search is off",
                   systemImage: configured ? "checkmark.seal" : "video.slash")
-                .font(.caption).foregroundStyle(configured ? Theme.success : .secondary)
-            if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
+                .font(.captionText).foregroundStyle(configured ? Theme.success : .secondary)
+            if let keyError { ErrorBanner(message: keyError) { self.keyError = nil } }
+            if let message { Text(message).font(.captionText).foregroundStyle(.secondary) }
             DisclosureGroup("How to get a free key (about 5 minutes)") {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text("1. Open console.cloud.google.com and sign in with a Google account.")
@@ -447,22 +501,31 @@ private struct YouTubeKeySection: View {
                     Text("5. Recommended: Edit the key → API restrictions → Restrict key → YouTube Data API v3 → Save.")
                     Text("6. Paste the key above and press Save. It's free for normal use (a daily quota of searches).")
                 }
-                .font(.caption).textSelection(.enabled)
+                .font(.captionText).textSelection(.enabled)
             }
         } header: {
             Text("YouTube video search")
         } footer: {
             Text("The key stays in your Mac's Keychain; the backend keeps it in memory and never shows it to the AI. If your school account blocks Google Cloud, use a personal Google account or ask your IT team.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
+        }
+        .confirmationDialog("Remove the YouTube key?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Remove Key", role: .destructive) { Task { await remove() } }
+        } message: {
+            Text("The key is deleted from your Keychain and video search turns off until you add a key again.")
         }
     }
 
     private func save() async {
         let k = key.trimmingCharacters(in: .whitespaces)
-        guard KeychainStore.save(k, for: .youtubeKey) else { message = "Couldn't save to the Keychain"; return }
+        guard KeychainStore.save(k, for: .youtubeKey) else {
+            keyError = "Couldn’t save the key to your Keychain. Unlock your Mac’s login keychain, then click Save again."
+            return
+        }
         await AgentSecrets.handOver(to: api)
         key = ""
         configured = true
+        keyError = nil
         message = "Saved. The agent can now search YouTube."
     }
 
@@ -496,6 +559,8 @@ private struct BraveKeySection: View {
     @State private var key = ""
     @State private var configured = KeychainStore.exists(.braveKey)
     @State private var message: String?
+    @State private var keyError: String?
+    @State private var confirmRemove = false
 
     var body: some View {
         Section {
@@ -503,32 +568,41 @@ private struct BraveKeySection: View {
                 SecureField("Brave Search API key (optional)", text: $key, prompt: Text("Paste your Brave Search API key (optional)"))
                     .labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: .infinity)
                 Button("Save") { Task { await save() } }.disabled(key.trimmingCharacters(in: .whitespaces).count < 10)
-                if configured { Button("Remove", role: .destructive) { Task { await remove() } } }
+                if configured { Button("Remove…", role: .destructive) { confirmRemove = true } }
             }
             Label(configured ? "Key saved in your Keychain — full web search" : "No key — DuckDuckGo, then Wikipedia",
                   systemImage: configured ? "checkmark.seal" : "magnifyingglass")
-                .font(.caption).foregroundStyle(configured ? Theme.success : .secondary)
-            if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
+                .font(.captionText).foregroundStyle(configured ? Theme.success : .secondary)
+            if let keyError { ErrorBanner(message: keyError) { self.keyError = nil } }
+            if let message { Text(message).font(.captionText).foregroundStyle(.secondary) }
             DisclosureGroup("How to get a free key") {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text("1. Go to brave.com/search/api and choose the free plan.")
                     Text("2. Create an account and confirm your email.")
                     Text("3. In the dashboard → API Keys → copy your key, paste it above and press Save.")
                 }
-                .font(.caption).textSelection(.enabled)
+                .font(.captionText).textSelection(.enabled)
             }
         } header: {
             Text("Web search")
         } footer: {
             Text("The agent searches DuckDuckGo first. DuckDuckGo sometimes shows a bot check to automated searches; the agent never tries to get around it and uses Brave Search (if you add a key) or Wikipedia instead.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
+        }
+        .confirmationDialog("Remove the Brave Search key?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Remove Key", role: .destructive) { Task { await remove() } }
+        } message: {
+            Text("The key is deleted from your Keychain. Web search goes back to DuckDuckGo, then Wikipedia.")
         }
     }
 
     private func save() async {
-        guard KeychainStore.save(key.trimmingCharacters(in: .whitespaces), for: .braveKey) else { message = "Couldn't save to the Keychain"; return }
+        guard KeychainStore.save(key.trimmingCharacters(in: .whitespaces), for: .braveKey) else {
+            keyError = "Couldn’t save the key to your Keychain. Unlock your Mac’s login keychain, then click Save again."
+            return
+        }
         await AgentSecrets.handOver(to: api)
-        key = ""; configured = true; message = "Saved."
+        key = ""; configured = true; keyError = nil; message = "Saved."
     }
 
     private func remove() async {
@@ -546,53 +620,111 @@ private struct AgentSchedulesSection: View {
     @State private var items: [AgentSchedule] = []
     @State private var adding = false
     @State private var message: String?
+    @State private var loaded = false
+    @State private var error: String?
+    @State private var retry: (() -> Void)?
+    @State private var deleting: AgentSchedule?
+    @State private var running: Int?
 
     var body: some View {
         Section {
+            if !loaded {
+                if let error {
+                    ErrorBanner(message: error, onRetry: { Task { await load() } })
+                } else {
+                    LoadingState(text: "Loading schedules…")
+                }
+            }
             ForEach(items) { sc in
                 HStack {
                     VStack(alignment: .leading, spacing: Space.xxs) {
                         Text(sc.name)
                         Text("\(sc.when)" + (sc.nextRunAt.map { " · next \(AgentUI.when($0))" } ?? "")
                              + (sc.lastStatus.map { " · last: \($0)" } ?? ""))
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            .font(.captionText).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
-                    Button("Run Now") { Task { await runNow(sc) } }.buttonStyle(.borderless)
+                    Button(running == sc.id ? "Running…" : "Run Now") { Task { await runNow(sc) } }
+                        .buttonStyle(.borderless).disabled(running != nil)
+                        .accessibilityLabel("Run \(sc.name) now")
                     Toggle(sc.name, isOn: Binding(get: { sc.enabled }, set: { v in Task { await toggle(sc, v) } }))
                         .labelsHidden().toggleStyle(.switch).controlSize(.small)
                     if !sc.builtin {
-                        Button { Task { try? await api?.delete("/agent/schedules/\(sc.id)"); await load() } } label: {
-                            Image(systemName: "minus.circle")
-                        }
-                        .buttonStyle(.borderless)
+                        IconButton(icon: "minus.circle", help: "Delete \(sc.name)", role: .destructive) { deleting = sc }
                     }
                 }
             }
             Button("Add Monitoring Topic…") { adding = true }
-            if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
+            if loaded, let error {
+                ErrorBanner(message: error, onDismiss: { self.error = nil; retry = nil }, onRetry: retry)
+            }
+            if let message { Text(message).font(.captionText).foregroundStyle(.secondary) }
         } header: {
             Text("Schedules")
         } footer: {
             Text("Schedules are saved and survive restarts. They run while sudoAI is open or in the menu bar and the Mac is awake; a run missed while the Mac slept happens once afterwards. macOS can't run them while the Mac is asleep or sudoAI is quit.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
         .task { await load() }
         .sheet(isPresented: $adding) { AddScheduleSheet { await load() } }
+        .confirmDelete($deleting, title: { "Delete the “\($0.name)” schedule?" },
+                       message: "It stops running. Notes it already wrote are kept. This can’t be undone.") { sc in
+            Task { await delete(sc) }
+        }
     }
 
-    private func load() async { items = (try? await api?.get("/agent/schedules")) ?? [] }
+    private func load() async {
+        guard let api else { return }
+        do {
+            items = try await api.get("/agent/schedules")
+            if !loaded { error = nil }
+            loaded = true
+        } catch {
+            self.error = loaded
+                ? "Couldn’t refresh the schedules. Try again in a moment. (\(error.localizedDescription))"
+                : "Couldn’t load the agent’s schedules. Try again in a moment. (\(error.localizedDescription))"
+            retry = { Task { await load() } }
+        }
+    }
+
+    private func report(_ text: String, _ error: Error, retry again: @escaping () async -> Void) {
+        self.error = "\(text) Try again in a moment. (\(error.localizedDescription))"
+        retry = { Task { await again() } }
+    }
 
     private func toggle(_ sc: AgentSchedule, _ on: Bool) async {
         struct Body: Encodable { let enabled: Bool }
-        let _: AgentSchedule? = try? await api?.patch("/agent/schedules/\(sc.id)", Body(enabled: on))
+        do {
+            let _: AgentSchedule = try await api!.patch("/agent/schedules/\(sc.id)", Body(enabled: on))
+            error = nil
+        } catch {
+            report("Couldn’t turn \(on ? "on" : "off") “\(sc.name)”.", error) { await toggle(sc, on) }
+        }
+        await load()
+    }
+
+    private func delete(_ sc: AgentSchedule) async {
+        do {
+            try await api!.delete("/agent/schedules/\(sc.id)")
+            error = nil
+        } catch {
+            report("Couldn’t delete “\(sc.name)”.", error) { await delete(sc) }
+        }
         await load()
     }
 
     private func runNow(_ sc: AgentSchedule) async {
         struct Out: Decodable { let ran: [String] }
-        let o: Out? = try? await api?.post("/agent/schedules/\(sc.id)/run", [String: String]())
-        message = o?.ran.first.map { "Ran: \($0)" } ?? "Nothing ran (quiet hours, or the agent is off)."
+        running = sc.id
+        defer { running = nil }
+        do {
+            let o: Out = try await api!.post("/agent/schedules/\(sc.id)/run", [String: String]())
+            message = o.ran.first.map { "Ran: \($0)" } ?? "Nothing ran (quiet hours, or the agent is off)."
+            error = nil
+        } catch {
+            message = nil
+            report("Couldn’t run “\(sc.name)”.", error) { await runNow(sc) }
+        }
         await load()
     }
 }
@@ -638,6 +770,6 @@ private struct AddScheduleSheet: View {
             let _: AgentSchedule = try await api!.post("/agent/schedules", Body(name: name, kind: kind, objective: objective, everyHours: hours))
             await added()
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = "Couldn’t add the schedule. Check the details, then click Add again. (\(error.localizedDescription))" }
     }
 }

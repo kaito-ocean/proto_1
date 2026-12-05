@@ -12,19 +12,21 @@ struct AssistantSettingsSection: View {
 
     var body: some View {
         Section {
-            if let error { ErrorBanner(message: error) { self.error = nil } }
             if let s = state?.settings {
                 Toggle("Assistant works in the background", isOn: bind(\.enabled))
                     .help("Briefings, suggestions and check-ins while sudoAI is open (also from the menu bar).")
+                if let error { ErrorBanner(message: error) { self.error = nil } }
                 if s.enabled { content(s) }
+            } else if let error {
+                ErrorBanner(message: error, onRetry: { Task { await load() } })
             } else {
-                ProgressView()
+                LoadingState(text: "Loading assistant settings…")
             }
         } header: {
             Text("Daily Assistant")
         } footer: {
             Text("Suggestions never change anything by themselves: you get Add / Skip buttons. Everything runs on this Mac; Telegram messages go through Telegram.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
         .task { await load() }
     }
@@ -34,13 +36,13 @@ struct AssistantSettingsSection: View {
         HStack {
             Text("Morning briefing")
             Spacer()
-            TimeField(label: "Morning time", value: bind(\.morningTime)).disabled(!s.morningOn)
+            HHMMPicker(label: "Morning briefing time", value: bind(\.morningTime)).labelsHidden().disabled(!s.morningOn)
             Toggle("Morning briefing", isOn: bind(\.morningOn)).labelsHidden().toggleStyle(.switch)
         }
         HStack {
             Text("Evening review")
             Spacer()
-            TimeField(label: "Evening time", value: bind(\.eveningTime)).disabled(!s.eveningOn)
+            HHMMPicker(label: "Evening review time", value: bind(\.eveningTime)).labelsHidden().disabled(!s.eveningOn)
             Toggle("Evening review", isOn: bind(\.eveningOn)).labelsHidden().toggleStyle(.switch)
         }
 
@@ -55,23 +57,28 @@ struct AssistantSettingsSection: View {
             }
             .padding(.leading, Space.xl)
             HStack {
-                Text("Between")
-                TimeField(label: "Check-ins from", value: bind(\.checkinStart))
-                Text("and")
-                TimeField(label: "Check-ins until", value: bind(\.checkinEnd))
+                Text("Between").accessibilityHidden(true)
+                HHMMPicker(label: "Check-ins from", value: bind(\.checkinStart)).labelsHidden()
+                Text("and").accessibilityHidden(true)
+                HHMMPicker(label: "Check-ins until", value: bind(\.checkinEnd)).labelsHidden()
             }
             .padding(.leading, Space.xl)
             let times = checkinTimes(s)
             VStack(alignment: .leading, spacing: Space.xxs) {
-                Text(times.isEmpty ? "No check-ins fit between those times — widen the window or check in more often."
-                     : "\(times.count) a day, at " + times.joined(separator: ", "))
-                    .foregroundStyle(times.isEmpty ? Theme.warning : .secondary)
+                if times.isEmpty {
+                    Label("No check-ins fit between those times — widen the window or check in more often.",
+                          systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning)
+                } else {
+                    Text("\(times.count) a day, at " + times.joined(separator: ", ")).foregroundStyle(.secondary)
+                }
                 if times.count > s.maxPerDay {
-                    Text("Your daily limit (\(s.maxPerDay) suggestions and check-ins) will skip some of these — raise it under Limits below.")
+                    Label("Your daily limit (\(s.maxPerDay) suggestions and check-ins) will skip some of these. Raise the daily limit below.",
+                          systemImage: "exclamationmark.triangle")
                         .foregroundStyle(Theme.warning)
                 }
             }
-            .font(.caption)
+            .font(.captionText)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.leading, Space.xl)
         }
 
@@ -92,14 +99,15 @@ struct AssistantSettingsSection: View {
             }
         }
         Stepper("At most \(s.maxPerDay) suggestions and check-ins a day", value: bind(\.maxPerDay), in: 1...50)
-        HStack {
-            Text("Quiet hours")
-            Spacer()
-            TimeField(label: "Quiet from", value: bind(\.quietStart))
-            Text("to")
-            TimeField(label: "Quiet until", value: bind(\.quietEnd))
+        LabeledContent("Quiet hours") {
+            HStack {
+                HHMMPicker(label: "Quiet hours start", value: bind(\.quietStart)).labelsHidden()
+                Text("to").accessibilityHidden(true)
+                HHMMPicker(label: "Quiet hours end", value: bind(\.quietEnd)).labelsHidden()
+            }
         }
-        .help("No suggestions or check-ins (and no Telegram or Mac notifications for reminders) during these hours. Briefings still come at their times.")
+        Text("No suggestions or check-ins (and no Telegram or Mac notifications for reminders) during quiet hours. Briefings still come at their times.")
+            .font(.captionText).foregroundStyle(.secondary)
 
         // Delivery
         Toggle("Send to Telegram (needs the bot connected and you set as owner)", isOn: bind(\.telegram))
@@ -123,13 +131,19 @@ struct AssistantSettingsSection: View {
                     .foregroundStyle(.secondary)
             }
         }
-        HStack {
-            Button(working == "morning" ? "Writing…" : "Send Morning Briefing Now") { Task { await run("morning") } }
-            Button(working == "evening" ? "Writing…" : "Evening Review Now") { Task { await run("evening") } }
-            Button(working == "checkin" ? "Thinking…" : "Check In Now") { Task { await run("checkin") } }
+        // Side by side when there's room; stacked in a narrow window so no button is cut off.
+        ViewThatFits(in: .horizontal) {
+            HStack { tryButtons }
+            VStack(alignment: .leading) { tryButtons }
         }
         .disabled(working != nil)
-        if let info { Text(info).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+        if let info { Text(info).font(.captionText).foregroundStyle(.secondary).textSelection(.enabled) }
+    }
+
+    @ViewBuilder private var tryButtons: some View {
+        Button(working == "morning" ? "Writing…" : "Send Morning Briefing Now") { Task { await run("morning") } }
+        Button(working == "evening" ? "Writing…" : "Send Evening Review Now") { Task { await run("evening") } }
+        Button(working == "checkin" ? "Thinking…" : "Check In Now") { Task { await run("checkin") } }
     }
 
     static let frequencies: [(Double, String)] = [
@@ -170,7 +184,12 @@ struct AssistantSettingsSection: View {
     }
 
     private func load() async {
-        do { state = try await api?.get("/assistant/settings") } catch { self.error = error.localizedDescription }
+        do {
+            state = try await api?.get("/assistant/settings")
+            if error?.hasPrefix("Couldn’t load") == true { error = nil }
+        } catch {
+            if state == nil { self.error = "Couldn’t load the assistant settings. Try again in a moment. (\(error.localizedDescription))" }
+        }
     }
 
     private func save(_ s: AssistantSettings) async {
@@ -178,14 +197,14 @@ struct AssistantSettingsSection: View {
             state = try await api?.put("/assistant/settings", s)
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            self.error = "Couldn’t save that change, so it’s been put back. Try again in a moment. (\(error.localizedDescription))"
             await load()
         }
     }
 
     private func resume(_ kind: String) async {
         do { state = try await api?.post("/assistant/resume/\(kind)", [String: String]()) }
-        catch { self.error = error.localizedDescription }
+        catch { self.error = "Couldn’t resume \(kind) suggestions. Try again in a moment. (\(error.localizedDescription))" }
     }
 
     private func run(_ what: String) async {
@@ -195,36 +214,17 @@ struct AssistantSettingsSection: View {
             let m: AssistantMessage = try await api!.post("/assistant/run/\(what)", [String: String]())
             info = [m.title, m.body].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
             await load()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t run it now. Check that the AI is running, then try again. (\(error.localizedDescription))"
+        }
     }
 
     private func setLogin(_ on: Bool) {
         do {
             try BackgroundPrefs.setOpenAtLogin(on)
         } catch {
-            self.error = "macOS didn't allow it: \(error.localizedDescription). You can also add sudoAI in System Settings → General → Login Items."
+            self.error = "Couldn’t change Open at Login. Add or remove sudoAI in System Settings → General → Login Items instead. (\(error.localizedDescription))"
         }
         openAtLogin = BackgroundPrefs.openAtLogin
-    }
-}
-
-/// HH:mm text stored by the backend, edited with a time picker.
-private struct TimeField: View {
-    let label: String
-    @Binding var value: String
-
-    var body: some View {
-        DatePicker(label, selection: Binding(
-            get: {
-                let p = value.split(separator: ":").compactMap { Int($0) }
-                return AppTime.calendar.date(bySettingHour: min(p.first ?? 9, 23), minute: p.last ?? 0, second: 0, of: .now)!
-            },
-            set: {
-                let c = AppTime.calendar.dateComponents([.hour, .minute], from: $0)
-                let new = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
-                if new != value { value = new }
-            }), displayedComponents: .hourAndMinute)
-            .labelsHidden()
-            .fixedSize()
     }
 }

@@ -12,16 +12,20 @@ struct GoogleSettingsSection: View {
     @State private var error: String?
     @State private var confirmDisconnect = false
     @State private var confirmRemove = false
+    @State private var checked = false  // the first status check finished (ok or not)
 
     var body: some View {
         Section {
             LabeledContent("Status") {
                 HStack(spacing: Space.sm) {
                     StatusDot(ok: status?.connected == true)
-                    Text(statusText).lineLimit(3).multilineTextAlignment(.trailing)
+                    Text(statusText).lineLimit(3).multilineTextAlignment(.trailing).help(statusText)
                 }
             }
-            if let error { ErrorBanner(message: error) { self.error = nil } }
+            if let error {
+                ErrorBanner(message: error, onDismiss: { self.error = nil },
+                            onRetry: status == nil ? { Task { await refresh() } } : nil)
+            }
             HStack {
                 if status?.clientConfigured != true {
                     Button("Import Client File…") { importClient() }
@@ -36,32 +40,32 @@ struct GoogleSettingsSection: View {
                     }
                     Spacer()
                     Menu("Client File") {
-                        Button("Replace…") { importClient() }
-                        Button("Remove…", role: .destructive) { confirmRemove = true }
+                        Button("Replace Client File…") { importClient() }
+                        Button("Remove Client File…", role: .destructive) { confirmRemove = true }
                     }
                     .fixedSize()
                 }
             }
             Text("Connecting opens Google in your browser. sudoAI asks only for: your events, your list of calendars, and free/busy. The access key is kept in your Mac's Keychain. Setup guide: docs/GOOGLE_CALENDAR_SETUP.md.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         } header: {
             Text("Google Calendar")
         }
         .task { await refresh() }
-        .confirmationDialog("Disconnect Google Calendar?", isPresented: $confirmDisconnect) {
+        .confirmationDialog("Disconnect Google Calendar?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) { Task { await disconnect() } }
         } message: {
             Text("sudoAI's access is revoked at Google and the saved access key is removed. Your Google events are not changed.")
         }
-        .confirmationDialog("Remove the Google client file?", isPresented: $confirmRemove) {
-            Button("Remove", role: .destructive) { Task { await removeClient() } }
+        .confirmationDialog("Remove the Google client file?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Remove Client File", role: .destructive) { Task { await removeClient() } }
         } message: {
             Text("This also disconnects your account. You can import the file again later.")
         }
     }
 
     private var statusText: String {
-        guard let s = status else { return "Checking…" }
+        guard let s = status else { return checked ? "Couldn’t check" : "Checking…" }
         if !s.clientConfigured { return "Not set up — import your OAuth client file" }
         if s.needsReauth { return s.error ?? "Access expired — reconnect" }
         if s.connected { return "Connected" }
@@ -69,7 +73,13 @@ struct GoogleSettingsSection: View {
     }
 
     private func refresh() async {
-        status = try? await api?.get("/google/status")
+        defer { checked = true }
+        do {
+            status = try await api?.get("/google/status")
+            if error?.hasPrefix("Couldn’t check") == true { error = nil }
+        } catch {
+            self.error = "Couldn’t check the Google Calendar connection. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 
     private func importClient() {
@@ -83,12 +93,14 @@ struct GoogleSettingsSection: View {
                 let json = try String(contentsOf: url, encoding: .utf8)
                 let st: GoogleStatus = try await api!.put("/google/client", ["client_json": json])  // validated first
                 guard KeychainStore.save(json, for: .googleClient) else {
-                    error = "The file is valid but couldn't be saved to the Keychain."
+                    error = "The client file is valid, but it couldn’t be saved to your Keychain. Unlock your login keychain, then import the file again."
                     return
                 }
                 status = st
                 error = nil
-            } catch { self.error = error.localizedDescription }
+            } catch {
+                self.error = "Couldn’t import that file. Choose the client_secret….json file from Google Cloud Console. (\(error.localizedDescription))"
+            }
         }
     }
 
@@ -110,7 +122,7 @@ struct GoogleSettingsSection: View {
                     struct Claim: Decodable { let refreshToken: String }
                     let claim: Claim = try await api.post("/google/claim", [String: String]())
                     guard KeychainStore.save(claim.refreshToken, for: .googleRefreshToken) else {
-                        error = "Connected, but the access key couldn't be saved to the Keychain; you'd need to reconnect after restarting."
+                        error = "Connected, but the access key couldn’t be saved to your Keychain, so you’ll need to reconnect after sudoAI restarts. Unlock your login keychain, then reconnect."
                         return
                     }
                     error = nil
@@ -119,7 +131,12 @@ struct GoogleSettingsSection: View {
                 }
                 if st.connected || st.error != nil { return }
             }
-        } catch { self.error = error.localizedDescription }
+            error = "Google didn’t finish connecting within 5 minutes. Click Connect Google Account to try again."
+        } catch {
+            if !(error is CancellationError) {
+                self.error = "Couldn’t connect your Google account. Try again in a moment. (\(error.localizedDescription))"
+            }
+        }
     }
 
     private func disconnect() async {
@@ -127,7 +144,7 @@ struct GoogleSettingsSection: View {
             status = try await api?.post("/google/disconnect", [String: String]())
             KeychainStore.delete(.googleRefreshToken)
             events.dataChanged()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = "Couldn’t disconnect Google Calendar. Try again in a moment. (\(error.localizedDescription))" }
     }
 
     private func removeClient() async {
@@ -137,6 +154,6 @@ struct GoogleSettingsSection: View {
             KeychainStore.delete(.googleClient)
             await refresh()
             events.dataChanged()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = "Couldn’t remove the client file. Try again in a moment. (\(error.localizedDescription))" }
     }
 }

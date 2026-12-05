@@ -45,7 +45,8 @@ struct SchedulingPreferences: Codable, Equatable, Sendable {
     }
 }
 
-/// A time picker bound to an "HH:MM" string ("24:00" shown as midnight).
+/// A time picker bound to an "HH:MM" string ("24:00" shown as midnight). Always give it a `label` that says which
+/// time it is ("Quiet hours end"), even when the label is hidden on screen: VoiceOver reads it.
 struct HHMMPicker: View {
     let label: String
     @Binding var value: String
@@ -58,7 +59,8 @@ struct HHMMPicker: View {
             },
             set: {
                 let c = AppTime.calendar.dateComponents([.hour, .minute], from: $0)
-                value = String(format: "%02d:%02d", c.hour!, c.minute!)
+                let new = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+                if new != value { value = new }  // no save when nothing changed
             }), displayedComponents: .hourAndMinute)
     }
 }
@@ -70,8 +72,10 @@ struct SchedulingSettingsSection: View {
     @State private var saved: SchedulingPreferences?
     @State private var calendars: [GoogleCalendarItem] = []
     @State private var error: String?
+    @State private var loadError: String?
 
     private static let dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    private static let fullDayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
     var body: some View {
         Section {
@@ -82,10 +86,12 @@ struct SchedulingSettingsSection: View {
                         ForEach(calendars.filter(\.writable)) { Text($0.summary).tag(String?.some($0.id)) }
                     }
                 }
-                HStack {
-                    HHMMPicker(label: "Working hours", value: b.workingHours.start)
-                    Text("–")
-                    HHMMPicker(label: "", value: b.workingHours.end).labelsHidden()
+                LabeledContent("Working hours") {
+                    HStack {
+                        HHMMPicker(label: "Working hours start", value: b.workingHours.start).labelsHidden()
+                        Text("–").accessibilityHidden(true)
+                        HHMMPicker(label: "Working hours end", value: b.workingHours.end).labelsHidden()
+                    }
                 }
                 windowList("Study hours", b.studyHours)
                 windowList("Gym hours", b.gymHours)
@@ -100,6 +106,7 @@ struct SchedulingSettingsSection: View {
                                     b.wrappedValue.daysAvailable = d.sorted()
                                 }))
                             .toggleStyle(.button)
+                            .accessibilityLabel(Self.fullDayNames[i])
                         }
                     }
                 }
@@ -107,29 +114,32 @@ struct SchedulingSettingsSection: View {
                 Stepper("Buffer between activities: \(b.wrappedValue.bufferMin) min", value: b.bufferMin, in: 0...60, step: 5)
                 Stepper("Shortest useful free block: \(b.wrappedValue.minFreeMin) min", value: b.minFreeMin, in: 10...240, step: 5)
                 Toggle("Ask before the assistant creates events", isOn: b.confirmBeforeCreating)
+                if let error { ErrorBanner(message: error) { self.error = nil } }
+            } else if let loadError {
+                ErrorBanner(message: loadError, onRetry: { Task { await load() } })
             } else {
-                ProgressView()
+                LoadingState(text: "Loading scheduling preferences…")
             }
-            if let error { ErrorBanner(message: error) { self.error = nil } }
         } header: {
             Text("Scheduling")
         } footer: {
             Text("Free time only counts inside these hours, on these days, with a buffer around other events. Changes, moves and deletions are always confirmed.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
         .task { await load() }
         .task(id: prefs) { await save() }
         if let b = Binding($prefs) {
             Section {
                 ForEach(b.blocked.indices, id: \.self) { i in
+                    let name = b.wrappedValue.blocked[i].label.isEmpty ? "Blocked time" : b.wrappedValue.blocked[i].label
                     VStack(alignment: .leading, spacing: Space.sm) {
                         HStack {
-                            TextField("Label", text: b.blocked[i].label, prompt: Text("e.g. Commute, Family time"))
+                            TextField("Blocked time name", text: b.blocked[i].label, prompt: Text("e.g. Commute, Family time"))
                                 .labelsHidden().textFieldStyle(.roundedBorder)
-                            HHMMPicker(label: "", value: b.blocked[i].start).labelsHidden()
-                            Text("–")
-                            HHMMPicker(label: "", value: b.blocked[i].end).labelsHidden()
-                            IconButton(icon: "minus.circle", help: "Remove this blocked time", role: .destructive) { b.wrappedValue.blocked.remove(at: i) }
+                            HHMMPicker(label: "\(name) start", value: b.blocked[i].start).labelsHidden()
+                            Text("–").accessibilityHidden(true)
+                            HHMMPicker(label: "\(name) end", value: b.blocked[i].end).labelsHidden()
+                            IconButton(icon: "minus.circle", help: "Remove \(name)", role: .destructive) { b.wrappedValue.blocked.remove(at: i) }
                         }
                         HStack(spacing: Space.xs) {
                             ForEach(0..<7, id: \.self) { d in
@@ -141,6 +151,7 @@ struct SchedulingSettingsSection: View {
                                         b.wrappedValue.blocked[i].days = s.sorted()
                                     }))
                                 .toggleStyle(.button).controlSize(.small)
+                                .accessibilityLabel("\(name) on \(Self.fullDayNames[d])")
                             }
                         }
                     }
@@ -152,7 +163,7 @@ struct SchedulingSettingsSection: View {
                 Text("Blocked times")
             } footer: {
                 Text("Personal commitments that aren't in your calendar. The assistant never suggests these times.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.captionText).foregroundStyle(.secondary)
             }
         }
     }
@@ -161,16 +172,18 @@ struct SchedulingSettingsSection: View {
         LabeledContent(title) {
             VStack(alignment: .trailing, spacing: Space.xs) {
                 ForEach(list.wrappedValue.indices, id: \.self) { i in
+                    let range = list.wrappedValue.count > 1 ? "\(title) range \(i + 1)" : title
                     HStack {
-                        HHMMPicker(label: "", value: list[i].start).labelsHidden()
-                        Text("–")
-                        HHMMPicker(label: "", value: list[i].end).labelsHidden()
-                        IconButton(icon: "minus.circle", help: "Remove this time range") { list.wrappedValue.remove(at: i) }
+                        HHMMPicker(label: "\(range) start", value: list[i].start).labelsHidden()
+                        Text("–").accessibilityHidden(true)
+                        HHMMPicker(label: "\(range) end", value: list[i].end).labelsHidden()
+                        IconButton(icon: "minus.circle", help: "Remove \(range)") { list.wrappedValue.remove(at: i) }
                             .disabled(list.wrappedValue.count <= 1)
                     }
                 }
                 Button("Add Range") { list.wrappedValue.append(TimeWindow(start: "19:00", end: "21:00")) }
-                    .buttonStyle(.link).font(.caption)
+                    .buttonStyle(.link).font(.captionText)
+                    .accessibilityLabel("Add \(title.lowercased()) range")
             }
         }
     }
@@ -181,9 +194,10 @@ struct SchedulingSettingsSection: View {
             let p: SchedulingPreferences = try await api.get("/settings/scheduling")
             prefs = p
             saved = p
+            loadError = nil
             let st: CalendarStatus? = try? await api.get("/calendar/status")
             if st?.connected == true { calendars = (try? await api.get("/calendar/calendars")) ?? [] }
-        } catch { self.error = error.localizedDescription }
+        } catch { loadError = "Couldn’t load your scheduling preferences. Try again in a moment. (\(error.localizedDescription))" }
     }
 
     private func save() async {
@@ -194,7 +208,8 @@ struct SchedulingSettingsSection: View {
             saved = try await api.patch("/settings/scheduling", p)
             error = nil
         } catch {
-            self.error = error.localizedDescription  // e.g. a range that ends before it starts
+            // e.g. a range that ends before it starts: the backend's reason says which one.
+            self.error = "Couldn’t save that change. Check that each time range ends after it starts. (\(error.localizedDescription))"
         }
     }
 }

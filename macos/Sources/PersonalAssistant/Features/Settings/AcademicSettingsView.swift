@@ -9,7 +9,6 @@ struct AcademicSettingsSection: View {
 
     var body: some View {
         Section {
-            if let error { ErrorBanner(message: error) { self.error = nil } }
             if s != nil {
                 Stepper("Study sessions of \(s!.sessionMinutes) min", value: bind(\.sessionMinutes), in: 15...240, step: 5)
                 Stepper("Break between sessions: \(s!.breakMinutes) min", value: bind(\.breakMinutes), in: 0...60, step: 5)
@@ -17,7 +16,8 @@ struct AcademicSettingsSection: View {
                         value: bind(\.maxStudyHoursPerDay), in: 0.5...14, step: 0.5)
                 HStack {
                     Text("Remind me about deadlines and exams")
-                    TextField("days before", text: $reminderText, prompt: Text("7, 3, 1, 0"))
+                    TextField("Days before deadlines and exams to remind me", text: $reminderText, prompt: Text("7, 3, 1, 0"))
+                        .labelsHidden()
                         .frame(width: 110).onSubmit { saveReminderDays() }
                         .onChange(of: reminderText) {  // also saves when you click away (no Return needed)
                             let text = reminderText
@@ -26,7 +26,7 @@ struct AcademicSettingsSection: View {
                                 if text == reminderText { saveReminderDays() }
                             }
                         }
-                    Text("days before").foregroundStyle(.secondary)
+                    Text("days before").foregroundStyle(.secondary).accessibilityHidden(true)
                 }
                 Toggle("Remind about overdue assignment steps", isOn: bind(\.remindMilestones))
                 Toggle("Remind when flashcards are due", isOn: bind(\.remindFlashcards))
@@ -45,14 +45,17 @@ struct AcademicSettingsSection: View {
                     Text("Balanced (small)").tag("small")
                     Text("Best (medium, slower, ~1.5 GB download)").tag("medium")
                 }
+                if let error { ErrorBanner(message: error) { self.error = nil } }
+            } else if let error {
+                ErrorBanner(message: error, onRetry: { Task { await load() } })
             } else {
-                ProgressView()
+                LoadingState(text: "Loading academic settings…")
             }
         } header: {
             Text("Academics")
         } footer: {
             Text("Grading weights, credits and your university's grade scale: tell the assistant (e.g. “my scale is A ≥ 90…”). Everything runs on this Mac.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
         .task { await load() }
     }
@@ -78,7 +81,8 @@ struct AcademicSettingsSection: View {
         do {
             s = try await api?.get("/academic/settings")
             reminderText = s?.reminderDays.map(String.init).joined(separator: ", ") ?? ""
-        } catch { self.error = error.localizedDescription }
+            if s != nil, error?.hasPrefix("Couldn’t load") == true { error = nil }
+        } catch { self.error = "Couldn’t load the academic settings. Try again in a moment. (\(error.localizedDescription))" }
     }
 
     private func saveReminderDays() {
@@ -91,6 +95,9 @@ struct AcademicSettingsSection: View {
     private func save() async {
         guard let s else { return }
         do { self.s = try await api?.put("/academic/settings", s); error = nil }
-        catch { self.error = error.localizedDescription; await load() }
+        catch {
+            self.error = "Couldn’t save that change, so it’s been put back. Try again in a moment. (\(error.localizedDescription))"
+            await load()
+        }
     }
 }

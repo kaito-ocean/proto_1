@@ -24,6 +24,14 @@ struct DataSettingsSection: View {
     @State private var message: String?
     @State private var error: String?
     @State private var confirmRestore: URL?
+    @State private var loadError: String?
+
+    /// Record names as the backend counts them, with their singular and plural.
+    private static let recordNames: [(String, String, String)] = [
+        ("tasks", "task", "tasks"), ("notes", "note", "notes"), ("courses", "course", "courses"),
+        ("assignments", "assignment", "assignments"), ("habits", "habit", "habits"), ("goals", "goal", "goals"),
+        ("conversations", "conversation", "conversations"),
+    ]
 
     var body: some View {
         Section {
@@ -31,24 +39,30 @@ struct DataSettingsSection: View {
                 LabeledContent("Data folder") {
                     Button(i.dataDir) { NSWorkspace.shared.open(URL(filePath: i.dataDir)) }
                         .buttonStyle(.link).lineLimit(1).truncationMode(.middle)
+                        .help("Open \(i.dataDir) in Finder")
                 }
                 LabeledContent("Database", value: size(i.databaseBytes))
                 LabeledContent("Documents", value: size(i.documentsBytes))
                 LabeledContent("Lecture recordings", value: size(i.lecturesBytes))
-                LabeledContent("Backups", value: i.backups.isEmpty ? "None yet" : "\(i.backups.count) · \(size(i.backupsBytes))")
+                LabeledContent("Backups", value: i.backups.isEmpty ? "None yet"
+                               : String(AttributedString(localized: "^[\(i.backups.count) backup](inflect: true)").characters)
+                                 + " · \(size(i.backupsBytes))")
                 LabeledContent("Records") {
-                    Text(["tasks", "notes", "courses", "assignments", "habits", "goals", "conversations"]
-                        .compactMap { k in i.counts[k].map { "\($0) \(k)" } }.joined(separator: " · "))
+                    Text(Self.recordNames
+                        .compactMap { key, one, many in i.counts[key].map { "\($0) \($0 == 1 ? one : many)" } }
+                        .joined(separator: " · "))
                         .foregroundStyle(.secondary).multilineTextAlignment(.trailing)
                 }
+            } else if let loadError {
+                ErrorBanner(message: loadError, onRetry: { Task { await load() } })
             } else {
-                ProgressView()
+                LoadingState(text: "Loading storage details…")
             }
         } header: {
             Text("Storage")
         } footer: {
             Text("Everything is stored on this Mac. Saved keys (Google, Canvas, Notion, Telegram) are in the macOS Keychain, not in this folder.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
         .task { await load() }
 
@@ -57,7 +71,7 @@ struct DataSettingsSection: View {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     Text("Export your data")
                     Text("Tasks, events, classes, assignments, notes, habits, goals, chats and more as one JSON file.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.captionText).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button(working == "export" ? "Exporting…" : "Export…") { Task { await export() } }.disabled(working != nil)
@@ -66,21 +80,27 @@ struct DataSettingsSection: View {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     Text("Back up the database")
                     Text("A complete copy you can restore later. The last 10 are kept in the backups folder.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.captionText).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button(working == "backup" ? "Backing up…" : "Back Up Now") { Task { await backup() } }.disabled(working != nil)
             }
             if let i = info, !i.backups.isEmpty {
                 ForEach(i.backups.prefix(5), id: \.self) { b in
+                    let when = DateParsing.parse(b.created)?.formatted(date: .abbreviated, time: .shortened)
+                        ?? b.created.replacingOccurrences(of: "T", with: " ")
                     HStack {
-                        Image(systemName: "externaldrive").foregroundStyle(.secondary)
-                        Text(b.created.replacingOccurrences(of: "T", with: " ")).monospacedDigit()
+                        Image(systemName: "externaldrive").foregroundStyle(.secondary).accessibilityHidden(true)
+                        Text(when).monospacedDigit()
                         Text(size(b.bytes)).foregroundStyle(.secondary)
                         Spacer()
                         Button("Save a Copy…") { Task { await saveCopy(b) } }.buttonStyle(.link)
+                            .accessibilityLabel("Save a copy of the backup from \(when)…")
                     }
-                    .font(.callout)
+                    .font(.secondaryText)
+                }
+                if i.backups.count > 5 {
+                    Text("\(i.backups.count - 5) more in the backups folder").font(.captionText).foregroundStyle(.secondary)
                 }
                 Button("Show Backups in Finder") {
                     NSWorkspace.shared.open(URL(filePath: i.dataDir).appending(path: "backups"))
@@ -90,10 +110,13 @@ struct DataSettingsSection: View {
             HStack {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     Text("Restore from a backup")
-                    Text(info?.restorePending == true
-                         ? "A backup is ready. Quit and reopen sudoAI to finish restoring."
-                         : "Replaces all current data at the next start. The current data is kept as a backup first.")
-                        .font(.caption).foregroundStyle(info?.restorePending == true ? Theme.warning : .secondary)
+                    if info?.restorePending == true {
+                        Label("A backup is ready. Quit and reopen sudoAI to finish restoring.", systemImage: "exclamationmark.triangle")
+                            .font(.captionText).foregroundStyle(Theme.warning)
+                    } else {
+                        Text("Replaces all current data at the next start. The current data is kept as a backup first.")
+                            .font(.captionText).foregroundStyle(.secondary)
+                    }
                 }
                 Spacer()
                 if info?.restorePending == true {
@@ -102,12 +125,13 @@ struct DataSettingsSection: View {
                     Button("Restore…") { pickBackup() }.disabled(working != nil)
                 }
             }
-            SaveStatus(message: message, error: error)
+            SaveStatus(message: message, error: error, onDismiss: { error = nil })
         } header: {
             Text("Export, backup and restore")
         }
         .confirmationDialog("Restore from “\(confirmRestore?.lastPathComponent ?? "")”?",
-                            isPresented: Binding(get: { confirmRestore != nil }, set: { if !$0 { confirmRestore = nil } })) {
+                            isPresented: Binding(get: { confirmRestore != nil }, set: { if !$0 { confirmRestore = nil } }),
+                            titleVisibility: .visible) {
             Button("Restore at Next Start", role: .destructive) { if let u = confirmRestore { Task { await restore(u) } } }
         } message: {
             Text("All current data will be replaced by the backup when sudoAI next starts. Your current data is saved as a backup first, so this can be undone.")
@@ -117,7 +141,10 @@ struct DataSettingsSection: View {
     private func size(_ b: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .file) }
 
     private func load() async {
-        do { info = try await api?.get("/data/info") } catch { self.error = error.localizedDescription }
+        do { info = try await api?.get("/data/info"); loadError = nil }
+        catch {
+            if info == nil { loadError = "Couldn’t load the storage details. Try again in a moment. (\(error.localizedDescription))" }
+        }
     }
 
     private func export() async {
@@ -133,7 +160,7 @@ struct DataSettingsSection: View {
             try data.write(to: url, options: .atomic)
             message = "Exported to \(url.lastPathComponent)"
             error = nil
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = "Couldn’t export your data. Try again, or choose another folder. (\(error.localizedDescription))" }
     }
 
     private func backup() async {
@@ -146,7 +173,7 @@ struct DataSettingsSection: View {
             message = "Backed up (\(size(r.bytes)))"
             error = nil
             await load()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = "Couldn’t back up the database. Check there’s free disk space, then try again. (\(error.localizedDescription))" }
     }
 
     private func saveCopy(_ b: DataInfo.Backup) async {
@@ -158,7 +185,8 @@ struct DataSettingsSection: View {
             guard panel.runModal() == .OK, let url = panel.url else { return }
             try data.write(to: url, options: .atomic)
             message = "Saved \(url.lastPathComponent)"
-        } catch { self.error = error.localizedDescription }
+            error = nil
+        } catch { self.error = "Couldn’t save a copy of the backup. Try again, or choose another folder. (\(error.localizedDescription))" }
     }
 
     private func pickBackup() {
@@ -181,13 +209,13 @@ struct DataSettingsSection: View {
             message = r.message
             error = nil
             await load()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = "Couldn’t prepare the restore. Choose a sudoAI backup (.db) and try again. (\(error.localizedDescription))" }
     }
 
     private func cancelRestore() async {
         struct R: Decodable { let staged: Bool }
-        do { let _: R = try await api!.deleting("/data/restore"); message = "Restore cancelled"; await load() }
-        catch { self.error = error.localizedDescription }
+        do { let _: R = try await api!.deleting("/data/restore"); message = "Restore cancelled"; error = nil; await load() }
+        catch { self.error = "Couldn’t cancel the restore. Try again in a moment. (\(error.localizedDescription))" }
     }
 }
 
@@ -195,7 +223,8 @@ struct DataSettingsSection: View {
 /// what stays on this Mac.
 struct PrivacySettingsSection: View {
     @Environment(\.api) private var api
-    @State private var users: [AssistantUser] = []
+    @State private var users: [AssistantUser]?
+    @State private var usersFailed = false
     @State private var sharing: SharingSettings?
     @State private var showLog = false
     @State private var keys: [(String, Bool)] = []
@@ -212,7 +241,7 @@ struct PrivacySettingsSection: View {
             Text("Saved keys")
         } footer: {
             Text("Keys are stored encrypted in your macOS Keychain and only given to sudoAI's local backend. They are never shown, logged or stored in the database. Remove or replace them on each integration's page.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
         .onAppear {
             keys = [("Google Calendar", KeychainStore.exists(.googleRefreshToken)),
@@ -222,17 +251,23 @@ struct PrivacySettingsSection: View {
         }
 
         Section {
-            let approved = users.filter { $0.role == "read_only" }.count
-            let waiting = users.filter { $0.role == "pending" }.count
-            let blocked = users.filter { $0.role == "blocked" }.count
-            LabeledContent("People with access", value: "\(approved) approved · \(waiting) waiting · \(blocked) blocked")
+            if let users {
+                let approved = users.filter { $0.role == "read_only" }.count
+                let waiting = users.filter { $0.role == "pending" }.count
+                let blocked = users.filter { $0.role == "blocked" }.count
+                LabeledContent("People with access", value: "\(approved) approved · \(waiting) waiting · \(blocked) blocked")
+            } else if usersFailed {
+                ErrorBanner(message: "Couldn’t load who has access. Try again in a moment.", onRetry: { Task { await loadAccess() } })
+            } else {
+                LabeledContent("People with access", value: "Loading…")
+            }
             if let s = sharing {
                 LabeledContent("Your schedule is shared with",
                                value: !s.schedule ? "Nobody" : s.scheduleEveryone == true ? "Everyone who messages the bot"
                                     : "Approved people" + (s.scheduleInGroups == true ? " (also in groups)" : ""))
             }
             HStack {
-                Text("Every access decision is logged (without message content).").font(.caption).foregroundStyle(.secondary)
+                Text("Every access decision is logged (without message content).").font(.captionText).foregroundStyle(.secondary)
                 Spacer()
                 Button("Show Access Log…") { showLog = true }
             }
@@ -240,19 +275,23 @@ struct PrivacySettingsSection: View {
             Text("Telegram access")
         } footer: {
             Text("Approve, block or limit people in Users (sidebar). Sharing options are in Settings → Telegram.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
-        .task {
-            users = (try? await api?.get("/users")) ?? []
-            sharing = try? await api?.get("/telegram/sharing")
-        }
-        .sheet(isPresented: $showLog) { AccessLogSheet(users: users, telegramUserId: nil) }
+        .task { await loadAccess() }
+        .sheet(isPresented: $showLog) { AccessLogSheet(users: users ?? [], telegramUserId: nil) }
 
         Section("On this Mac") {
             Label("The backend only accepts connections from this Mac, with a secret that changes every launch.", systemImage: "network.badge.shield.half.filled")
             Label("The AI runs in Ollama on this Mac; no chat is sent to an AI company.", systemImage: "cpu")
             Label("Google, Canvas, Notion and Telegram only receive what each feature needs.", systemImage: "arrow.left.arrow.right")
         }
-        .font(.callout)
+        .font(.secondaryText)
+    }
+
+    private func loadAccess() async {
+        guard let api else { return }
+        usersFailed = false
+        do { users = try await api.get("/users") } catch { usersFailed = true }
+        sharing = try? await api.get("/telegram/sharing")
     }
 }

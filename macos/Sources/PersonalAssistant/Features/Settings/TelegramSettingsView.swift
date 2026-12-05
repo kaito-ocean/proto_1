@@ -14,15 +14,18 @@ struct TelegramSettingsSection: View {
     @State private var error: String?
     @State private var confirmRemove = false
     @State private var leaving: TelegramGroup?
+    @State private var checked = false  // the first load finished (ok or not)
+    @State private var loadError: String?
 
     var body: some View {
         Section {
             LabeledContent("Status") {
                 HStack(spacing: Space.sm) {
                     StatusDot(ok: status?.running == true && status?.error == nil)
-                    Text(statusText).lineLimit(2)
+                    Text(statusText).lineLimit(3).multilineTextAlignment(.trailing).help(statusText)
                 }
             }
+            if let loadError { ErrorBanner(message: loadError, onRetry: { Task { await load() } }) }
             if let error { ErrorBanner(message: error) { self.error = nil } }
             HStack {
                 SecureField("Bot token", text: $tokenField,
@@ -33,13 +36,16 @@ struct TelegramSettingsSection: View {
                     .onSubmit { Task { await saveToken() } }
                 Button(working ? "Checking…" : "Save & Test") { Task { await saveToken() } }
                     .disabled(tokenField.trimmingCharacters(in: .whitespaces).isEmpty || working)
-                if status?.configured == true {
+            }
+            if status?.configured == true {
+                HStack {
                     if status?.enabled == false {
                         Button("Connect") { Task { await setEnabled(true) } }
                     } else {
                         Button("Disconnect") { Task { await setEnabled(false) } }
                             .help("Stop the bot but keep the token. The assistant in this app keeps working.")
                     }
+                    Spacer()
                     Button("Remove…", role: .destructive) { confirmRemove = true }
                 }
             }
@@ -50,7 +56,7 @@ struct TelegramSettingsSection: View {
                     .help("The bot answers only you, in your private chat. It leaves every group and ignores everyone else. Briefings and check-ins still come to you.")
                 if status?.ownerOnly == true {
                     Text("Private mode: only you can use the bot. Groups are left automatically and other people get no reply. Tip: in @BotFather send /setjoingroups → Disable so nobody can add it to a group.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.captionText).foregroundStyle(.secondary)
                 }
                 Toggle("Approved people can see my schedule", isOn: Binding(
                     get: { sharing?.schedule == true },
@@ -74,23 +80,28 @@ struct TelegramSettingsSection: View {
                     set: { on in Task { await setPaused(on) } }))
             }
             Text("Create a bot by messaging @BotFather in Telegram (/newbot). The token is saved in your macOS Keychain and given only to the local backend. The bot answers only while your Mac is on and sudoAI is open.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         } header: {
             Text("Telegram")
         }
         .task { await load() }
-        .confirmationDialog("Remove the Telegram bot token?", isPresented: $confirmRemove) {
-            Button("Remove", role: .destructive) { Task { await removeToken() } }
+        .confirmationDialog("Remove the Telegram bot token?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Remove Token", role: .destructive) { Task { await removeToken() } }
         } message: { Text("The bot stops answering until you add a token again. People, groups and settings are kept.") }
         .confirmDelete($leaving, title: { "Leave “\($0.title ?? "the group")”?" },
-                       message: "The bot leaves the group and its kept messages are deleted.") { g in
+                       message: "The bot leaves the group and its kept messages are deleted. This can’t be undone.",
+                       action: "Leave Group") { g in
             Task { await groupAction(g, allow: false) }
         }
 
         if status?.configured == true {
             Section {
                 LabeledContent("Owner (you)") {
-                    Text(ownerText).foregroundStyle(status?.ownerTelegramId == nil ? Theme.warning : .primary)
+                    if status?.ownerTelegramId == nil {
+                        Label(ownerText, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning)
+                    } else {
+                        Text(ownerText)
+                    }
                 }
                 let candidates = users.filter { !$0.isOwner }
                 if status?.ownerTelegramId == nil && !candidates.isEmpty {
@@ -98,15 +109,16 @@ struct TelegramSettingsSection: View {
                         HStack {
                             VStack(alignment: .leading, spacing: Space.xxs) {
                                 Text(u.name)
-                                Text("Telegram id \(String(u.telegramUserId))").font(.caption).foregroundStyle(.secondary)
+                                Text("Telegram id \(String(u.telegramUserId))").font(.captionText).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button("This is me") { Task { await setOwner(u.telegramUserId) } }
+                            Button("This Is Me") { Task { await setOwner(u.telegramUserId) } }
+                                .accessibilityLabel("This is me: \(u.name)")
                         }
                     }
                 }
                 HStack {
-                    TextField("Telegram user id", text: $ownerField, prompt: Text("Your numeric Telegram id"))
+                    TextField("Your Telegram user id", text: $ownerField, prompt: Text("e.g. 123456789"))
                         .labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: .infinity)
                     Button("Set Owner") { Task { await setOwner(Int64(ownerField.trimmingCharacters(in: .whitespaces))) } }
                         .disabled(Int64(ownerField.trimmingCharacters(in: .whitespaces)) == nil)
@@ -115,33 +127,37 @@ struct TelegramSettingsSection: View {
             } header: {
                 Text("Telegram owner")
             } footer: {
-                Text("The owner is recognised only by the numeric id Telegram attaches to each message, never by name. To find yours: send your bot any message, click Refresh, then click This is me next to your name. Everyone else needs your approval and can only read what you allow.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text("The owner is recognised only by the numeric id Telegram attaches to each message, never by name. To find yours: send your bot any message, click Refresh, then click This Is Me next to your name. Everyone else needs your approval and can only read what you allow.")
+                    .font(.captionText).foregroundStyle(.secondary)
             }
             Section {
-                if groups.isEmpty {
+                if groups.isEmpty && checked && loadError == nil {
                     Text("Not in any groups yet.").foregroundStyle(.secondary)
                 }
                 ForEach(groups) { g in
+                    let title = g.title ?? "Group"
                     HStack {
                         Image(systemName: "person.3").foregroundStyle(g.status == "allowed" ? Theme.success : Theme.warning)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(g.title ?? "Group")
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: Space.xxs) {
+                            Text(title)
                             Text(g.status == "allowed"
-                                 ? "Answers @mentions" + (g.record ? " · \(g.storedMessages) messages kept for summaries" : "")
+                                 ? "Answers @mentions" + (g.record ? " · " + String(AttributedString(localized: "^[\(g.storedMessages) message](inflect: true) kept for summaries").characters) : "")
                                  : "Waiting for you to allow it")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.captionText).foregroundStyle(.secondary)
                         }
                         Spacer()
                         if g.status != "allowed" {
                             Button("Allow") { Task { await groupAction(g, allow: true) } }
+                                .accessibilityLabel("Allow \(title)")
                         }
                         Button("Leave…", role: .destructive) { leaving = g }
+                            .accessibilityLabel("Leave \(title)…")
                         if g.status == "allowed" {
-                            Text("Summaries").foregroundStyle(.secondary)
                             Toggle("Summaries", isOn: Binding(get: { g.record },
                                                               set: { on in Task { await setRecord(g, on) } }))
-                                .labelsHidden().toggleStyle(.switch)
+                                .toggleStyle(.trailingSwitch).fixedSize()
+                                .accessibilityLabel("Summaries for \(title)")
                                 .help("Keep this group's messages for 30 days so you can ask for summaries. Turning it off deletes them.")
                         }
                     }
@@ -150,13 +166,13 @@ struct TelegramSettingsSection: View {
                 Text("Telegram groups")
             } footer: {
                 Text("Add your bot to a group, then mention it (@\(status?.botUsername ?? "yourbot") question) or reply to one of its messages. It answers by name. Groups you add it to are allowed automatically; groups added by others wait for you. In groups the bot never uses your private data: only general answers and free/busy times, and it can't change anything. With Summaries on, the group's messages are kept 30 days (the group is told) and you can ask in a private chat: “summarise Study group today”. For the bot to see all group messages, open @BotFather → /setprivacy → choose your bot → Disable.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.captionText).foregroundStyle(.secondary)
             }
         }
     }
 
     private var statusText: String {
-        guard let s = status else { return "Checking…" }
+        guard let s = status else { return checked ? "Couldn’t check" : "Checking…" }
         if !s.configured { return "Not connected" }
         if s.enabled == false { return "Disconnected (token kept). Click Connect to turn it back on." }
         if let e = s.error { return e }
@@ -171,10 +187,17 @@ struct TelegramSettingsSection: View {
     }
 
     private func load() async {
-        status = try? await api?.get("/telegram/status")
-        users = (try? await api?.get("/users")) ?? []
-        groups = (try? await api?.get("/telegram/groups")) ?? []
-        sharing = try? await api?.get("/telegram/sharing")
+        guard let api else { return }
+        defer { checked = true }
+        do {
+            status = try await api.get("/telegram/status")
+            users = try await api.get("/users")
+            groups = try await api.get("/telegram/groups")
+            sharing = try await api.get("/telegram/sharing")
+            loadError = nil
+        } catch {
+            loadError = "Couldn’t load the Telegram settings. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 
     private func saveToken() async {
@@ -186,13 +209,13 @@ struct TelegramSettingsSection: View {
             struct Body: Encodable { let token: String; let validateToken: Bool }
             status = try await api.put("/telegram/token", Body(token: token, validateToken: true))
             guard KeychainStore.save(token, for: .telegramBotToken) else {
-                error = "Connected, but the token couldn't be saved to the Keychain, so it won't be remembered after restart."
+                error = "Connected, but the token couldn’t be saved to your Keychain, so it’ll be forgotten when sudoAI restarts. Unlock your login keychain, then click Save & Test again."
                 return
             }
             tokenField = ""
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            self.error = "Couldn’t connect with that token. Check it in @BotFather, then click Save & Test again. (\(error.localizedDescription))"
         }
     }
 
@@ -200,25 +223,26 @@ struct TelegramSettingsSection: View {
         do {
             try await api?.delete("/telegram/token")
             KeychainStore.delete(.telegramBotToken)  // only after the backend let go of it, so both stay in step
-        } catch { self.error = error.localizedDescription }
+        } catch { fail("Couldn’t remove the bot token.", error) }
         await load()
     }
 
     private func setPaused(_ on: Bool) async {
         struct Body: Encodable { let paused: Bool }
-        do { status = try await api?.put("/telegram/pause", Body(paused: on)) } catch { self.error = error.localizedDescription }
+        do { status = try await api?.put("/telegram/pause", Body(paused: on)) }
+        catch { fail("Couldn’t \(on ? "pause" : "resume") the bot.", error) }
     }
 
     private func setOwnerOnly(_ on: Bool) async {
         struct Body: Encodable { let ownerOnly: Bool }
         do { status = try await api?.put("/telegram/owner-only", Body(ownerOnly: on)); await load() }
-        catch { self.error = error.localizedDescription }
+        catch { fail("Couldn’t change “Only talk to me”.", error) }
     }
 
     private func setEnabled(_ on: Bool) async {
         struct Body: Encodable { let enabled: Bool }
         do { status = try await api?.put("/telegram/enabled", Body(enabled: on)) }
-        catch { self.error = error.localizedDescription }
+        catch { fail("Couldn’t \(on ? "connect" : "disconnect") the bot.", error) }
     }
 
     private func setSharing(_ on: Bool, inGroups: Bool? = nil, everyone: Bool? = nil) async {
@@ -226,13 +250,13 @@ struct TelegramSettingsSection: View {
                                    scheduleInGroups: inGroups ?? (on ? sharing?.scheduleInGroups : false),
                                    scheduleEveryone: everyone ?? (on ? sharing?.scheduleEveryone : false))
         do { sharing = try await api?.put("/telegram/sharing", body) }
-        catch { self.error = error.localizedDescription }
+        catch { fail("Couldn’t change who can see your schedule.", error) }
     }
 
     private func setRecord(_ g: TelegramGroup, _ on: Bool) async {
         struct Body: Encodable { let record: Bool }
         do { groups = try await api?.put("/telegram/groups/\(g.chatId)/record", Body(record: on)) ?? groups }
-        catch { self.error = error.localizedDescription }
+        catch { fail("Couldn’t turn \(on ? "on" : "off") summaries for “\(g.title ?? "the group")”.", error) }
     }
 
     private func groupAction(_ g: TelegramGroup, allow: Bool) async {
@@ -244,7 +268,11 @@ struct TelegramSettingsSection: View {
                 try await api.delete("/telegram/groups/\(g.chatId)")
                 groups = (try? await api.get("/telegram/groups")) ?? []
             }
-        } catch { self.error = error.localizedDescription }
+        } catch { fail("Couldn’t \(allow ? "allow" : "leave") “\(g.title ?? "the group")”.", error) }
+    }
+
+    private func fail(_ what: String, _ error: Error) {
+        self.error = "\(what) Try again in a moment. (\(error.localizedDescription))"
     }
 
     private func setOwner(_ id: Int64?) async {
@@ -253,6 +281,6 @@ struct TelegramSettingsSection: View {
             let _: TelegramOwner = try await api.put("/telegram/owner", TelegramOwner(telegramUserId: id))
             ownerField = ""
             await load()
-        } catch { self.error = error.localizedDescription }
+        } catch { fail("Couldn’t set the owner.", error) }
     }
 }

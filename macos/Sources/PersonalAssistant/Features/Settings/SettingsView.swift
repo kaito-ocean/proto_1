@@ -44,7 +44,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     ForEach(Page.groups, id: \.0) { title, pages in
                         Text(title)
-                            .font(.caption.weight(.semibold)).foregroundStyle(Theme.textMuted)
+                            .font(.overline).foregroundStyle(Theme.textMuted)
                             .padding(.horizontal, Space.sm)
                             .padding(.top, title == Page.groups.first?.0 ? Space.xs : Space.md)
                             .padding(.bottom, Space.xxs)
@@ -101,13 +101,18 @@ struct SettingsView: View {
     }
 }
 
-/// A small "Saved" / error line shown next to the controls that changed.
+/// A small "Saved" / error line shown next to the controls that changed. VoiceOver reads both out.
 struct SaveStatus: View {
     let message: String?
     let error: String?
+    var onDismiss: (() -> Void)? = nil
+    var onRetry: (() -> Void)? = nil
     var body: some View {
-        if let error { ErrorBanner(message: error) }
-        else if let message { Label(message, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.success) }
+        if let error { ErrorBanner(message: error, onDismiss: onDismiss, onRetry: onRetry) }
+        else if let message {
+            Label(message, systemImage: "checkmark.circle.fill").font(.captionText).foregroundStyle(Theme.success)
+                .onAppear { AccessibilityNotification.Announcement(message).post() }
+        }
     }
 }
 
@@ -146,23 +151,19 @@ private struct GeneralSettingsPage: View {
                     Text("Monday").tag("monday")
                     Text("Sunday").tag("sunday")
                 }
-                SaveStatus(message: message, error: error)
+                SaveStatus(message: message, error: error, onDismiss: { error = nil })
+            } else if let error {
+                ErrorBanner(message: error, onRetry: { Task { await load() } })
             } else {
-                ProgressView()
+                LoadingState(text: "Loading your settings…")
             }
         } header: {
             Text("General")
         } footer: {
             Text("The assistant calls you by your name. Time zone, date format and week start apply to every screen. With the time zone set automatically, sudoAI follows your Mac's time zone, so when you travel your calendar, reminders and briefings switch to local time on their own. Changes save automatically.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
-        .task {
-            do {
-                let s: AllSettings = try await api!.get("/settings")
-                general = s.general
-                savedGeneral = s.general
-            } catch { self.error = error.localizedDescription }
-        }
+        .task { await load() }
         .onChange(of: events.timeVersion) {  // the Mac's time zone changed while this page is open
             guard general == savedGeneral else { return }
             Task {
@@ -195,8 +196,17 @@ private struct GeneralSettingsPage: View {
                  : style == AppStyle.orbit.rawValue
                  ? "Orbit: deep-space navy with glowing blue, rounded cards and a faint starfield. It's always dark."
                  : "Default is the standard sudoAI look, in dark, light or following your Mac.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
+    }
+
+    private func load() async {
+        error = nil
+        do {
+            let s: AllSettings = try await api!.get("/settings")
+            general = s.general
+            savedGeneral = s.general
+        } catch { self.error = "Couldn’t load your settings. Try again in a moment. (\(error.localizedDescription))" }
     }
 
     private func save(_ g: GeneralSettings) async {
@@ -211,7 +221,9 @@ private struct GeneralSettingsPage: View {
             message = "Saved"
             try? await Task.sleep(for: .seconds(2))
             if message == "Saved" { message = nil }
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t save your general settings. Change one again to retry. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -265,15 +277,17 @@ private struct AISettingsSection: View {
                     Button("Save") { Task { await save() } }
                         .keyboardShortcut("s").disabled(ai == savedAI)
                 }
-                SaveStatus(message: message, error: error)
+                SaveStatus(message: message, error: error, onDismiss: { error = nil })
+            } else if let error {
+                ErrorBanner(message: error, onRetry: { Task { await load() } })
             } else {
-                if let error { ErrorBanner(message: error) } else { ProgressView() }
+                LoadingState(text: "Loading AI settings…")
             }
         } header: {
             Text("AI model (Ollama)")
         } footer: {
             Text("The assistant runs in Ollama on this Mac. 16K context is recommended (tools and notes need room); larger windows use more memory.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
         .task { await load() }
     }
@@ -282,19 +296,22 @@ private struct AISettingsSection: View {
         if let s = status {
             HStack(spacing: Space.sm) {
                 StatusDot(ok: s.reachable && s.modelAvailable)
-                Text(s.reachable ? (s.modelAvailable ? "Connected · Ollama \(s.version ?? "")" : (s.error ?? "")) : (s.error ?? "Not reachable"))
-                    .font(.caption).lineLimit(3)
+                Text(s.reachable ? (s.modelAvailable ? "Connected · Ollama \(s.version ?? "")"
+                                                     : (s.error ?? "Connected, but the chosen model isn’t in Ollama"))
+                                 : (s.error ?? "Ollama isn’t reachable"))
+                    .font(.captionText).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
     private func load() async {
         guard let api else { return }
+        error = nil
         do {
             let s: AllSettings = try await api.get("/settings")
             ai = s.ai
             savedAI = s.ai
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = "Couldn’t load the AI settings. Try again in a moment. (\(error.localizedDescription))" }
         await test()
     }
 
@@ -314,7 +331,9 @@ private struct AISettingsSection: View {
             error = nil
             message = "AI settings saved"
             await test()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t save the AI settings. Check the server URL, then click Save again. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -330,7 +349,7 @@ private struct AboutSettingsSection: View {
         Section("About sudoAI") {
             LabeledContent("App version", value: appVersion)
             LabeledContent("Backend version", value: backendVersion ?? "…")
-            LabeledContent("AI model", value: model.map { "\($0) via Ollama" } ?? "…")
+            LabeledContent("AI model", value: model.map { $0 == "Unknown" ? $0 : "\($0) via Ollama" } ?? "…")
             LabeledContent("Mode", value: backend.launch.isDevelopment ? "Development (from source, hot reload)" : "Installed app")
             LabeledContent("macOS", value: ProcessInfo.processInfo.operatingSystemVersionString)
             LabeledContent("Logs") {
@@ -338,14 +357,15 @@ private struct AboutSettingsSection: View {
                     .buttonStyle(.link)
             }
             Text("Everything runs on this Mac: your data stays in the data folder, and the AI runs in Ollama.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
         .task {
             struct Health: Decodable { let version: String }
             if let url = api?.baseURL.appending(path: "health"), let (data, _) = try? await URLSession.shared.data(from: url) {
                 backendVersion = (try? JSONDecoder().decode(Health.self, from: data))?.version
             }
-            model = ((try? await api?.get("/settings")) as AllSettings?)?.ai.model
+            if backendVersion == nil { backendVersion = "Not reachable" }
+            model = ((try? await api?.get("/settings")) as AllSettings?)?.ai.model ?? "Unknown"
         }
     }
 

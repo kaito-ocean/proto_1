@@ -16,15 +16,18 @@ struct NotionSettingsSection: View {
     @State private var syncing: String?
     @State private var error: String?
     @State private var confirmRemove = false
+    @State private var checked = false  // the first status check finished (ok or not)
+    @State private var statusError: String?
 
     var body: some View {
         Section {
             LabeledContent("Status") {
                 HStack(spacing: Space.sm) {
                     StatusDot(ok: status?.connected == true)
-                    Text(statusText).lineLimit(2)
+                    Text(statusText).lineLimit(3).multilineTextAlignment(.trailing).help(statusText)
                 }
             }
+            if let statusError { ErrorBanner(message: statusError, onRetry: { Task { await load() } }) }
             if let error { ErrorBanner(message: error) { self.error = nil } }
             HStack {
                 SecureField("Integration token", text: $tokenField,
@@ -35,19 +38,22 @@ struct NotionSettingsSection: View {
                     .onSubmit { Task { await saveToken() } }
                 Button(working ? "Checking…" : "Save & Test") { Task { await saveToken() } }
                     .disabled(tokenField.trimmingCharacters(in: .whitespaces).isEmpty || working)
-                if status?.configured == true {
-                    Button("Test") { Task { await refresh() } }
+            }
+            if status?.configured == true {
+                HStack {
+                    Button("Test Connection") { Task { await refresh() } }
+                    Spacer()
                     Button("Remove…", role: .destructive) { confirmRemove = true }
                 }
             }
             Text("The token is saved in your macOS Keychain and given only to the local backend. It's never shown again, stored in the database, or logged. [How to create an integration](https://developers.notion.com/docs/create-a-notion-integration)")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         } header: {
             Text("Notion")
         }
         .task { await load() }
-        .confirmationDialog("Remove the Notion token?", isPresented: $confirmRemove) {
-            Button("Remove", role: .destructive) { Task { await removeToken() } }
+        .confirmationDialog("Remove the Notion token?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Remove Token", role: .destructive) { Task { await removeToken() } }
         } message: { Text("Syncing stops. Nothing is deleted in Notion or in sudoAI.") }
         .sheet(item: $editingEntity) { entity in
             NotionMappingEditor(entity: entity, fields: fields[entity.rawValue] ?? [],
@@ -66,23 +72,25 @@ struct NotionSettingsSection: View {
                 }
                 ForEach(results) { r in
                     VStack(alignment: .leading, spacing: Space.xxs) {
-                        Text("\(r.entity.capitalized): \(r.summary)").font(.caption)
+                        Text("\(r.entity.capitalized): \(r.summary)").font(.captionText)
                         ForEach(r.failed ?? [], id: \.self) { f in
-                            Text("• \(f.title): \(f.error)").font(.caption2).foregroundStyle(Theme.warning)
+                            Label("Not synced: \(f.title). \(f.error)", systemImage: "exclamationmark.triangle")
+                                .font(.captionText).foregroundStyle(Theme.warning)
                         }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             } header: {
                 Text("Notion databases")
             } footer: {
                 Text("Sync sends app data to Notion (one way). Re-syncing updates the same pages instead of creating duplicates; if a page with the same title already exists in the database, it's linked rather than copied. Pages you delete in Notion aren't re-created, and deleting something here doesn't delete it in Notion.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.captionText).foregroundStyle(.secondary)
             }
         }
     }
 
     private var statusText: String {
-        guard let s = status else { return "Checking…" }
+        guard let s = status else { return checked ? "Couldn’t check" : "Checking…" }
         if !s.configured { return "Not connected" }
         if s.connected { return "Connected to \(s.workspaceName ?? "Notion") as \(s.botName ?? "integration")" }
         return s.error ?? "Token saved, but Notion isn't reachable"
@@ -95,14 +103,16 @@ struct NotionSettingsSection: View {
                 Text(entity.label)
                 Text(m.map { "→ \($0.dataSourceName ?? "Notion database") · \($0.syncedCount) synced\($0.enabled ? "" : " · paused")" }
                      ?? "Not linked")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.captionText).foregroundStyle(.secondary)
             }
             Spacer()
             if m != nil {
                 Button(syncing == entity.rawValue ? "Syncing…" : "Sync") { Task { await sync(entity) } }
                     .disabled(syncing != nil || m?.enabled != true)
+                    .accessibilityLabel("Sync \(entity.label)")
             }
             Button(m == nil ? "Link Database…" : "Edit…") { editingEntity = entity }
+                .accessibilityLabel(m == nil ? "Link a database for \(entity.label)" : "Edit the \(entity.label) link")
         }
     }
 
@@ -115,12 +125,19 @@ struct NotionSettingsSection: View {
     }
 
     private func refresh() async {
-        status = try? await api?.get("/notion/status")
+        defer { checked = true }
+        do {
+            status = try await api?.get("/notion/status")
+            statusError = nil
+        } catch {
+            statusError = "Couldn’t check the Notion connection. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 
     private func loadMappings() async {
-        guard status?.configured == true else { return }
-        mappings = (try? await api?.get("/notion/mappings")) ?? []
+        guard status?.configured == true, let api else { return }
+        do { mappings = try await api.get("/notion/mappings") }
+        catch { statusError = "Couldn’t load which Notion databases are linked. Try again in a moment. (\(error.localizedDescription))" }
     }
 
     private func saveToken() async {
@@ -132,14 +149,14 @@ struct NotionSettingsSection: View {
             struct Body: Encodable { let token: String; let validate: Bool }
             status = try await api.put("/notion/token", Body(token: token, validate: true))
             guard KeychainStore.save(token, for: .notionToken) else {
-                error = "Connected, but the token couldn't be saved to the Keychain, so it won't be remembered after restart."
+                error = "Connected, but the token couldn’t be saved to your Keychain, so it’ll be forgotten when sudoAI restarts. Unlock your login keychain, then click Save & Test again."
                 return
             }
             tokenField = ""
             error = nil
             await loadMappings()
         } catch {
-            self.error = error.localizedDescription
+            self.error = "Couldn’t connect to Notion with that token. Check it, then click Save & Test again. (\(error.localizedDescription))"
         }
     }
 
@@ -166,7 +183,8 @@ struct NotionSettingsSection: View {
         guard let api else { return }
         syncing = "all"
         defer { syncing = nil }
-        do { results = try await api.post("/notion/sync", [String: String]()) } catch { self.error = error.localizedDescription }
+        do { results = try await api.post("/notion/sync", [String: String]()) }
+        catch { self.error = "Couldn’t sync with Notion. Try again in a moment. (\(error.localizedDescription))" }
         await loadMappings()
     }
 }
@@ -201,7 +219,7 @@ struct NotionMappingEditor: View {
                 }
                 if databases.isEmpty {
                     Text("Only databases you've shared with the integration appear (in Notion: ••• → Connections).")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.captionText).foregroundStyle(.secondary)
                 }
                 Picker("Database", selection: $selected) {
                     Text("Choose…").tag(NotionSearchResult?.none)
@@ -224,7 +242,9 @@ struct NotionMappingEditor: View {
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 560)
+        .frame(width: SheetWidth.wide)
+        .frame(minHeight: 480)
+        .sheetTitle(existing == nil ? "Link \(entity.label) to Notion" : "Edit \(entity.label) Link")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             if existing != nil {
@@ -234,7 +254,7 @@ struct NotionMappingEditor: View {
                 Button(saving ? "Saving…" : "Save") { Task { await save() } }.disabled(schema == nil || saving)
             }
         }
-        .confirmationDialog("Unlink \(entity.label) from Notion?", isPresented: $confirmUnlink) {
+        .confirmationDialog("Unlink \(entity.label) from Notion?", isPresented: $confirmUnlink, titleVisibility: .visible) {
             Button("Unlink", role: .destructive) { Task { await unlink() } }
         } message: {
             Text("Nothing is deleted in Notion or in the app. The record of which page belongs to which item is forgotten, so linking again later matches pages by title.")
@@ -271,7 +291,7 @@ struct NotionMappingEditor: View {
         do {
             databases = try await api.get("/notion/search", query: ["q": query.isEmpty ? nil : query, "kind": "data_source"])
             error = nil
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = "Couldn’t search your Notion databases. Try again in a moment. (\(error.localizedDescription))" }
     }
 
     private func loadSchema(_ db: NotionSearchResult?) async {
@@ -285,7 +305,7 @@ struct NotionMappingEditor: View {
                 map = Dictionary(uniqueKeysWithValues: (s.suggestedList ?? []).map { ($0.field, $0.property) })
             }
             error = nil
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = "Couldn’t read that database’s columns. Choose it again, or check it’s shared with the integration. (\(error.localizedDescription))" }
     }
 
     private func save() async {
@@ -297,11 +317,12 @@ struct NotionMappingEditor: View {
             let _: NotionMapping = try await api.put("/notion/mappings/\(entity.rawValue)", input)
             onSaved()
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = "Couldn’t save the link. Check the required fields, then click Save again. (\(error.localizedDescription))" }
     }
 
     private func unlink() async {
-        do { try await api?.delete("/notion/mappings/\(entity.rawValue)"); onSaved(); dismiss() } catch { self.error = error.localizedDescription }
+        do { try await api?.delete("/notion/mappings/\(entity.rawValue)"); onSaved(); dismiss() }
+        catch { self.error = "Couldn’t unlink \(entity.label). Try again in a moment. (\(error.localizedDescription))" }
     }
 }
 
@@ -320,54 +341,71 @@ struct NotionImportSheet: View {
     @State private var courseId: Int?
     @State private var error: String?
     @State private var loading = false
+    @State private var searched = false  // the first search finished (ok or not)
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                TextField("Search Notion pages", text: $query).textFieldStyle(.roundedBorder).onSubmit { Task { await search() } }
+                SearchField(prompt: "Search Notion pages", text: $query) { Task { await search() } }
                 Button("Search") { Task { await search() } }
             }
-            .padding()
-            if let error { ErrorBanner(message: error) { self.error = nil }.padding(.horizontal) }
+            .padding(Space.lg)
+            if let error {
+                ErrorBanner(message: error, onDismiss: { self.error = nil },
+                            onRetry: results.isEmpty ? { Task { await search() } } : nil)
+                    .padding(.horizontal, Space.lg).padding(.bottom, Space.sm)
+            }
             HSplitView {
                 List(results) { r in
-                    VStack(alignment: .leading) {
+                    VStack(alignment: .leading, spacing: Space.xxs) {
                         Text(r.title)
-                        if let d = r.lastEditedTime { Text("Edited \(d.relativeDue)").font(.caption).foregroundStyle(.secondary) }
+                        if let d = r.lastEditedTime { Text("Edited \(d.relativeDue)").font(.captionText).foregroundStyle(.secondary) }
                     }
                     .selectableRow(selected == r) { selected = r }
                 }
+                .overlay {
+                    if !searched {
+                        LoadingState(text: "Searching Notion…")
+                    } else if results.isEmpty && error == nil {
+                        EmptyState(icon: "doc.text.magnifyingglass", title: "No pages found",
+                                   message: query.isEmpty ? "Only pages you've shared with the integration appear (in Notion: ••• → Connections)."
+                                                          : "Nothing matches “\(query)”. Try another word, or share the page with the integration.")
+                    }
+                }
                 .frame(minWidth: 220)
                 ScrollView {
-                    if loading { ProgressView().padding() }
+                    if loading { LoadingState(text: "Loading the page…") }
                     else if let page {
                         VStack(alignment: .leading, spacing: Space.md) {
-                            Text(page.title).font(.title2.weight(.semibold))
-                            if page.truncated { Text("Long page: only the first 500 blocks are shown and imported.").font(.caption).foregroundStyle(Theme.warning) }
+                            Text(page.title).font(.pageTitle)
+                            if page.truncated {
+                                Label("Long page: only the first 500 blocks are shown and imported.", systemImage: "exclamationmark.triangle")
+                                    .font(.captionText).foregroundStyle(Theme.warning)
+                            }
                             MarkdownView(text: page.markdown)
                         }
-                        .padding()
+                        .padding(Space.lg)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
-                        Text("Select a page to preview it.").foregroundStyle(.secondary).padding()
+                        Text("Select a page to preview it.").foregroundStyle(.secondary).padding(Space.lg)
                     }
                 }
                 .frame(minWidth: 360)
             }
             Divider()
             HStack {
-                Text("Imports a copy. Later edits in Notion aren't pulled in.").font(.caption).foregroundStyle(.secondary)
+                Text("Imports a copy. Later edits in Notion aren't pulled in.").font(.captionText).foregroundStyle(.secondary)
                 Spacer()
                 Picker("Course", selection: $courseId) {
                     Text("No course").tag(Int?.none)
                     ForEach(courses) { Text($0.name).tag(Int?.some($0.id)) }
                 }
                 .frame(width: 220)
-                Button("Cancel") { dismiss() }
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Import as Note") { Task { await importPage() } }
-                    .keyboardShortcut(.defaultAction).disabled(page == nil)
+                    .primaryAction().keyboardShortcut(.defaultAction).disabled(page == nil)
             }
-            .padding()
+            .padding(Space.lg)
         }
         .frame(width: 820, height: 560)
         .task {
@@ -379,17 +417,19 @@ struct NotionImportSheet: View {
 
     private func search() async {
         guard let api else { return }
+        defer { searched = true }
         do {
             results = try await api.get("/notion/search", query: ["q": query.isEmpty ? nil : query, "kind": "page"])
             error = nil
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = "Couldn’t search Notion. Check your connection in Settings → Notion, then search again. (\(error.localizedDescription))" }
     }
 
     private func preview(_ r: NotionSearchResult?) async {
         guard let api, let r else { page = nil; return }
         loading = true
         defer { loading = false }
-        do { page = try await api.get("/notion/pages/\(r.id)") } catch { self.error = error.localizedDescription }
+        do { page = try await api.get("/notion/pages/\(r.id)") }
+        catch { self.error = "Couldn’t open “\(r.title)”. Select it again to retry. (\(error.localizedDescription))" }
     }
 
     private func importPage() async {
@@ -400,6 +440,6 @@ struct NotionImportSheet: View {
             events.dataChanged()
             dismiss()
             onImported(note.id)
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = "Couldn’t import “\(page.title)”. Try again in a moment. (\(error.localizedDescription))" }
     }
 }

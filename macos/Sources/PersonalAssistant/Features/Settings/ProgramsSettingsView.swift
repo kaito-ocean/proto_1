@@ -9,23 +9,32 @@ struct ProgramsSettingsSection: View {
     @State private var adding = false
     @State private var error: String?
     @State private var removing: ApprovedProgram?
+    @State private var loaded = false
+    @State private var loadError: String?
 
     var body: some View {
         Section {
-            if programs.isEmpty {
-                Text("No programs yet.").foregroundStyle(.secondary)
+            if !loaded {
+                if let loadError {
+                    ErrorBanner(message: loadError, onRetry: { Task { await load() } })
+                } else {
+                    LoadingState(text: "Loading programs…")
+                }
+            } else if programs.isEmpty {
+                Text("No programs yet. Add one so the assistant can start it when you ask.").foregroundStyle(.secondary)
             }
             ForEach(programs) { p in
                 HStack {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: p.path)).resizable().frame(width: 20, height: 20)
-                    VStack(alignment: .leading, spacing: 1) {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: p.path)).resizable()
+                        .frame(width: IconSize.large, height: IconSize.large).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: Space.xxs) {
                         Text(p.name)
-                        Text(([p.path] + p.args).joined(separator: " ")).font(.caption).foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.middle)
+                        let command = ([p.path] + p.args).joined(separator: " ")
+                        Text(command).font(.captionText).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle).help(command)
                     }
                     Spacer()
-                    Button(role: .destructive) { removing = p } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.borderless).help("Remove").accessibilityLabel("Remove \(p.name)")
+                    IconButton(icon: "minus.circle", help: "Remove \(p.name)", role: .destructive) { removing = p }
                 }
             }
             Button("Add Program…") { adding = true }
@@ -34,22 +43,32 @@ struct ProgramsSettingsSection: View {
             Text("Programs")
         } footer: {
             Text("Ask the assistant (here or in your private Telegram chat) to “open Spotify” or “run backup”. It can only start programs on this list, with the exact arguments saved here, and you confirm every run. Nobody else can see or run them, and they never run from group chats.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
         .task { await load() }
         .confirmDelete($removing, title: { "Remove “\($0.name)” from approved programs?" },
-                       message: "The assistant won't be able to start it any more. The program itself isn't touched.") { p in
+                       message: "The assistant won’t be able to start it any more. The program itself isn’t touched.",
+                       action: "Remove") { p in
             Task { await remove(p) }
         }
         .sheet(isPresented: $adding) { AddProgramSheet { await load() } }
     }
 
     private func load() async {
-        programs = (try? await api?.get("/programs")) ?? []
+        guard let api else { return }
+        do {
+            programs = try await api.get("/programs")
+            loaded = true
+            loadError = nil
+        } catch {
+            if loaded { self.error = "Couldn’t refresh the program list. Try again in a moment. (\(error.localizedDescription))" }
+            else { loadError = "Couldn’t load your approved programs. Try again in a moment. (\(error.localizedDescription))" }
+        }
     }
 
     private func remove(_ p: ApprovedProgram) async {
-        do { try await api?.delete("/programs/\(p.id)"); await load() } catch { self.error = error.localizedDescription }
+        do { try await api?.delete("/programs/\(p.id)"); await load() }
+        catch { self.error = "Couldn’t remove “\(p.name)”. Try again in a moment. (\(error.localizedDescription))" }
     }
 }
 
@@ -70,6 +89,7 @@ private struct AddProgramSheet: View {
                 HStack {
                     Text(path.isEmpty ? "No program chosen" : path).lineLimit(1).truncationMode(.middle)
                         .foregroundStyle(path.isEmpty ? .secondary : .primary)
+                        .help(path)
                     Spacer()
                     Button("Choose…") { choose() }
                 }
@@ -80,7 +100,8 @@ private struct AddProgramSheet: View {
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 330)
+        .frame(width: SheetWidth.form)
+        .sheetTitle("Add Program")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
@@ -111,6 +132,6 @@ private struct AddProgramSheet: View {
             let _: ApprovedProgram = try await api.post("/programs", body)
             await onAdded()
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = "Couldn’t add “\(body.name)”. Check the program and arguments, then try again. (\(error.localizedDescription))" }
     }
 }

@@ -9,6 +9,8 @@ struct WeatherSettingsSection: View {
     @State private var results: [WeatherPlace] = []
     @State private var searching = false
     @State private var error: String?
+    @State private var loadError: String?
+    @State private var noResults: String?
     @State private var locationStatus = WeatherLocation.shared.statusText
 
     var body: some View {
@@ -22,15 +24,17 @@ struct WeatherSettingsSection: View {
                     }
                     .pickerStyle(.segmented)
                 }
+                if let error { ErrorBanner(message: error) { self.error = nil } }
+            } else if let loadError {
+                ErrorBanner(message: loadError, onRetry: { Task { await load() } })
             } else {
-                ProgressView()
+                LoadingState(text: "Loading weather settings…")
             }
-            if let error { ErrorBanner(message: error) { self.error = nil } }
         } header: {
             Text("Weather")
         } footer: {
             Text("Forecasts from Open-Meteo (free, no account), with the US National Weather Service as a backup and for severe weather alerts. The assistant only explains the forecast; it never makes weather up.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         }
         .task { await load() }
 
@@ -50,9 +54,10 @@ struct WeatherSettingsSection: View {
                 LabeledContent("Chosen place") {
                     HStack {
                         Text(s.manual?.name ?? "None").foregroundStyle(s.manual == nil ? .secondary : .primary)
-                        if s.manual != nil {
-                            Button { Task { await patch(["manual": .null]) } } label: { Image(systemName: "xmark.circle.fill") }
-                                .buttonStyle(.borderless).foregroundStyle(.secondary).help("Remove").accessibilityLabel("Remove the chosen place")
+                        if let place = s.manual?.name {
+                            IconButton(icon: "xmark.circle", help: "Remove \(place) as the chosen place") {
+                                Task { await patch(["manual": .null]) }
+                            }
                         }
                     }
                 }
@@ -63,9 +68,10 @@ struct WeatherSettingsSection: View {
                     Button(searching ? "Searching…" : "Search") { Task { await search() } }
                         .disabled(query.trimmingCharacters(in: .whitespaces).count < 2 || searching)
                 }
+                if let noResults { Text(noResults).font(.captionText).foregroundStyle(.secondary) }
                 ForEach(results, id: \.self) { p in
                     HStack {
-                        Image(systemName: "mappin.and.ellipse").foregroundStyle(.secondary)
+                        Image(systemName: "mappin.and.ellipse").foregroundStyle(.secondary).accessibilityHidden(true)
                         Text(p.name)
                         Spacer()
                         Button("Use") {
@@ -77,13 +83,14 @@ struct WeatherSettingsSection: View {
                                 query = ""
                             }
                         }
+                        .accessibilityLabel("Use \(p.name)")
                     }
                 }
             } header: {
                 Text("Location")
             } footer: {
                 Text("Your Mac's location is used when allowed and known; otherwise the place you choose. Only rounded coordinates (about 1 km) are sent to the weather service.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.captionText).foregroundStyle(.secondary)
             }
 
             Section {
@@ -95,7 +102,7 @@ struct WeatherSettingsSection: View {
                 Text("Where it appears")
             } footer: {
                 Text("The dashboard always shows the weather while it's on. Briefing times are in Daily Assistant & Check-ins.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.captionText).foregroundStyle(.secondary)
             }
         }
     }
@@ -108,7 +115,8 @@ struct WeatherSettingsSection: View {
     }
 
     private func load() async {
-        do { s = try await api?.get("/weather/settings") } catch { self.error = error.localizedDescription }
+        do { s = try await api?.get("/weather/settings"); loadError = nil }
+        catch { loadError = "Couldn’t load the weather settings. Try again in a moment. (\(error.localizedDescription))" }
     }
 
     private func save() async {
@@ -119,13 +127,13 @@ struct WeatherSettingsSection: View {
                                                                     inEvening: s.inEvening, calendarWarnings: s.calendarWarnings))
             error = nil
             events.dataChanged()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = "Couldn’t save that change. Try again in a moment. (\(error.localizedDescription))" }
     }
 
     private func patch(_ body: [String: JSONValue]) async {
         guard let api else { return }
         do { s = try await api.patch("/weather/settings", body); error = nil; events.dataChanged() }
-        catch { self.error = error.localizedDescription }
+        catch { self.error = "Couldn’t change the location. Try again in a moment. (\(error.localizedDescription))" }
     }
 
     private func search() async {
@@ -134,7 +142,11 @@ struct WeatherSettingsSection: View {
         defer { searching = false }
         do {
             results = try await api.get("/weather/search", query: ["q": query.trimmingCharacters(in: .whitespaces)])
-            if results.isEmpty { error = "No places found for “\(query)”." } else { error = nil }
-        } catch { self.error = error.localizedDescription }
+            noResults = results.isEmpty ? "No places found for “\(query)”. Check the spelling or try a nearby city." : nil
+            error = nil
+        } catch {
+            noResults = nil
+            self.error = "Couldn’t search for places. Check your internet connection, then search again. (\(error.localizedDescription))"
+        }
     }
 }
