@@ -19,6 +19,7 @@ from app.schemas.schedule import ScheduleItem
 from app.schemas.tasks import TaskOut
 from app.services import academic_filter
 from app.services import focus as focus_svc
+from app.services import insights as insights_svc
 from app.services import analytics
 from app.services import habit_sessions as sessions_svc
 from app.services import habits as habits_svc
@@ -116,6 +117,8 @@ class DashboardData(BaseModel):
     week: DashboardWeek
     focus_today: focus_svc.FocusToday   # real recorded time only
     time_today: analytics.TimeBreakdown  # where today's time goes (classes only as anonymous "Busy")
+    insights: insights_svc.InsightSet    # today's AI insights if made, else rule-based ones (each with a "why")
+    agent_activity: list[insights_svc.AgentActivity]  # the Agent's latest non-academic journal entries
 
 
 def task_counts(tasks, now: datetime, start: datetime, end: datetime, week_start: datetime) -> DashboardTaskCounts:
@@ -311,4 +314,6 @@ def build(db: Session) -> DashboardData:
                            tasks_created=w.tasks_created, previous_week_tasks_completed=w.previous_week_tasks_completed),
         focus_today=focus_svc.today(db),
         time_today=analytics.time_breakdown(db, "today", hide_academic=True),
+        insights=insights_svc.current(db),
+        agent_activity=insights_svc.agent_activity(db),
     )

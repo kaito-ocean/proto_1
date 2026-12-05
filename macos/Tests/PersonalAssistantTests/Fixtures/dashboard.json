@@ -1,7 +1,7 @@
 {
   "date": "2026-12-05",
   "timezone": "UTC",
-  "generated_at": "2026-12-05T03:48:04.027124Z",
+  "generated_at": "2026-12-05T04:00:16.751060Z",
   "schedule": [
     {
       "id": "busy-0",
@@ -82,8 +82,8 @@
         "status": "not_started",
         "estimated_minutes": null,
         "course_id": null,
-        "created_at": "2026-12-05T03:48:03.993868Z",
-        "updated_at": "2026-12-05T03:48:03.993869Z",
+        "created_at": "2026-12-05T04:00:16.717882Z",
+        "updated_at": "2026-12-05T04:00:16.717883Z",
         "completed_at": null,
         "timer_started_at": null,
         "tracked_seconds": null,
@@ -267,5 +267,14 @@
         "minutes": 60
       }
     ]
-  }
+  },
+  "insights": {
+    "source": "rules",
+    "generated_at": "2026-12-05T04:00:16.822962Z",
+    "slot": null,
+    "model": null,
+    "items": [],
+    "note": null
+  },
+  "agent_activity": []
 }

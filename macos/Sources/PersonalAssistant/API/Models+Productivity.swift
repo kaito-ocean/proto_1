@@ -418,6 +418,35 @@ struct DashboardData: Codable, Sendable {
     var week: DashboardWeek
     var focusToday: FocusToday
     var timeToday: TimeBreakdown
+    var insights: InsightSet
+    var agentActivity: [AgentActivity]
+}
+
+/// Dashboard insights. source "ai" = the local model's (made morning/evening or on Refresh, cached);
+/// "rules" = computed from your data. Each item says why. kind: positive | attention | suggestion
+struct InsightSet: Codable, Sendable {
+    var source: String
+    var generatedAt: Date?
+    var slot: String?
+    var model: String?
+    var items: [Insight]
+    var note: String?
+}
+
+struct Insight: Codable, Sendable, Hashable {
+    var text: String
+    var why: String
+    var kind: String
+}
+
+/// One of the Agent's latest journal entries (academic ones are never sent to the Dashboard).
+struct AgentActivity: Codable, Identifiable, Sendable {
+    var id: Int
+    var at: Date
+    var category: String
+    var action: String
+    var status: String
+    var outcome: String?
 }
 
 /// A task in Today's priorities with its one reason. kind: in_progress | overdue | due_today | due_soon | high | overlooked

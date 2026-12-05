@@ -92,6 +92,20 @@ async def _assistant_loop(app, interval: float = 60.0) -> None:
         await asyncio.sleep(interval)
 
 
+async def _insights_loop(app, interval: float = 300.0) -> None:
+    """Dashboard insights from the local AI, once in the morning and once in the evening (see services/insights.py)."""
+    from app.services import insights
+    await asyncio.sleep(90)
+    while True:
+        try:
+            await insights.tick(app.state)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Insights tick failed")
+        await asyncio.sleep(interval)
+
+
 async def _academic_jobs_loop(app, idle: float = 3.0) -> None:
     """Background academic work (indexing documents, embeddings, transcription), one job at a time."""
     from app.academic import jobs
@@ -188,6 +202,7 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
             notifications_svc.CHANNELS.append(assistant_svc.TelegramForward())
         assistant_task = asyncio.create_task(_assistant_loop(app)) if config.reminders else None
         jobs_task = asyncio.create_task(_academic_jobs_loop(app)) if config.reminders else None
+        insights_task = asyncio.create_task(_insights_loop(app)) if config.reminders else None
         from app.agent.runner import Runner
         from app.agent import scheduler as agent_scheduler
         from app.agent import tools as agent_tools
@@ -208,7 +223,7 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
             assistant_task.cancel()
         if jobs_task:
             jobs_task.cancel()
-        for t in (agent_task, agent_sched):
+        for t in (agent_task, agent_sched, insights_task):
             if t:
                 t.cancel()
         for t in list(app.state.agent_runner.running.values()):

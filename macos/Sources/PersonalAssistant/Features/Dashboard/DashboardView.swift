@@ -19,6 +19,7 @@ struct DashboardView: View {
     @State private var showingAI = false
     @State private var showingTelegram = false
     @State private var aiStatus: AIStatus?
+    @State private var refreshingInsights = false
 
     var body: some View {
         ScrollView {
@@ -28,11 +29,15 @@ struct DashboardView: View {
                 header
                 if let error { ErrorBanner(message: error) { self.error = nil } }
                 TimelineView(.everyMinute) { _ in metrics }  // "Free left" counts down live
-                AdaptiveColumns(weights: [3, 2], minColumnWidth: 340) { prioritiesCard; todayCard }
-                WeatherCard(openSettings: {
-                    UserDefaults.standard.set("Weather", forKey: "settingsPage")
-                    openSection(.settings)
-                })
+                AdaptiveColumns(weights: [3, 2], minColumnWidth: 340) {
+                    VStack(spacing: Layout.gap) { prioritiesCard; insightsCard }
+                    todayCard
+                }
+                if summary?.agentActivity.isEmpty == false {
+                    AdaptiveColumns(weights: [3, 2], minColumnWidth: 340) { weatherCard; agentCard }
+                } else {
+                    weatherCard
+                }
                 if summary?.goals.isEmpty == false {
                     AdaptiveColumns(weights: [3, 2], minColumnWidth: 340) { habitsCard; goalsCard }
                 } else {
@@ -119,6 +124,128 @@ struct DashboardView: View {
         guard !parts.isEmpty else { return nil }
         let line = parts.joined(separator: " · ")
         return line.prefix(1).uppercased() + line.dropFirst() + "."
+    }
+
+    // MARK: Insights & Agent
+
+    private var weatherCard: some View {
+        WeatherCard(openSettings: {
+            UserDefaults.standard.set("Weather", forKey: "settingsPage")
+            openSection(.settings)
+        })
+    }
+
+    /// A few observations from your own data, each with the numbers behind it. The local AI writes them in the
+    /// morning and evening (or on Refresh); in between, and whenever the AI is off, they're computed by rules.
+    private var insightsCard: some View {
+        Card(title: "Insights", icon: "sparkles") {
+            let set = summary?.insights
+            HStack(spacing: Space.sm) {
+                if let set { insightSource(set) }
+                Spacer()
+                if refreshingInsights {
+                    ProgressView().controlSize(.small)
+                    Text("Asking the local AI…").font(.captionText).foregroundStyle(.secondary)
+                } else {
+                    Button { Task { await refreshInsights() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                        .buttonStyle(.borderless).font(.captionText)
+                        .help("Ask the local AI (Ollama) to look at your data again. Takes up to a minute.")
+                }
+            }
+            if let note = set?.note {
+                Label(note, systemImage: "info.circle").font(.captionText).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let items = set?.items, !items.isEmpty {
+                VStack(alignment: .leading, spacing: Space.md) {
+                    ForEach(items, id: \.self) { insightRow($0) }
+                }
+            } else if set != nil {
+                CardEmpty(icon: "chart.line.uptrend.xyaxis",
+                          text: "Nothing stands out yet. Insights appear as your tasks, timers and habits build up.")
+            }
+        }
+    }
+
+    private func insightSource(_ s: InsightSet) -> some View {
+        Group {
+            if s.source == "ai" {
+                let when = s.generatedAt.map { " · \(AppTime.time($0))" } ?? ""
+                Label("Local AI" + when, systemImage: "sparkles").foregroundStyle(Theme.ai)
+                    .help("Written by \(s.model ?? "your local model") from your data. Each line says why.")
+            } else {
+                Label("From your data", systemImage: "function").foregroundStyle(.secondary)
+                    .help("Calculated from your tasks, timers, habits and calendar. The local AI adds its own in the morning and evening.")
+            }
+        }
+        .font(.captionText)
+    }
+
+    private func insightRow(_ i: Insight) -> some View {
+        let (icon, color): (String, Color) = switch i.kind {
+        case "attention": ("exclamationmark.circle.fill", Theme.warning)
+        case "positive": ("arrow.up.right.circle.fill", Theme.success)
+        default: ("lightbulb.fill", Theme.info)
+        }
+        return HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+            Image(systemName: icon).foregroundStyle(color)
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                Text(i.text).fixedSize(horizontal: false, vertical: true)
+                Text("Why: " + i.why).font(.captionText).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func refreshInsights() async {
+        guard let api else { return }
+        refreshingInsights = true
+        defer { refreshingInsights = false }
+        do {
+            let s: InsightSet = try await api.post("/dashboard/insights/refresh", [String: String]())
+            summary?.insights = s
+        } catch {
+            self.error = "Couldn't refresh insights: \(error.localizedDescription)"
+        }
+    }
+
+    /// What the Agent did lately (its latest journal entries; nothing academic).
+    private var agentCard: some View {
+        Card(title: "Agent activity", icon: "cpu", fillHeight: true, actionTitle: "Agent", action: { openSection(.agent) }) {
+            VStack(alignment: .leading, spacing: Space.sm) {
+                ForEach(summary?.agentActivity ?? []) { a in
+                    HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                        Image(systemName: agentIcon(a.status)).foregroundStyle(agentColor(a.status))
+                            .help(a.status.replacingOccurrences(of: "_", with: " ").capitalized)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(a.action).lineLimit(2)
+                            Text("\(a.category.capitalized) · \(a.at.formatted(.relative(presentation: .named)))")
+                                .font(.captionText).foregroundStyle(.secondary)
+                        }
+                    }
+                    .help(a.outcome ?? a.action)
+                }
+            }
+        }
+    }
+
+    private func agentIcon(_ status: String) -> String {
+        switch status {
+        case "completed": "checkmark.circle.fill"
+        case "failed": "xmark.octagon.fill"
+        case "in_progress": "circle.dotted"
+        case "awaiting_approval": "hand.raised.fill"
+        default: "minus.circle"
+        }
+    }
+
+    private func agentColor(_ status: String) -> Color {
+        switch status {
+        case "completed": Theme.success
+        case "failed": Theme.danger
+        case "in_progress", "awaiting_approval": Theme.info
+        default: Theme.textMuted
+        }
     }
 
     // MARK: Today

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — Dashboard redesign, phase 5: insights and agent activity
+- **Insights** card under Today's priorities: up to four observations from your own data (overdue tasks, tasks
+  carried over, habits not logged lately, a busier-than-usual tomorrow, this week vs. the same days last week, focus
+  time, when you usually finish tasks, goals behind pace), each with a **Why** line giving the numbers.
+- The **local AI** (Ollama) writes them in the morning (after 6 AM) and evening (after 5 PM) in the background, and
+  when you press **Refresh**; the result is cached and labelled "Local AI · time". In between, or when the AI is off
+  or its answer isn't usable, rule-based insights are shown, labelled "From your data". AI lines that lack a reason,
+  show raw field names or mention school are dropped. No academic data goes into the fact sheet.
+- **Agent activity**: the Agent's last five journal entries (repeats shown once, your own settings changes and
+  anything mentioning school or a course left out), beside the weather, with a link to the Agent tab.
+- API: `insights` and `agent_activity` in `GET /api/dashboard`; `POST /api/dashboard/insights/refresh`.
+
 ## Unreleased — Dashboard layout: compact habits, time in Today
 - **Habits** is one compact card: each habit on one row (check-off, value, streak, timer, edit, this week as seven
   dots, the week count, recorded time, trend), a small 5-week heatmap beside the list, streaks at risk on top, and the

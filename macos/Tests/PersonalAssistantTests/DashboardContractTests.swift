@@ -23,6 +23,7 @@ private func fixture<T: Decodable>(_ name: String, as: T.Type) throws -> T {
     #expect(read.weekDays.count == 7 && read.weekDays.contains("today"))
     #expect(d.timeToday.slices.contains { $0.label == "Busy" } && !d.timeToday.slices.contains { $0.kind == "class" })
     #expect(d.focusToday.totalSeconds == 0 && !d.focusToday.timerRunning && d.focusToday.runningTitle == nil)
+    #expect(d.insights.source == "rules" && d.insights.items.isEmpty && d.agentActivity.isEmpty)  // nothing made up
     let t = try fixture("dashboard_time", as: TimeBreakdown.self)
     #expect(t.slices.contains { $0.label == "Busy" && $0.kind == "busy" })
     #expect(!t.slices.contains { $0.kind == "class" })

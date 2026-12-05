@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.services import dashboard_data
 from app.services import focus as focus_svc
+from app.services import insights as insights_svc
 from app.services.analytics import TimeBreakdown, WeekReport, time_breakdown, week_report
 from app.services.common import local_today, user_tz
 from app.services.dashboard import TodaySummary, today_summary
@@ -18,6 +19,12 @@ async def dashboard(request: Request, db: Session = Depends(get_db)):
     """Everything the Dashboard shows, in one request. Never includes academic information."""
     await request.app.state.gsync.ensure_fresh()
     return dashboard_data.build(db)
+
+
+@router.post("/dashboard/insights/refresh", response_model=insights_svc.InsightSet)
+async def refresh_insights(request: Request, db: Session = Depends(get_db)):
+    """Ask the local AI for fresh insights now (falls back to the rule-based ones, with a note, if it can't)."""
+    return await insights_svc.refresh(request.app.state, db)
 
 
 @router.get("/dashboard/time", response_model=TimeBreakdown)
