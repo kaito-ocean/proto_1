@@ -4,6 +4,9 @@
 - **Habits** is one compact card: each habit on one row (check-off, value, streak, timer, edit, this week as seven
   dots, the week count, recorded time, trend), a small 5-week heatmap beside the list, streaks at risk on top, and the
   "Add a goal" line at the bottom while there are no goals.
+- **Today** names each event once: no separate "Next:" line or per-event legend. The next event's row shows when it
+  starts ("in 1h 8m"), each row shows its length, and under the bar one line gives today's scheduled and free hours
+  (hover a block on the bar for its name). Tomorrow shows how many events and when they start.
 - **Today** shows where today's 24 hours go right under its bar (same colours); the separate card is now the week
   view only, until the Productivity section replaces it.
 

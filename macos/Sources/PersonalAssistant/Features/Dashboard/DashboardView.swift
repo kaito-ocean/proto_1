@@ -131,9 +131,7 @@ struct DashboardView: View {
     private var todayCardContent: some View {
         Card(title: "Today", icon: "calendar", fillHeight: true, actionTitle: "Calendar", action: { openSection(.schedule) }) {
             let items = summary?.schedule ?? []
-            if let line = nowNextLine(items) {
-                Text(line).font(.rowTitle).lineLimit(1)
-            }
+            // Each event is named once, in the list below; the bar's blocks show their names on hover.
             DayTimeline(items: items, free: summary?.freeSlots ?? [], day: .now)
             if let t = summary?.timeToday { timeLegend(t) }
             let overlaps = items.filter { !$0.conflictsWith.isEmpty && $0.endAt > .now && $0.allDay != true }.count
@@ -160,15 +158,19 @@ struct DashboardView: View {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(item.title).lineLimit(1)
                                 Text("\(AppTime.time(item.startAt)) – \(AppTime.time(item.endAt))"
+                                     + " · \(hours(max(0, Int(item.endAt.timeIntervalSince(item.startAt) / 60))))"
                                      + (item.location.map { " · \($0)" } ?? ""))
                                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                             Spacer()
-                            if item.startAt <= .now {
-                                Text("Now").font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
-                            } else if !item.conflictsWith.isEmpty {
+                            if !item.conflictsWith.isEmpty {
                                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
                                     .help("Overlaps another item")
+                            }
+                            if item.startAt <= .now {
+                                Text("Now").font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
+                            } else if item.id == upcoming.first?.id {
+                                Text(countdown(item.startAt)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -584,31 +586,17 @@ struct DashboardView: View {
         }
     }
 
-    /// The bar's key: where today's 24 hours go, by activity, with the same colours as the bar.
+    /// Under the bar: today's 24 hours in two numbers (the events themselves are named in the list).
     private func timeLegend(_ t: TimeBreakdown) -> some View {
-        let shown = t.slices.filter { $0.minutes > 0 }
-        let colors = sliceColors(shown)
-        return FlowLayout(spacing: Space.md) {
-            ForEach(shown, id: \.label) { sl in
-                HStack(spacing: Space.xs) {
-                    Circle().fill(colors[sl.label] ?? Theme.textMuted).frame(width: 7, height: 7)
-                    Text(sl.label).font(.captionText).lineLimit(1)
-                    Text(hours(sl.minutes)).font(.captionText.monospacedDigit()).foregroundStyle(.secondary)
-                }
-                .help("\(sl.label): \(hours(sl.minutes)), \(Int((Double(sl.minutes) / Double(max(1, t.totalMinutes)) * 100).rounded()))% of today")
-            }
-        }
+        Text("\(hours(t.busyMinutes)) scheduled · \(hours(t.freeMinutes)) free today")
+            .font(.captionText.monospacedDigit()).foregroundStyle(.secondary)
+            .help("All of today's calendar, including what's already past. Hover the bar to see each block.")
     }
 
-    /// "Now: Gym · until 7:00 PM" or "Next: Shower in 42 min" (timed, busy items only).
-    private func nowNextLine(_ items: [ScheduleItem]) -> String? {
-        let timed = items.filter { $0.allDay != true && $0.transparent != true }.sorted { $0.startAt < $1.startAt }
-        if let cur = timed.first(where: { $0.startAt <= .now && $0.endAt > .now }) {
-            return "Now: \(cur.title) · until \(AppTime.time(cur.endAt))"
-        }
-        guard let next = timed.first(where: { $0.startAt > .now }) else { return nil }
-        let mins = Int(next.startAt.timeIntervalSince(.now) / 60)
-        return "Next: \(next.title) " + (mins < 1 ? "now" : mins < 180 ? "in \(hours(mins))" : "at \(AppTime.time(next.startAt))")
+    /// "in 42 min" / "in 1h 8m" / "at 9:00 PM" for the next event's row.
+    private func countdown(_ at: Date) -> String {
+        let mins = Int(at.timeIntervalSince(.now) / 60)
+        return mins < 1 ? "starting" : mins < 180 ? "in \(hours(mins))" : "at \(AppTime.time(at))"
     }
 
     private func tomorrowText(_ t: TomorrowPreview) -> String {
@@ -617,7 +605,7 @@ struct DashboardView: View {
             parts.append("nothing scheduled")
         } else {
             var first = "\(t.events) event\(t.events == 1 ? "" : "s")"
-            if let title = t.firstEventTitle, let at = t.firstEventAt { first += ", first: \(title) at \(AppTime.time(at))" }
+            if let at = t.firstEventAt { first += ", from \(AppTime.time(at))" }
             parts.append(first)
         }
         if t.tasksDue > 0 { parts.append("\(t.tasksDue) task\(t.tasksDue == 1 ? "" : "s") due") }
