@@ -17,6 +17,7 @@ private func fixture<T: Decodable>(_ name: String, as: T.Type) throws -> T {
     #expect(d.priorities.map(\.title) == ["Pay rent"])
     #expect(d.taskCounts.open == 1 && d.taskCounts.completedToday == 1 && d.taskCounts.completedThisWeek == 1)
     #expect(d.habits.first?.name == "Read" && d.week.days.count == 7)
+    #expect(d.focusToday.totalSeconds == 0 && !d.focusToday.timerRunning && d.focusToday.runningTitle == nil)
     let t = try fixture("dashboard_time", as: TimeBreakdown.self)
     #expect(t.slices.contains { $0.label == "Busy" && $0.kind == "busy" })
     #expect(!t.slices.contains { $0.kind == "class" })

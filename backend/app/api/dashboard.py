@@ -1,11 +1,13 @@
-from fastapi import APIRouter, Depends, Request
+from datetime import timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from fastapi import HTTPException
-
-from app.services.analytics import TimeBreakdown, WeekReport, time_breakdown, week_report
 from app.services import dashboard_data
+from app.services import focus as focus_svc
+from app.services.analytics import TimeBreakdown, WeekReport, time_breakdown, week_report
+from app.services.common import local_today, user_tz
 from app.services.dashboard import TodaySummary, today_summary
 
 router = APIRouter(tags=["dashboard"])
@@ -25,6 +27,25 @@ async def dashboard_time(request: Request, period: str = "today", db: Session = 
         raise HTTPException(422, "period must be today or week")
     await request.app.state.gsync.ensure_fresh()
     return time_breakdown(db, period, hide_academic=True)
+
+
+@router.get("/dashboard/focus", response_model=focus_svc.FocusHistory)
+def dashboard_focus(days: int = 7, db: Session = Depends(get_db)):
+    """Real focus time per day (task-timer stretches + recorded habit sessions) for the last `days` days."""
+    if not 1 <= days <= 366:
+        raise HTTPException(422, "days must be 1..366")
+    end = local_today(user_tz(db))
+    return focus_svc.days(db, end - timedelta(days=days - 1), end)
+
+
+@router.get("/dashboard/history", response_model=list[focus_svc.Snapshot])
+def dashboard_history(days: int = 30, db: Session = Depends(get_db)):
+    """Frozen numbers for finished days (only days since history tracking started)."""
+    if not 1 <= days <= 366:
+        raise HTTPException(422, "days must be 1..366")
+    focus_svc.snapshot_missing(db)
+    end = local_today(user_tz(db)) - timedelta(days=1)
+    return focus_svc.snapshots(db, end - timedelta(days=days - 1), end)
 
 
 @router.get("/dashboard/today", response_model=TodaySummary)

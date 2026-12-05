@@ -3,10 +3,10 @@
 import calendar
 from datetime import datetime, timedelta
 
-from sqlalchemy import String, and_, case, cast, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import String, and_, case, cast, delete, func, or_, select
+from sqlalchemy.orm import Session, object_session
 
-from app.db.models import DeletedTask, Priority, Task, TaskProject, TaskStatus, TaskSubtask, utcnow
+from app.db.models import DeletedTask, FocusSession, Priority, Task, TaskProject, TaskStatus, TaskSubtask, utcnow
 from app.schemas.tasks import StatusFilter, TaskCreate, TaskSort, TaskUpdate, TaskView
 
 
@@ -118,8 +118,16 @@ def get_task(db: Session, task_id: int) -> Task:
 
 
 def _stop_timer(task: Task) -> None:
+    """Every way a running timer stops comes through here: bank the stretch, and record it as a focus session
+    (when it happened), so daily focus history is exact."""
     if task.timer_started_at is not None:
-        task.tracked_seconds = (task.tracked_seconds or 0) + max(0, int((utcnow() - task.timer_started_at).total_seconds()))
+        now = utcnow()
+        seconds = max(0, int((now - task.timer_started_at).total_seconds()))
+        task.tracked_seconds = (task.tracked_seconds or 0) + seconds
+        db = object_session(task)
+        if db is not None and seconds > 0:
+            db.add(FocusSession(task_id=task.id, task_title=task.title[:300], started_at=task.timer_started_at,
+                                ended_at=now, seconds=seconds))
         task.timer_started_at = None
 
 
@@ -224,6 +232,7 @@ def reopen_task(db: Session, task_id: int) -> Task:
 def reset_timer(db: Session, task_id: int) -> Task:
     task = get_task(db, task_id)
     task.timer_started_at, task.tracked_seconds, task.first_started_at = None, None, None
+    db.execute(delete(FocusSession).where(FocusSession.task_id == task.id))  # reset: that time doesn't count
     if task.status in (TaskStatus.in_progress, TaskStatus.paused):
         task.status = TaskStatus.not_started
     db.commit()

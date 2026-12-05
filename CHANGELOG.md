@@ -1,6 +1,18 @@
 # Changelog
 
-## Unreleased — Dashboard redesign, phase 1 (foundation)
+## Unreleased — Dashboard redesign, phase 2 (focus-time history)
+- **Focus sessions**: every stretch of a task timer (start → pause, complete, or another task started) is saved with
+  its start and end, so focus time can be shown per day. The task's own total is unchanged. Deleting a task keeps
+  its sessions; resetting its timer removes them (that time is declared not to count).
+- **Focus time = real timer time only**: task-timer stretches + *recorded* habit sessions. Planned calendar time never
+  counts; a running timer counts once it stops; time crossing midnight is split between the days.
+- **Daily snapshots**: each finished day's numbers are frozen the next day (completed, created, due, carried over,
+  open at day end, focus time, daily habits done), from the day tracking started. Earlier days show as "no data",
+  never as zero. Course-linked tasks aren't counted.
+- Dashboard: a **Focus today** number (hover for tasks vs. habits and whether a timer is running); overdue tasks
+  are now in the summary sentence. API: `GET /api/dashboard/focus?days=`, `GET /api/dashboard/history?days=`.
+- Database: two new tables (`focus_sessions`, `daily_snapshots`), added automatically; nothing existing changes.
+
 - **No academic information on the Dashboard.** Classes, Canvas items and study/course events show only as a grey
   "Busy" block (they still count as busy time, so free time stays right); course tasks, assignments and the
   "Upcoming deadlines" card are gone from the Dashboard, and weather notes there never mention classes. The Academics

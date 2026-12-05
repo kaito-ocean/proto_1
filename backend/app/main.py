@@ -47,6 +47,12 @@ async def _reminder_loop(interval: float = 60.0) -> None:
         with SessionLocal() as db:
             notifications_svc.scan(db)
             notifications_svc.prune(db)
+        with SessionLocal() as db:  # focus history: freeze finished days (a no-op once up to date)
+            from app.services import focus as focus_svc
+            try:
+                focus_svc.snapshot_missing(db)
+            except Exception:
+                log.exception("Daily snapshot failed")
 
     while True:
         try:

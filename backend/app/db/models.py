@@ -324,6 +324,38 @@ class HabitSession(TimestampMixin, Base):
     habit: Mapped[Habit] = relationship(back_populates="sessions")
 
 
+class FocusSession(Base):
+    """One stretch of real work on a task, from its timer: written each time a running task timer stops (pause,
+    complete, another task started…). The task's own tracked_seconds stays the running total; these rows add *when*
+    the time happened, for daily focus history. Kept if the task is deleted (the title is copied); removed when its
+    timer is reset (that time is declared not to count)."""
+    __tablename__ = "focus_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"), index=True)
+    task_title: Mapped[str] = mapped_column(String(300))
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    ended_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    seconds: Mapped[int] = mapped_column(Integer)   # active time (always ended_at - started_at: pauses end a stretch)
+
+
+class DailySnapshot(Base):
+    """A finished day's numbers, frozen the day after (so later deletes or reopened tasks don't rewrite history).
+    Written only from the day history tracking started; None means "not known" (never a made-up 0).
+    Academic (course-linked) tasks are not counted: these feed the Dashboard."""
+    __tablename__ = "daily_snapshots"
+    day: Mapped[date] = mapped_column(Date, primary_key=True)              # the user's local date
+    tasks_completed: Mapped[int] = mapped_column(Integer)
+    tasks_created: Mapped[int] = mapped_column(Integer)
+    tasks_due: Mapped[int] = mapped_column(Integer)                        # tasks that were due that day
+    tasks_carried_over: Mapped[int] = mapped_column(Integer)               # due that day, still open at its end
+    tasks_open_end: Mapped[int] = mapped_column(Integer)                   # open at the end of the day
+    task_focus_seconds: Mapped[int | None] = mapped_column(Integer)
+    habit_focus_seconds: Mapped[int | None] = mapped_column(Integer)
+    habits_done: Mapped[int] = mapped_column(Integer)                      # daily habits done that day
+    habits_total: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
 class Goal(TimestampMixin, Base):
     __tablename__ = "goals"
     id: Mapped[int] = mapped_column(primary_key=True)

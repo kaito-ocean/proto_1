@@ -1,7 +1,7 @@
 {
   "date": "2026-12-05",
   "timezone": "UTC",
-  "generated_at": "2026-12-05T03:13:40.938057Z",
+  "generated_at": "2026-12-05T03:24:07.918517Z",
   "schedule": [
     {
       "id": "busy-0",
@@ -81,8 +81,8 @@
       "status": "not_started",
       "estimated_minutes": null,
       "course_id": null,
-      "created_at": "2026-12-05T03:13:40.901904Z",
-      "updated_at": "2026-12-05T03:13:40.901905Z",
+      "created_at": "2026-12-05T03:24:07.868464Z",
+      "updated_at": "2026-12-05T03:24:07.868467Z",
       "completed_at": null,
       "timer_started_at": null,
       "tracked_seconds": null,
@@ -178,5 +178,12 @@
     "tasks_completed": 1,
     "tasks_created": 2,
     "previous_week_tasks_completed": 0
+  },
+  "focus_today": {
+    "task_seconds": 0,
+    "habit_seconds": 0,
+    "total_seconds": 0,
+    "timer_running": false,
+    "running_title": null
   }
 }

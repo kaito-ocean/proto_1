@@ -83,26 +83,34 @@ struct DashboardView: View {
         let c = summary?.taskCounts
         let habits = summary?.habits ?? []
         let done = habits.filter(\.stats.doneToday).count
-        let overdue = c?.overdue ?? 0
+        let focus = summary?.focusToday
         return AdaptiveColumns(minColumnWidth: 150, spacing: Space.md) {
             MetricChip(value: "\(c?.completedToday ?? 0)", label: "Done today", icon: "checkmark", tint: Theme.success)
-            if overdue > 0 {
-                MetricChip(value: "\(overdue)", label: "Overdue", icon: "exclamationmark.triangle", tint: Theme.warning)
-            } else {
-                MetricChip(value: "\(c?.dueToday ?? 0)", label: "Due today", icon: "calendar.badge.clock", tint: Theme.info)
-            }
+            // Real timer time only (task stretches + recorded habit sessions); a running timer counts once it stops.
+            MetricChip(value: hours((focus?.totalSeconds ?? 0) / 60),
+                       label: focus?.timerRunning == true ? "Focus today · timer on" : "Focus today",
+                       icon: "timer", tint: Theme.info)
+                .help(focusHelp)
             MetricChip(value: habits.isEmpty ? "–" : "\(done)/\(habits.count)", label: "Habits today", icon: "flame",
                        tint: Theme.success, progress: habits.isEmpty ? nil : Double(done) / Double(habits.count))
             MetricChip(value: hours(freeLeft), label: "Free left today", icon: "clock", tint: Theme.info)
         }
     }
 
+    private var focusHelp: String {
+        guard let f = summary?.focusToday else { return "Time recorded with timers today" }
+        var text = "Timers today: tasks \(hours(f.taskSeconds / 60)), habits \(hours(f.habitSeconds / 60))."
+        if f.timerRunning { text += " A timer is running" + (f.runningTitle.map { " (\($0))" } ?? "") + "; it counts once it stops." }
+        return text + " Planned calendar time isn't counted."
+    }
+
     /// One plain sentence about today, built only from the numbers above (nothing guessed).
     private var summaryLine: String? {
         guard let s = summary else { return nil }
         var parts: [String] = []
-        let open = s.taskCounts.dueToday + s.taskCounts.overdue
-        if open > 0 { parts.append("\(open) task\(open == 1 ? "" : "s") due") }
+        let due = s.taskCounts.dueToday, overdue = s.taskCounts.overdue
+        if due > 0 { parts.append("\(due) task\(due == 1 ? "" : "s") due today") }
+        if overdue > 0 { parts.append("\(overdue) overdue") }
         if let next = s.schedule.first(where: { $0.startAt > .now && $0.allDay != true }) {
             parts.append("next: \(next.title) at \(AppTime.time(next.startAt))")
         }

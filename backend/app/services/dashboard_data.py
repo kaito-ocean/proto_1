@@ -17,6 +17,7 @@ from app.db.models import TaskStatus, utcnow
 from app.schemas.schedule import ScheduleItem
 from app.schemas.tasks import TaskOut
 from app.services import academic_filter
+from app.services import focus as focus_svc
 from app.services import analytics
 from app.services import habits as habits_svc
 from app.services import schedule as schedule_svc
@@ -53,6 +54,7 @@ class DashboardData(BaseModel):
     priorities: list[TaskOut]
     habits: list[HabitToday]
     week: DashboardWeek
+    focus_today: focus_svc.FocusToday   # real recorded time only
 
 
 def task_counts(tasks, now: datetime, start: datetime, end: datetime, week_start: datetime) -> DashboardTaskCounts:
@@ -95,4 +97,5 @@ def build(db: Session) -> DashboardData:
         habits=habits,
         week=DashboardWeek(start=w.start, end=w.end, days=w.days, tasks_completed=w.tasks_completed,
                            tasks_created=w.tasks_created, previous_week_tasks_completed=w.previous_week_tasks_completed),
+        focus_today=focus_svc.today(db),
     )

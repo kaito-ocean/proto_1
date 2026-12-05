@@ -412,6 +412,17 @@ struct DashboardData: Codable, Sendable {
     var priorities: [TaskItem]
     var habits: [HabitToday]
     var week: DashboardWeek
+    var focusToday: FocusToday
+}
+
+/// Real recorded time today: finished task-timer stretches + recorded habit sessions. A running timer is reported
+/// but not counted until it stops.
+struct FocusToday: Codable, Hashable, Sendable {
+    var taskSeconds: Int
+    var habitSeconds: Int
+    var totalSeconds: Int
+    var timerRunning: Bool
+    var runningTitle: String?
 }
 
 struct DashboardTaskCounts: Codable, Hashable, Sendable {
