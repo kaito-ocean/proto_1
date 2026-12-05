@@ -11,6 +11,7 @@ struct ClassesTab: View {
     @State private var term: String?   // Term.label; nil = all terms
     @State private var showArchived = false
     @State private var creating = false
+    @State private var loaded = false
     @State private var error: String?
     @State private var didPickTerm = false
 
@@ -35,7 +36,7 @@ struct ClassesTab: View {
                 }
                 .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
                 List {
-                    if visible.isEmpty {
+                    if loaded && visible.isEmpty {
                         Text(courses.isEmpty ? "No classes yet." : "No classes in this term.").foregroundStyle(.secondary)
                     }
                     let active = visible.filter { !$0.archived }
@@ -61,10 +62,18 @@ struct ClassesTab: View {
             Group {
                 if let id = selected, let course = courses.first(where: { $0.id == id }) {
                     ClassPage(course: course, openNote: openNote)
+                } else if !loaded {
+                    if let error {
+                        EmptyState(icon: "exclamationmark.triangle", title: "Couldn’t load your classes",
+                                   message: error, actionTitle: "Try Again") { Task { await load() } }
+                            .frame(maxHeight: .infinity)
+                    } else {
+                        LoadingState(text: "Loading classes…").frame(maxHeight: .infinity)
+                    }
                 } else if courses.isEmpty {
                     EmptyState(icon: "graduationcap", title: "No classes yet",
                                message: "Add your classes with their weekly times (or connect Canvas in Settings). Class times then appear in your calendar.",
-                               actionTitle: "Add class") { creating = true }
+                               actionTitle: "Add Class") { creating = true }
                         .frame(maxHeight: .infinity)
                 } else {
                     EmptyState(icon: "sidebar.left", title: "Choose a class",
@@ -78,7 +87,10 @@ struct ClassesTab: View {
         .onChange(of: term) { if let s = selected, !visible.contains(where: { $0.id == s }) { selected = visible.first?.id } }
         .sheet(isPresented: $creating) { CourseEditor(course: nil) { events.dataChanged() } }
         .overlay(alignment: .bottom) {
-            if let error { ErrorBanner(message: error) { self.error = nil }.padding() }
+            if loaded, let error {
+                ErrorBanner(message: error, onDismiss: { self.error = nil }, onRetry: { Task { await load() } })
+                    .padding(Space.lg)
+            }
         }
     }
 
@@ -88,11 +100,12 @@ struct ClassesTab: View {
                 Text(GradesChart.shortName(c.name)).lineLimit(1)
                 Text([c.professor, term == nil ? Term(c.semester).label : nil].compactMap { $0 }.filter { !$0.isEmpty && $0 != "No term" }
                     .joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.captionText).foregroundStyle(.secondary).lineLimit(1)
             }
-            Spacer(minLength: 6)
+            Spacer(minLength: Space.sm)
             if c.canvasCourseId != nil { CanvasBadge() }  // right-aligned, so every badge lines up
         }
+        .help(c.name)
         .selectableRow(selected == c.id) { selected = c.id }
     }
 
@@ -107,8 +120,14 @@ struct ClassesTab: View {
             }
             if let s = selected, !visible.contains(where: { $0.id == s }) { selected = nil }
             if selected == nil { selected = visible.first { !$0.archived }?.id }  // open the first class right away
+            loaded = true
+            error = nil
         } catch is CancellationError {
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = loaded
+                ? "Couldn’t refresh your classes. Try again in a moment. (\(error.localizedDescription))"
+                : "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -121,6 +140,7 @@ struct AllAssignmentsTab: View {
     @State private var filter: Int?
     @State private var showDone = false
     @State private var editing: Assignment?
+    @State private var loaded = false
     @State private var error: String?
 
     var body: some View {
@@ -131,20 +151,33 @@ struct AllAssignmentsTab: View {
                     Spacer()
                     Toggle("Show completed", isOn: $showDone).toggleStyle(.switch).controlSize(.small)
                 }
-                if let error { ErrorBanner(message: error) { self.error = nil } }
                 let shown = items.filter { filter == nil || $0.courseId == filter }
                     .sorted { ($0.dueAt ?? .distantFuture) < ($1.dueAt ?? .distantFuture) }
-                if shown.isEmpty {
-                    EmptyState(icon: "checkmark.circle", title: showDone ? "No assignments" : "Nothing due",
-                               message: "Add assignments and exams on a class page, or sync them from Canvas.")
+                if !loaded {
+                    if let error {
+                        EmptyState(icon: "exclamationmark.triangle", title: "Couldn’t load your assignments",
+                                   message: error, actionTitle: "Try Again") { Task { await load() } }
+                    } else {
+                        LoadingState(text: "Loading assignments…")
+                    }
                 } else {
-                    VStack(spacing: 0) {
-                        ForEach(shown) { a in
-                            AssignmentRow(assignment: a, showCourse: true)
-                                .padding(.vertical, Space.xs)
-                                .contentShape(Rectangle())
-                                .onTapGesture(count: 2) { editing = a }
-                            if a.id != shown.last?.id { Divider() }
+                    if let error {
+                        ErrorBanner(message: error, onDismiss: { self.error = nil }, onRetry: { Task { await load() } })
+                    }
+                    if shown.isEmpty {
+                        EmptyState(icon: "checkmark.circle", title: showDone ? "No assignments" : "Nothing due",
+                                   message: "Add assignments and exams on a class page, or sync them from Canvas.")
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(shown) { a in
+                                AssignmentRow(assignment: a, showCourse: true) { self.error = $0 }
+                                    .padding(.vertical, Space.xs)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture(count: 2) { editing = a }
+                                    .contextMenu { Button("Edit…") { editing = a } }
+                                    .accessibilityAction(named: "Edit") { editing = a }
+                                if a.id != shown.last?.id { Divider() }
+                            }
                         }
                     }
                 }
@@ -158,8 +191,16 @@ struct AllAssignmentsTab: View {
     private func load() async {
         guard let api else { return }
         courses = (try? await api.get("/courses")) ?? []
-        do { items = try await api.get("/assignments", query: ["completed": showDone ? nil : "false"]) }
-        catch is CancellationError {} catch { self.error = error.localizedDescription }
+        do {
+            items = try await api.get("/assignments", query: ["completed": showDone ? nil : "false"])
+            loaded = true
+            error = nil
+        } catch is CancellationError {
+        } catch {
+            self.error = loaded
+                ? "Couldn’t refresh your assignments. Try again in a moment. (\(error.localizedDescription))"
+                : "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -177,20 +218,24 @@ struct ClassPage: View {
 
     @State private var section: Section = .assignments
     @State private var assignments: [Assignment] = []
+    @State private var loaded = false
     @State private var showDone = false
     @State private var editingCourse = false
     @State private var newAssignmentKind: String?
     @State private var editingAssignment: Assignment?
     @State private var deletingAssignment: Assignment?
     @State private var error: String?
+    @State private var retry: (() -> Void)?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.lg) {
                 header
-                Picker("", selection: $section) { ForEach(Section.allCases) { Text($0.rawValue).tag($0) } }
+                Picker("Class section", selection: $section) { ForEach(Section.allCases) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented).labelsHidden()
-                if let error { ErrorBanner(message: error) { self.error = nil } }
+                if let error, loaded || section != .assignments {
+                    ErrorBanner(message: error, onDismiss: { self.error = nil; retry = nil }, onRetry: retry)
+                }
                 switch section {
                 case .assignments: assignmentsSection
                 case .materials: MaterialsList(courseId: course.id)
@@ -221,45 +266,61 @@ struct ClassPage: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     HStack(spacing: Space.sm) {
-                        Text(course.name).font(.title2.weight(.semibold))
+                        Text(course.name).font(.pageTitle)
                         if course.canvasCourseId != nil { CanvasBadge() }
                     }
+                    .accessibilityAddTraits(.isHeader)
                     Text([course.professor, Term(course.semester).raw.isEmpty ? nil : Term(course.semester).label]
                         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                         .foregroundStyle(.secondary)
-                    if let d = course.description, !d.isEmpty { Text(d).font(.callout).foregroundStyle(.secondary).lineLimit(3) }
-                }
-                Spacer()
-                Button { editingCourse = true } label: { Label("Edit", systemImage: "pencil") }
-                    .help("Edit class: name, professor, term, class times")
-            }
-            HStack(spacing: Space.xxl) {
-                stat("\(open.count)", "open")
-                stat("\(assignments.count - open.count)", "completed")
-                stat("\(overdue)", "overdue", color: overdue > 0 ? Theme.danger : .primary)
-                stat(next.map { $0.relativeDue } ?? "—", "next due")
-                Spacer()
-                if let meetings = course.schedule, !meetings.isEmpty {
-                    HStack(spacing: Space.sm) {
-                        ForEach(meetings) {
-                            Label($0.label, systemImage: "clock").font(.caption)
-                                .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
-                                .background(Color.secondary.opacity(0.12), in: Capsule())
-                        }
+                    if let d = course.description, !d.isEmpty {
+                        Text(d).font(.secondaryText).foregroundStyle(.secondary).lineLimit(3).help(d)
                     }
                 }
+                Spacer()
+                Button { editingCourse = true } label: { Label("Edit Class", systemImage: "pencil") }
+            }
+            if loaded {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Space.xxl) { stats(open: open.count, overdue: overdue, next: next) }
+                    HStack(spacing: Space.xl) { stats(open: open.count, overdue: overdue, next: next) }
+                    VStack(alignment: .leading, spacing: Space.sm) { stats(open: open.count, overdue: overdue, next: next) }
+                }
+            }
+            if let meetings = course.schedule, !meetings.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Space.sm) { meetingChips(meetings) }
+                    VStack(alignment: .leading, spacing: Space.xs) { meetingChips(meetings) }
+                }
             }
         }
-        .padding(Space.lg)
-        .background(Theme.background, in: RoundedRectangle(cornerRadius: Layout.radius))
-        .overlay(RoundedRectangle(cornerRadius: Layout.radius).strokeBorder(Theme.line))
+        .padding(Layout.cardPadding)
+        .cardBackground()
     }
 
-    private func stat(_ value: String, _ label: String, color: Color = .primary) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(value).font(.headline.monospacedDigit()).foregroundStyle(color).lineLimit(1)
-            Text(label).font(.caption).foregroundStyle(.secondary)
+    @ViewBuilder private func stats(open: Int, overdue: Int, next: Date?) -> some View {
+        stat("\(open)", "open")
+        stat("\(assignments.count - open)", "completed")
+        stat("\(overdue)", "overdue", color: overdue > 0 ? Theme.danger : Theme.textPrimary)
+        stat(next.map { $0.relativeDue } ?? "—", "next due")
+    }
+
+    @ViewBuilder private func meetingChips(_ meetings: [CourseMeeting]) -> some View {
+        ForEach(meetings) {
+            Label($0.label, systemImage: "clock").font(.captionText)
+                .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
+                .background(Theme.surfaceSecondary, in: Capsule())
+                .accessibilityLabel("Class time: \($0.label)")
         }
+    }
+
+    private func stat(_ value: String, _ label: String, color: Color = Theme.textPrimary) -> some View {
+        VStack(alignment: .leading, spacing: Space.xxs) {
+            Text(value).font(.metricSmall).foregroundStyle(color).lineLimit(1)
+            Text(label).font(.captionText).foregroundStyle(.secondary)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var assignmentsSection: some View {
@@ -275,20 +336,27 @@ struct ClassPage: View {
             .fixedSize()
         }
         let shown = assignments.filter { showDone || !$0.completed }
-        if shown.isEmpty {
+        if !loaded {
+            if let error {
+                EmptyState(icon: "exclamationmark.triangle", title: "Couldn’t load this class’s assignments",
+                           message: error, actionTitle: "Try Again") { Task { await load() } }
+            } else {
+                LoadingState(text: "Loading assignments…")
+            }
+        } else if shown.isEmpty {
             if assignments.isEmpty {
                 EmptyState(icon: "checklist", title: "No assignments or exams yet",
                            message: "Add them with Add, or sync them from Canvas in Settings → Academics & Canvas.")
             } else {
                 let done = assignments.filter(\.completed).count
-                EmptyState(icon: "checkmark.seal", title: "Nothing open — you're all caught up",
-                           message: "\(done) completed assignment\(done == 1 ? "" : "s") in this class.",
-                           actionTitle: "Show completed") { showDone = true }
+                EmptyState(icon: "checkmark.seal", title: "Nothing open — you’re all caught up",
+                           message: String(AttributedString(localized: "^[\(done) completed assignment](inflect: true) in this class.").characters),
+                           actionTitle: "Show Completed") { showDone = true }
             }
         } else {
             VStack(spacing: 0) {
                 ForEach(shown) { a in
-                    AssignmentRow(assignment: a, showCourse: false)
+                    AssignmentRow(assignment: a, showCourse: false) { self.error = $0; retry = nil }
                         .padding(.vertical, Space.xs)
                         .contentShape(Rectangle())
                         .onTapGesture(count: 2) { editingAssignment = a }
@@ -296,6 +364,8 @@ struct ClassPage: View {
                             Button("Edit…") { editingAssignment = a }
                             Button("Delete…", role: .destructive) { deletingAssignment = a }
                         }
+                        .accessibilityAction(named: "Edit") { editingAssignment = a }
+                        .accessibilityAction(named: "Delete") { deletingAssignment = a }
                     if a.id != shown.last?.id { Divider() }
                 }
             }
@@ -304,12 +374,27 @@ struct ClassPage: View {
 
     private func load() async {
         guard let api else { return }
-        do { assignments = try await api.get("/assignments", query: ["course_id": "\(course.id)"]) }
-        catch is CancellationError {} catch { self.error = error.localizedDescription }
+        do {
+            assignments = try await api.get("/assignments", query: ["course_id": "\(course.id)"])
+            if !loaded || retry != nil { error = nil; retry = nil }
+            loaded = true
+        } catch is CancellationError {
+        } catch {
+            self.error = loaded
+                ? "Couldn’t refresh this class’s assignments. Try again in a moment. (\(error.localizedDescription))"
+                : "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+            retry = { Task { await load() } }
+        }
     }
 
     private func deleteAssignment(_ a: Assignment) async {
-        do { try await api?.delete("/assignments/\(a.id)"); events.dataChanged() } catch { self.error = error.localizedDescription }
+        do {
+            try await api?.delete("/assignments/\(a.id)")
+            events.dataChanged()
+        } catch {
+            self.error = "Couldn’t delete “\(a.title)”. Try again in a moment. (\(error.localizedDescription))"
+            retry = { Task { await deleteAssignment(a) } }
+        }
     }
 }
 
@@ -320,39 +405,52 @@ struct AssignmentRow: View {
     @Environment(DataEvents.self) private var events
     let assignment: Assignment
     var showCourse: Bool
+    /// Shows why marking it done (or not done) failed.
+    var onError: (String) -> Void = { _ in }
 
     var body: some View {
         HStack(spacing: Space.md) {
             Button {
                 Task {
-                    let _: Assignment? = try? await api?.patch("/assignments/\(assignment.id)", ["completed": !assignment.completed])
-                    events.dataChanged()
+                    do {
+                        let _: Assignment? = try await api?.patch("/assignments/\(assignment.id)", ["completed": !assignment.completed])
+                        events.dataChanged()
+                    } catch {
+                        onError("Couldn’t mark “\(assignment.title)” \(assignment.completed ? "not done" : "done"). Try again in a moment. (\(error.localizedDescription))")
+                    }
                 }
             } label: {
                 Image(systemName: assignment.completed ? "checkmark.circle.fill" : "circle")
                     .font(.title3).foregroundStyle(assignment.completed ? Theme.success : .secondary)
             }
             .buttonStyle(.plain)
-            Image(systemName: icon).foregroundStyle(assignment.kind == "exam" ? Theme.danger : .secondary)
+            .help(assignment.completed ? "Mark not done" : "Mark done")
+            .accessibilityLabel(assignment.completed ? "Mark “\(assignment.title)” not done" : "Mark “\(assignment.title)” done")
+            Image(systemName: icon).foregroundStyle(.secondary)
+                .accessibilityLabel(assignment.kind.capitalized)
             VStack(alignment: .leading, spacing: Space.xxs) {
                 HStack(spacing: Space.sm) {
                     Text(assignment.title).strikethrough(assignment.completed)
+                        .accessibilityValue(assignment.completed ? "done" : "")
                     if assignment.canvasAssignmentId != nil { CanvasBadge() }
                 }
                 HStack(spacing: Space.sm) {
                     if showCourse, let c = assignment.courseName { Text(c) }
                     if let due = assignment.dueAt {
-                        Text(due.relativeDue).foregroundStyle(assignment.isOverdue ? Theme.danger : .secondary)
+                        // Overdue is said in words too, not only in red.
+                        Text(assignment.isOverdue ? "Overdue · \(due.relativeDue)" : due.relativeDue)
+                            .foregroundStyle(assignment.isOverdue ? Theme.danger : Theme.textSecondary)
                     } else {
                         Text("No due date")
                     }
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
             }
             Spacer()
             if assignment.canvasAssignmentId != nil, let link = assignment.materials?.first, let url = URL(string: link) {
                 Link(destination: url) { Image(systemName: "arrow.up.right.square") }
                     .help("Open in Canvas")
+                    .accessibilityLabel("Open “\(assignment.title)” in Canvas")
             }
             PriorityBadge(priority: assignment.priority)
         }
@@ -396,10 +494,10 @@ struct CourseEditor: View {
                     input.schedule.append(CourseMeeting(weekday: 0, start: "09:00", end: "10:15", location: nil))
                 }
             }
-            if let error { ErrorBanner(message: error) }
+            if let error { ErrorBanner(message: error, onDismiss: { self.error = nil }) }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 520)
+        .frame(width: SheetWidth.wide).frame(minHeight: 520)
         .sheetTitle(course == nil ? "New Class" : "Edit Class")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -411,8 +509,8 @@ struct CourseEditor: View {
                     .disabled(input.name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
-        .confirmationDialog("Delete \(course?.name ?? "class")?", isPresented: $confirmDelete) {
-            Button("Delete class and its assignments", role: .destructive) { Task { await delete() } }
+        .confirmationDialog("Delete “\(course?.name ?? "this class")”?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete Class and Assignments", role: .destructive) { Task { await delete() } }
         } message: {
             Text("Its assignments and exams are deleted. Your notes are kept but unlinked from the course. Archiving instead keeps everything.")
         }
@@ -433,12 +531,18 @@ struct CourseEditor: View {
                 let _: Course = try await api.post("/courses", input)
             }
             onSaved(); dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t save this class. Your changes are still here; try again in a moment. (\(error.localizedDescription))"
+        }
     }
 
     private func delete() async {
         guard let course else { return }
-        do { try await api?.delete("/courses/\(course.id)"); onSaved(); dismiss() } catch { self.error = error.localizedDescription }
+        do {
+            try await api?.delete("/courses/\(course.id)"); onSaved(); dismiss()
+        } catch {
+            self.error = "Couldn’t delete “\(course.name)”. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -448,16 +552,16 @@ private struct MeetingRow: View {
 
     var body: some View {
         HStack {
-            Picker("", selection: $meeting.weekday) {
+            Picker("Day", selection: $meeting.weekday) {
                 ForEach(0..<7, id: \.self) { Text(CourseMeeting.weekdayNames[$0]).tag($0) }
             }
             .labelsHidden().frame(width: 120)
-            DatePicker("", selection: timeBinding(\.start), displayedComponents: .hourAndMinute).labelsHidden()
-            Text("–")
-            DatePicker("", selection: timeBinding(\.end), displayedComponents: .hourAndMinute).labelsHidden()
+            DatePicker("Starts", selection: timeBinding(\.start), displayedComponents: .hourAndMinute).labelsHidden()
+            Text("–").accessibilityHidden(true)
+            DatePicker("Ends", selection: timeBinding(\.end), displayedComponents: .hourAndMinute).labelsHidden()
             TextField("Room", text: Binding($meeting.location, default: ""), prompt: Text("Room"))
                 .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 90)
-            Button(role: .destructive, action: onRemove) { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
+            IconButton(icon: "minus.circle", help: "Remove class time", role: .destructive, action: onRemove)
         }
     }
 
@@ -501,7 +605,7 @@ struct AssignmentEditor: View {
             TextField("Description", text: Binding($input.description, default: ""), prompt: Text("Optional"), axis: .vertical).lineLimit(2...6)
             TextField("Materials", text: $materials, prompt: Text("Links or file paths, one per line"), axis: .vertical).lineLimit(2...5)
             if assignment != nil { Toggle("Completed", isOn: $input.completed) }
-            if let error { ErrorBanner(message: error) }
+            if let error { ErrorBanner(message: error, onDismiss: { self.error = nil }) }
         }
         .formStyle(.grouped)
         .frame(width: SheetWidth.form)
@@ -539,7 +643,9 @@ struct AssignmentEditor: View {
                 let _: Assignment = try await api.post("/assignments", body)
             }
             onSaved(); dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t save “\(body.title)”. Your changes are still here; try again in a moment. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -551,12 +657,13 @@ struct CanvasBadge: View {
     var body: some View {
         let selected = prominence == .increased
         Text("Canvas")
-            .font(.caption2.weight(.semibold))
-            .padding(.horizontal, Space.xs).padding(.vertical, 1)
+            .font(.badge)
+            .padding(.horizontal, Space.xs).padding(.vertical, Space.xxs)
             // A source label, not a warning: neutral, not red.
             .background(selected ? Theme.onAccent.opacity(0.2) : Theme.surfaceSecondary, in: Capsule())
             .foregroundStyle(selected ? Theme.onAccent : Theme.textSecondary)
             .help("Copied from Canvas and kept up to date. Your edits here stay until Canvas changes that field. Nothing is ever changed in Canvas.")
+            .accessibilityLabel("From Canvas")
     }
 }
 
@@ -583,6 +690,8 @@ struct TermField: View {
                         Text(String(t.year ?? currentYear)).monospacedDigit()
                     }
                     .fixedSize()
+                    .accessibilityLabel("Year")
+                    .accessibilityValue(String(t.year ?? currentYear))
                 }
             }
         }

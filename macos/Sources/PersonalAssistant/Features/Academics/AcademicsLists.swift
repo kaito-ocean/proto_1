@@ -73,11 +73,12 @@ struct MaterialsList: View {
     var courseId: Int? = nil  // a class page shows only that class; the Materials tab can filter
     @State private var docs: [AcadDocument] = []
     @State private var courses: [Course] = []
+    @State private var loaded = false
     @State private var filter: Int?
-    @State private var uploadCourse: Int?
     @State private var category = "lecture_notes"
     @State private var uploading: String?
     @State private var error: String?
+    @State private var retry: (() -> Void)?
     @State private var deleting: AcadDocument?
     @State private var opening: AcadDocument?
 
@@ -86,25 +87,38 @@ struct MaterialsList: View {
             HStack(spacing: Space.sm) {
                 if courseId == nil { CoursePicker(courses: courses, selection: $filter, noneLabel: "All classes") }
                 Spacer()
-                Picker("Type", selection: $category) {
+                Picker("Add as", selection: $category) {
                     ForEach(docCategories, id: \.self) { Text($0.replacingOccurrences(of: "_", with: " ").capitalized).tag($0) }
                 }
                 .fixedSize()
-                .help("Type for files you add")
-                Button { pickFiles() } label: { Label(uploading.map { "Adding \($0)…" } ?? "Add files", systemImage: "plus") }
-                    .disabled(uploading != nil)
-                    .help("PDF, Word, PowerPoint, Excel, text, Markdown, or photos/scans of notes")
+                Button { pickFiles() } label: {
+                    LoadingLabel(title: uploading.map { "Adding \($0)…" } ?? "Add Files", icon: "plus", loading: uploading != nil)
+                        .lineLimit(1)
+                }
+                .disabled(uploading != nil)
             }
-            if let error { ErrorBanner(message: error) { self.error = nil } }
-            let shown = docs.filter { courseId != nil || filter == nil || $0.courseId == filter }
-            if shown.isEmpty {
-                EmptyState(icon: "doc.on.doc", title: "No materials yet",
-                           message: "Add syllabuses, slides and notes. You can open them here and ask the assistant about them.")
+            if !loaded {
+                if let error {
+                    EmptyState(icon: "exclamationmark.triangle", title: "Couldn’t load your materials",
+                               message: error, actionTitle: "Try Again") { Task { await load() } }
+                } else {
+                    LoadingState(text: "Loading materials…")
+                }
             } else {
-                VStack(spacing: 0) {
-                    ForEach(shown) { d in
-                        row(d)
-                        if d.id != shown.last?.id { Divider() }
+                if let error {
+                    ErrorBanner(message: error, onDismiss: { self.error = nil; retry = nil }, onRetry: retry)
+                }
+                let shown = docs.filter { courseId != nil || filter == nil || $0.courseId == filter }
+                if shown.isEmpty {
+                    EmptyState(icon: "doc.on.doc", title: "No materials yet",
+                               message: "Add syllabuses, slides and notes: PDF, Word, PowerPoint, Excel, text, Markdown, or photos of notes. You can open them here and ask the assistant about them.",
+                               actionTitle: "Add Files") { pickFiles() }
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(shown) { d in
+                            row(d)
+                            if d.id != shown.last?.id { Divider() }
+                        }
                     }
                 }
             }
@@ -117,20 +131,25 @@ struct MaterialsList: View {
 
     private func row(_ d: AcadDocument) -> some View {
         HStack(spacing: Space.md) {
-            Image(systemName: icon(d)).foregroundStyle(d.category == "syllabus" ? Theme.accent : .secondary).frame(width: 20)
+            Image(systemName: icon(d)).foregroundStyle(d.category == "syllabus" ? Theme.accent : .secondary)
+                .frame(width: IconSize.large).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.xxs) {
-                (Text(d.title) + Text(d.version.map { $0 > 1 ? "  v\($0)" : "" } ?? "").foregroundColor(.secondary)).lineLimit(1)
+                (Text(d.title) + Text(d.version.map { $0 > 1 ? "  v\($0)" : "" } ?? "").foregroundColor(.secondary))
+                    .lineLimit(1).help(d.title)
                 Text([courseId == nil ? (d.course ?? "No class") : nil, d.category.replacingOccurrences(of: "_", with: " ").capitalized,
                       d.pages.map { "\($0) pages" }].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.captionText).foregroundStyle(.secondary)
             }
             Spacer()
-            if d.status != "indexed" {
-                Text(d.status == "failed" ? (d.error ?? "failed") : "Reading…").font(.caption)
-                    .foregroundStyle(d.status == "failed" ? Theme.danger : .secondary).lineLimit(1)
+            if d.status == "failed" {
+                Label(d.error ?? "Couldn’t read this file", systemImage: "exclamationmark.triangle")
+                    .font(.captionText).foregroundStyle(Theme.danger).lineLimit(1)
+                    .help(d.error ?? "")
+            } else if d.status != "indexed" {
+                Text("Reading…").font(.captionText).foregroundStyle(.secondary)
             }
             Button("Open") { opening = d }
-            IconButton(icon: "trash", help: "Delete") { deleting = d }
+            IconButton(icon: "trash", help: "Delete “\(d.title)”") { deleting = d }
         }
         .padding(.vertical, Space.sm)
         .contentShape(Rectangle())
@@ -149,8 +168,17 @@ struct MaterialsList: View {
 
     private func load() async {
         courses = (try? await api?.get("/courses", query: ["include_archived": "true"])) ?? []
-        do { docs = try await api?.get("/academic/documents", query: ["course_id": courseId.map(String.init)]) ?? [] }
-        catch is CancellationError {} catch { self.error = error.localizedDescription }
+        do {
+            docs = try await api?.get("/academic/documents", query: ["course_id": courseId.map(String.init)]) ?? []
+            if !loaded || retry != nil { error = nil; retry = nil }
+            loaded = true
+        } catch is CancellationError {
+        } catch {
+            self.error = loaded
+                ? "Couldn’t refresh your materials. Try again in a moment. (\(error.localizedDescription))"
+                : "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+            retry = { Task { await load() } }
+        }
     }
 
     private func pollWhileProcessing() async {
@@ -174,7 +202,10 @@ struct MaterialsList: View {
                     let data = try Data(contentsOf: url)
                     let _: AcadDocument = try await api!.upload("/academic/documents", data: data, filename: url.lastPathComponent,
                                                                 query: ["course_id": target.map(String.init), "category": category])
-                } catch { self.error = "\(url.lastPathComponent): \(error.localizedDescription)" }
+                } catch {
+                    self.error = "Couldn’t add “\(url.lastPathComponent)”. Check the file can be opened, then add it again. (\(error.localizedDescription))"
+                    retry = nil
+                }
             }
             uploading = nil
             await load()
@@ -184,7 +215,13 @@ struct MaterialsList: View {
 
     private func delete(_ d: AcadDocument) async {
         struct R: Decodable { let deleted: String }
-        do { let _: R = try await api!.deleting("/academic/documents/\(d.id)") } catch { self.error = error.localizedDescription }
+        do {
+            let _: R = try await api!.deleting("/academic/documents/\(d.id)")
+        } catch {
+            self.error = "Couldn’t delete “\(d.title)”. Try again in a moment. (\(error.localizedDescription))"
+            retry = { Task { await delete(d) } }
+            return
+        }
         await load()
     }
 }
@@ -198,31 +235,46 @@ struct LecturesList: View {
     var openNote: (Int) -> Void = { _ in }
     @State private var lectures: [AcadLecture] = []
     @State private var courses: [Course] = []
+    @State private var loaded = false
     @State private var filter: Int?
     @State private var uploading = false
     @State private var opening: AcadLecture?
     @State private var deleting: AcadLecture?
     @State private var error: String?
+    @State private var retry: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
             HStack(spacing: Space.sm) {
                 if courseId == nil { CoursePicker(courses: courses, selection: $filter, noneLabel: "All classes") }
                 Spacer()
-                Button { pick() } label: { Label(uploading ? "Adding…" : "Add recording", systemImage: "plus") }
+                Button { pick() } label: { LoadingLabel(title: uploading ? "Adding…" : "Add Recording", icon: "plus", loading: uploading) }
                     .disabled(uploading)
-                    .help("Transcribed on this Mac, then summarised. Only record lectures you're allowed to record.")
             }
-            if let error { ErrorBanner(message: error) { self.error = nil } }
-            let shown = lectures.filter { courseId != nil || filter == nil || $0.courseId == filter }
-            if shown.isEmpty {
-                EmptyState(icon: "waveform", title: "No lecture recordings",
-                           message: "Add a recording to get a searchable transcript and lecture notes.")
+            Text("Recordings are transcribed on this Mac, then summarised. Only record lectures you’re allowed to record.")
+                .font(.captionText).foregroundStyle(.secondary)
+            if !loaded {
+                if let error {
+                    EmptyState(icon: "exclamationmark.triangle", title: "Couldn’t load your lectures",
+                               message: error, actionTitle: "Try Again") { Task { await load() } }
+                } else {
+                    LoadingState(text: "Loading lectures…")
+                }
             } else {
-                VStack(spacing: 0) {
-                    ForEach(shown) { l in
-                        row(l)
-                        if l.id != shown.last?.id { Divider() }
+                if let error {
+                    ErrorBanner(message: error, onDismiss: { self.error = nil; retry = nil }, onRetry: retry)
+                }
+                let shown = lectures.filter { courseId != nil || filter == nil || $0.courseId == filter }
+                if shown.isEmpty {
+                    EmptyState(icon: "waveform", title: "No lecture recordings",
+                               message: "Add a recording to get a searchable transcript and lecture notes.",
+                               actionTitle: "Add Recording") { pick() }
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(shown) { l in
+                            row(l)
+                            if l.id != shown.last?.id { Divider() }
+                        }
                     }
                 }
             }
@@ -239,23 +291,27 @@ struct LecturesList: View {
 
     private func row(_ l: AcadLecture) -> some View {
         HStack(spacing: Space.md) {
-            Image(systemName: "waveform").foregroundStyle(Theme.accent).frame(width: 20)
+            Image(systemName: "waveform").foregroundStyle(Theme.accent).frame(width: IconSize.large).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.xxs) {
-                Text(l.title).lineLimit(1)
+                Text(l.title).lineLimit(1).help(l.title)
                 Text([courseId == nil ? courses.first { $0.id == l.courseId }?.name : nil, l.recordedOn, l.length]
                     .compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.captionText).foregroundStyle(.secondary)
             }
             Spacer()
             switch l.status {
             case "done": EmptyView()
-            case "failed": Text(l.error ?? "Failed").font(.caption).foregroundStyle(Theme.danger).lineLimit(1)
+            case "failed":
+                Label(l.error ?? "Couldn’t process this recording", systemImage: "exclamationmark.triangle")
+                    .font(.captionText).foregroundStyle(Theme.danger).lineLimit(1)
+                    .help(l.error ?? "")
             default:
                 ProgressView(value: Double(l.progressPercent), total: 100).frame(width: 90)
-                Text(l.status.capitalized).font(.caption).foregroundStyle(.secondary)
+                    .accessibilityLabel("\(l.status.capitalized), \(l.progressPercent)%")
+                Text(l.status.capitalized).font(.captionText).foregroundStyle(.secondary).accessibilityHidden(true)
             }
             Button("Open") { opening = l }
-            IconButton(icon: "trash", help: "Delete recording") { deleting = l }
+            IconButton(icon: "trash", help: "Delete “\(l.title)”") { deleting = l }
         }
         .padding(.vertical, Space.sm)
         .contentShape(Rectangle())
@@ -264,8 +320,17 @@ struct LecturesList: View {
 
     private func load() async {
         courses = (try? await api?.get("/courses", query: ["include_archived": "true"])) ?? []
-        do { lectures = try await api?.get("/academic/lectures", query: ["course_id": courseId.map(String.init)]) ?? [] }
-        catch is CancellationError {} catch { self.error = error.localizedDescription }
+        do {
+            lectures = try await api?.get("/academic/lectures", query: ["course_id": courseId.map(String.init)]) ?? []
+            if !loaded || retry != nil { error = nil; retry = nil }
+            loaded = true
+        } catch is CancellationError {
+        } catch {
+            self.error = loaded
+                ? "Couldn’t refresh your lectures. Try again in a moment. (\(error.localizedDescription))"
+                : "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+            retry = { Task { await load() } }
+        }
     }
 
     private func poll() async {
@@ -288,7 +353,10 @@ struct LecturesList: View {
                 let _: AcadLecture = try await api!.upload("/academic/lectures", data: data, filename: url.lastPathComponent,
                                                            query: ["course_id": target.map(String.init),
                                                                    "title": url.deletingPathExtension().lastPathComponent])
-            } catch { self.error = error.localizedDescription }
+            } catch {
+                self.error = "Couldn’t add “\(url.lastPathComponent)”. Check the file can be opened, then add it again. (\(error.localizedDescription))"
+                retry = nil
+            }
             await load()
             await poll()
         }
@@ -296,7 +364,13 @@ struct LecturesList: View {
 
     private func delete(_ l: AcadLecture) async {
         struct R: Decodable { let deleted: String }
-        do { let _: R = try await api!.deleting("/academic/lectures/\(l.id)") } catch { self.error = error.localizedDescription }
+        do {
+            let _: R = try await api!.deleting("/academic/lectures/\(l.id)")
+        } catch {
+            self.error = "Couldn’t delete “\(l.title)”. Try again in a moment. (\(error.localizedDescription))"
+            retry = { Task { await delete(l) } }
+            return
+        }
         await load()
     }
 }
@@ -319,7 +393,9 @@ struct LectureDetail: View {
     @State private var saving = false
     @State private var confirmDiscard = false
     @State private var confirmDelete = false
+    @State private var audioFailed = false
     @State private var error: String?
+    @State private var retry: (() -> Void)?
     @State private var info: String?
 
     private var changed: Bool {
@@ -329,7 +405,7 @@ struct LectureDetail: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: Space.md) {
-                TextField("Title", text: $title).textFieldStyle(.plain).font(.title3.weight(.semibold))
+                TextField("Title", text: $title).textFieldStyle(.plain).font(.pageTitle)
                 Spacer()
                 CoursePicker(courses: courses, selection: $courseId)
             }
@@ -337,13 +413,16 @@ struct LectureDetail: View {
             if let player {
                 AudioPlayerView(player: player).frame(height: 44).padding(.horizontal, Space.lg)
             } else if lecture.hasAudio == false {
-                Text("The recording file is missing.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, Space.lg)
+                Text("The recording file is missing.").font(.captionText).foregroundStyle(.secondary).padding(.horizontal, Space.lg)
+            } else if audioFailed {
+                Text("Couldn’t load the recording. Close and open this lecture again to retry.")
+                    .font(.captionText).foregroundStyle(.secondary).padding(.horizontal, Space.lg)
             }
             HStack {
-                Text("Lecture notes").font(.headline)
-                if lecture.status != "done" { Text("· still \(lecture.status)").font(.caption).foregroundStyle(.secondary) }
+                Text("Lecture notes").font(.sectionTitle)
+                if lecture.status != "done" { Text("· still \(lecture.status)").font(.captionText).foregroundStyle(.secondary) }
                 Spacer()
-                Picker("Mode", selection: $editing) {
+                Picker("Notes view", selection: $editing) {
                     Text("Read").tag(false)
                     Text("Edit").tag(true)
                 }
@@ -353,8 +432,9 @@ struct LectureDetail: View {
             Group {
                 if editing {
                     TextEditor(text: $notes).font(.body.monospaced()).scrollContentBackground(.hidden)
+                        .accessibilityLabel("Lecture notes")
                         .padding(Space.sm)
-                        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Layout.smallRadius))
+                        .insetBackground()
                 } else if notes.isEmpty {
                     EmptyState(icon: "text.alignleft", title: "No notes yet",
                                message: lecture.status == "done" ? "Switch to Edit to write some." : "Notes appear after the recording is processed.")
@@ -364,18 +444,23 @@ struct LectureDetail: View {
             }
             .padding(.horizontal, Space.lg).padding(.vertical, Space.sm)
             .frame(maxHeight: .infinity)
-            if let error { ErrorBanner(message: error) { self.error = nil }.padding(.horizontal, Space.lg) }
-            if let info { Text(info).font(.caption).foregroundStyle(Theme.success).padding(.horizontal, Space.lg) }
+            if let error {
+                ErrorBanner(message: error, onDismiss: { self.error = nil; retry = nil }, onRetry: retry)
+                    .padding(.horizontal, Space.lg)
+            }
+            if let info {
+                Banner(message: info, icon: "checkmark.circle.fill", color: Theme.success) { self.info = nil }
+                    .padding(.horizontal, Space.lg)
+            }
             Divider()
             HStack {
-                Button("Delete recording…", role: .destructive) { confirmDelete = true }
-                Button { Task { await saveAsNote() } } label: { Label("Save as note", systemImage: "note.text.badge.plus") }
+                Button("Delete Recording…", role: .destructive) { confirmDelete = true }
+                Button { Task { await saveAsNote() } } label: { Label("Copy to Notes", systemImage: "note.text.badge.plus") }
                     .disabled(notes.isEmpty)
-                    .help("Copy these notes into Notes (linked to the class) to keep or extend them")
                 Spacer()
                 Button("Close") { if changed { confirmDiscard = true } else { dismiss() } }
                     .keyboardShortcut(.cancelAction)
-                Button(saving ? "Saving…" : "Save") { Task { await save() } }
+                Button { Task { await save() } } label: { LoadingLabel(title: "Save", loading: saving) }
                     .primaryAction().disabled(!changed || saving || title.trimmingCharacters(in: .whitespaces).isEmpty)
                     .keyboardShortcut("s", modifiers: .command)
             }
@@ -400,11 +485,11 @@ struct LectureDetail: View {
 
     private func loadAudio() async {
         guard lecture.hasAudio != false, let api else { return }
-        guard let data = try? await api.data("/academic/lectures/\(lecture.id)/audio") else { return }
+        guard let data = try? await api.data("/academic/lectures/\(lecture.id)/audio") else { audioFailed = true; return }
         let dir = FileManager.default.temporaryDirectory.appending(path: "sudoAI-lectures", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appending(path: "lecture-\(lecture.id).m4a")
-        guard (try? data.write(to: url, options: .atomic)) != nil else { return }
+        guard (try? data.write(to: url, options: .atomic)) != nil else { audioFailed = true; return }
         player = AVPlayer(url: url)
     }
 
@@ -418,26 +503,36 @@ struct LectureDetail: View {
                                                      Body(title: title.trimmingCharacters(in: .whitespaces), summary: notes, courseId: courseId))
             onChanged()
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t save this lecture. Your changes are still here; try again in a moment. (\(error.localizedDescription))"
+            retry = { Task { await save() } }
+        }
     }
 
     private func saveAsNote() async {
         guard let api else { return }
         do {
-            let n: Note = try await api.post("/notes", NoteInput(title: title, content: notes, courseId: courseId, lecture: title))
+            let _: Note = try await api.post("/notes", NoteInput(title: title, content: notes, courseId: courseId, lecture: title))
             events.dataChanged()
-            info = "Saved to Notes."
-            _ = n
-        } catch { self.error = error.localizedDescription }
+            info = courseId == nil ? "Copied to Notes." : "Copied to Notes and linked to the class."
+            error = nil; retry = nil
+        } catch {
+            self.error = "Couldn’t copy these notes to Notes. Try again in a moment. (\(error.localizedDescription))"
+            retry = { Task { await saveAsNote() } }
+        }
     }
 
     private func delete() async {
         struct R: Decodable { let deleted: String }
+        guard let api else { return }
         do {
-            let _: R = try await api!.deleting("/academic/lectures/\(lecture.id)")
+            let _: R = try await api.deleting("/academic/lectures/\(lecture.id)")
             onChanged()
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t delete “\(lecture.title)”. Try again in a moment. (\(error.localizedDescription))"
+            retry = { Task { await delete() } }
+        }
     }
 }
 
@@ -455,45 +550,62 @@ private struct AudioPlayerView: NSViewRepresentable {
 
 // MARK: - Class notes
 
-/// Notes linked to one class, with "New note" (creates it for this class and opens it in Notes).
+/// Notes linked to one class, with "New Note" (creates it for this class and opens it in Notes).
 struct ClassNotesList: View {
     @Environment(\.api) private var api
     @Environment(DataEvents.self) private var events
     let course: Course
     var openNote: (Int) -> Void
     @State private var notes: [NoteSummary] = []
+    @State private var loaded = false
     @State private var error: String?
+    @State private var retry: (() -> Void)?
     @State private var creating = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
             HStack {
                 Spacer()
-                Button { Task { await create() } } label: { Label(creating ? "Creating…" : "New note", systemImage: "plus") }
+                Button { Task { await create() } } label: { LoadingLabel(title: "New Note", icon: "plus", loading: creating) }
                     .disabled(creating)
             }
-            if let error { ErrorBanner(message: error) { self.error = nil } }
-            if notes.isEmpty {
-                EmptyState(icon: "note.text", title: "No notes for this class",
-                           message: "Notes you create here are linked to \(course.name) and also appear in Notes.")
+            if !loaded {
+                if let error {
+                    EmptyState(icon: "exclamationmark.triangle", title: "Couldn’t load the notes for this class",
+                               message: error, actionTitle: "Try Again") { Task { await load() } }
+                } else {
+                    LoadingState(text: "Loading notes…")
+                }
             } else {
-                VStack(spacing: 0) {
-                    ForEach(notes) { n in
-                        Button { openNote(n.id) } label: {
-                            HStack {
-                                Image(systemName: "note.text").foregroundStyle(.secondary).frame(width: 20)
-                                VStack(alignment: .leading, spacing: Space.xxs) {
-                                    Text(n.title).foregroundStyle(.primary)
-                                    Text(n.preview).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let error {
+                    ErrorBanner(message: error, onDismiss: { self.error = nil; retry = nil }, onRetry: retry)
+                }
+                if notes.isEmpty {
+                    EmptyState(icon: "note.text", title: "No notes for this class",
+                               message: "Notes you create here are linked to \(course.name) and also appear in Notes.")
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(notes) { n in
+                            Button { openNote(n.id) } label: {
+                                HStack(spacing: Space.md) {
+                                    Image(systemName: "note.text").foregroundStyle(.secondary).frame(width: IconSize.large)
+                                        .accessibilityHidden(true)
+                                    VStack(alignment: .leading, spacing: Space.xxs) {
+                                        Text(n.title).foregroundStyle(Theme.textPrimary).lineLimit(1)
+                                        Text(n.preview).font(.captionText).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.captionText).foregroundStyle(Theme.textMuted)
+                                        .accessibilityHidden(true)
                                 }
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                                .padding(.vertical, Space.sm)
+                                .contentShape(Rectangle())
                             }
-                            .padding(.vertical, Space.sm)
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            .help(n.title)
+                            .accessibilityHint("Opens in Notes")
+                            if n.id != notes.last?.id { Divider() }
                         }
-                        .buttonStyle(.plain)
-                        if n.id != notes.last?.id { Divider() }
                     }
                 }
             }
@@ -502,8 +614,17 @@ struct ClassNotesList: View {
     }
 
     private func load() async {
-        do { notes = try await api?.get("/notes", query: ["course_id": "\(course.id)"]) ?? [] }
-        catch is CancellationError {} catch { self.error = error.localizedDescription }
+        do {
+            notes = try await api?.get("/notes", query: ["course_id": "\(course.id)"]) ?? []
+            if !loaded || retry != nil { error = nil; retry = nil }
+            loaded = true
+        } catch is CancellationError {
+        } catch {
+            self.error = loaded
+                ? "Couldn’t refresh the notes for this class. Try again in a moment. (\(error.localizedDescription))"
+                : "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+            retry = { Task { await load() } }
+        }
     }
 
     private func create() async {
@@ -514,7 +635,10 @@ struct ClassNotesList: View {
             let n: Note = try await api.post("/notes", NoteInput(title: "\(course.name) notes", content: "", courseId: course.id))
             events.dataChanged()
             openNote(n.id)
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t create a note for this class. Try again in a moment. (\(error.localizedDescription))"
+            retry = { Task { await create() } }
+        }
     }
 }
 
@@ -545,8 +669,10 @@ struct GradeHistoryCard: View {
 
     var body: some View {
         Card(title: "Grade progression", icon: "chart.line.uptrend.xyaxis") {
-            if let error { ErrorBanner(message: error) { self.error = nil } }
             if let d = data {
+                if let error {
+                    ErrorBanner(message: error, onDismiss: { self.error = nil }, onRetry: { Task { await load() } })
+                }
                 let inTerm = d.courses.filter { courseId != nil || term == nil || terms[$0.courseId] == term }
                 let courses = inTerm.filter { courseId != nil || filter == nil || $0.courseId == filter }
                 if courseId == nil && !d.courses.isEmpty {
@@ -577,7 +703,7 @@ struct GradeHistoryCard: View {
                                     .interpolationMethod(.monotone)
                                 if courses.count == 1 {
                                     PointMark(x: .value("Date", p.date), y: .value("Item", p.percent))
-                                        .foregroundStyle(.secondary.opacity(0.6))
+                                        .foregroundStyle(seriesColor(c, in: inTerm).opacity(0.6))
                                         .symbolSize(30)
                                 }
                             }
@@ -588,26 +714,50 @@ struct GradeHistoryCard: View {
                     .chartYScale(domain: max(0, (courses.flatMap(\.points).map { min($0.runningPercent, courses.count == 1 ? $0.percent : 100) }.min() ?? 0) - 10)...100)
                     .chartYAxis { AxisMarks(position: .leading) { v in AxisGridLine(); AxisValueLabel("\(v.as(Int.self) ?? 0)%") } }
                     .frame(height: 220)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Grade progression")
+                    .accessibilityValue(summary(courses))
                     Text(courses.count == 1 ? "Line: running total of points. Dots: each graded item. " + d.note : d.note)
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.captionText).foregroundStyle(.secondary)
                 }
+            } else if let error {
+                EmptyState(icon: "exclamationmark.triangle", title: "Couldn’t load your grade history",
+                           message: error, actionTitle: "Try Again") { Task { await load() } }
             } else {
-                ProgressView().frame(maxWidth: .infinity)
+                LoadingState(text: "Loading grade history…")
             }
         }
-        .task(id: "\(courseId ?? -1)|\(events.dataVersion)") {
-            do {
-                let history: GradeHistory? = try await api?.get("/academic/grades/history",
-                                                                 query: ["course_id": courseId.map(String.init)])
-                if courseId == nil {
-                    let all: [Course] = (try? await api?.get("/courses", query: ["include_archived": "true"])) ?? []
-                    let map = Dictionary(all.map { ($0.id, Term($0.semester)) }, uniquingKeysWith: { a, _ in a })
-                    terms = map
-                    if term == nil { term = Self.defaultTerm(history?.courses ?? [], map) }
-                }
-                data = history
+        .task(id: "\(courseId ?? -1)|\(events.dataVersion)") { await load() }
+    }
+
+    private func seriesColor(_ c: CourseGradeHistory, in inTerm: [CourseGradeHistory]) -> Color {
+        EventColor.series(inTerm.firstIndex { $0.courseId == c.courseId } ?? 0)
+    }
+
+    /// What VoiceOver reads for the chart: each class's latest running grade.
+    private func summary(_ courses: [CourseGradeHistory]) -> String {
+        courses.filter { $0.points.count >= 2 }.compactMap { c in
+            c.points.last.map { "\(GradesChart.shortName(c.course)): \(String(format: "%.0f", $0.runningPercent))% after \(c.points.count) graded items" }
+        }.joined(separator: "; ")
+    }
+
+    private func load() async {
+        do {
+            let history: GradeHistory? = try await api?.get("/academic/grades/history",
+                                                             query: ["course_id": courseId.map(String.init)])
+            if courseId == nil {
+                let all: [Course] = (try? await api?.get("/courses", query: ["include_archived": "true"])) ?? []
+                let map = Dictionary(all.map { ($0.id, Term($0.semester)) }, uniquingKeysWith: { a, _ in a })
+                terms = map
+                if term == nil { term = Self.defaultTerm(history?.courses ?? [], map) }
             }
-            catch is CancellationError {} catch { self.error = error.localizedDescription }
+            data = history
+            error = nil
+        } catch is CancellationError {
+        } catch {
+            self.error = data == nil
+                ? "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+                : "Couldn’t refresh your grade history. Try again in a moment. (\(error.localizedDescription))"
         }
     }
 }

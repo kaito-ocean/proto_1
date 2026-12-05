@@ -12,43 +12,51 @@ struct DocumentViewer: View {
     @State private var pdf: PDFDocument?
     @State private var fileData: Data?
     @State private var text: String?
-    @State private var error: String?
+    @State private var error: String?        // opening failed
+    @State private var actionError: String?  // Open in Preview / Save a Copy failed
     @State private var loading = true
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: Space.md) {
                 Image(systemName: document.isPDF ? "doc.richtext" : "doc.text").foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(document.title).font(.headline).lineLimit(1)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    Text(document.title).font(.sectionTitle).lineLimit(1).help(document.title)
                     Text([document.course, document.category.replacingOccurrences(of: "_", with: " ").capitalized,
                           document.pages.map { "\($0) pages" }].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.captionText).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if fileData != nil {
-                    Button { openInPreview() } label: { Image(systemName: "arrow.up.forward.app") }
-                        .help("Open in Preview").accessibilityLabel("Open in Preview")
-                    Button { saveCopy() } label: { Image(systemName: "square.and.arrow.down") }
-                        .help("Save a Copy…").accessibilityLabel("Save a Copy")
+                    IconButton(icon: "arrow.up.forward.app", help: "Open in Preview") { openInPreview() }
+                    IconButton(icon: "square.and.arrow.down", help: "Save a Copy…") { saveCopy() }
                 }
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             .padding(Space.md)
+            if let actionError {
+                ErrorBanner(message: actionError, onDismiss: { self.actionError = nil })
+                    .padding(.horizontal, Space.md).padding(.bottom, Space.md)
+            }
             Divider()
             Group {
                 if loading {
-                    ProgressView("Opening…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    LoadingState(text: "Opening…").frame(maxHeight: .infinity)
                 } else if let pdf {
                     PDFKitView(document: pdf)
                 } else if let text, !text.isEmpty {
                     ScrollView {
-                        MarkdownView(text: text).padding(Space.xl).frame(maxWidth: 760, alignment: .leading)
+                        MarkdownView(text: text).padding(Space.xl).frame(maxWidth: Layout.readingWidth, alignment: .leading)
                             .frame(maxWidth: .infinity)
                     }
+                } else if let error {
+                    EmptyState(icon: "exclamationmark.triangle", title: "Couldn’t open this document",
+                               message: error, actionTitle: "Try Again") { Task { await load() } }
+                        .frame(maxHeight: .infinity)
                 } else {
-                    EmptyState(icon: "doc.questionmark", title: "Can't show this document",
-                               message: error ?? "There's no readable text in it yet. If it was just added, it may still be processing.")
+                    EmptyState(icon: "doc.questionmark", title: "Nothing to show yet",
+                               message: "There’s no readable text in this document yet. If it was just added, it may still be processing.")
                         .frame(maxHeight: .infinity)
                 }
             }
@@ -59,6 +67,8 @@ struct DocumentViewer: View {
 
     private func load() async {
         guard let api else { return }
+        loading = true
+        error = nil
         defer { loading = false }
         if document.hasFile == true {
             if let data = try? await api.data("/academic/documents/\(document.id)/file") {
@@ -69,7 +79,9 @@ struct DocumentViewer: View {
         do {
             let t: AcadDocumentText = try await api.get("/academic/documents/\(document.id)/text")
             text = t.text
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+        }
     }
 
     private func tempURL() throws -> URL {
@@ -84,7 +96,10 @@ struct DocumentViewer: View {
             let url = try tempURL()
             try fileData.write(to: url, options: .atomic)
             NSWorkspace.shared.open(url)
-        } catch { self.error = error.localizedDescription }
+            actionError = nil
+        } catch {
+            actionError = "Couldn’t open “\(document.title)” in Preview. Try Save a Copy… instead. (\(error.localizedDescription))"
+        }
     }
 
     private func saveCopy() {
@@ -92,7 +107,12 @@ struct DocumentViewer: View {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = document.filename
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try fileData.write(to: url, options: .atomic) } catch { self.error = error.localizedDescription }
+        do {
+            try fileData.write(to: url, options: .atomic)
+            actionError = nil
+        } catch {
+            actionError = "Couldn’t save a copy there. Choose another folder and try again. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -104,7 +124,7 @@ private struct PDFKitView: NSViewRepresentable {
         v.document = document
         v.autoScales = true
         v.displayMode = .singlePageContinuous
-        v.backgroundColor = .windowBackgroundColor
+        v.backgroundColor = NSColor(Theme.background)
         return v
     }
 

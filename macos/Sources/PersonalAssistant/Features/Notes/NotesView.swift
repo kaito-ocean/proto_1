@@ -10,7 +10,9 @@ struct NotesView: View {
     @State private var courses: [Course] = []
     @State private var courseFilter: Int?
     @State private var search = ""
+    @State private var loaded = false
     @State private var error: String?
+    @State private var retry: (() -> Void)?
     @State private var importing = false
 
     var body: some View {
@@ -22,7 +24,7 @@ struct NotesView: View {
                         IconButton(icon: "square.and.pencil", help: "New note") { Task { await create() } }
                     }
                     HStack(spacing: Space.xs) {
-                        Picker("", selection: $courseFilter) {
+                        Picker("Course", selection: $courseFilter) {
                             Text("All courses").tag(Int?.none)
                             ForEach(courses) { Text($0.name).tag(Int?.some($0.id)) }
                         }
@@ -36,26 +38,39 @@ struct NotesView: View {
                         VStack(alignment: .leading, spacing: Space.xs) {
                             Text(n.title).font(.rowTitle).lineLimit(1)
                             Text(n.preview.isEmpty ? "Empty note" : n.preview)
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                            HStack(spacing: Space.sm) {
-                                Text(n.updatedAt.relativeDue)
-                                if let c = n.courseName { Text("· \(c)") }
-                                if let l = n.lecture, !l.isEmpty { Text("· \(l)") }
-                            }
-                            .font(.caption2).foregroundStyle(.tertiary)
+                                .font(.captionText).foregroundStyle(.secondary).lineLimit(2)
+                            Text(([n.updatedAt.relativeDue, n.courseName, n.lecture].compactMap { $0 }.filter { !$0.isEmpty })
+                                .joined(separator: " · "))
+                                .font(.smallText).foregroundStyle(selected == n.id ? Theme.onAccent : Theme.textMuted)
+                                .lineLimit(1)
                         }
                         .padding(.vertical, Space.xxs)
+                        .help(n.title)
                         .selectableRow(selected == n.id) { selected = n.id }
                         .contextMenu {
                             Button("Delete…", role: .destructive) { deletingNote = n }
                         }
+                        .accessibilityAction(named: "Delete") { deletingNote = n }
                     }
                 }
                 .listStyle(.sidebar).themedScroll()
                 .overlay {
-                    if notes.isEmpty {
-                        EmptyState(icon: "note.text", title: search.isEmpty ? "No notes" : "No matches",
-                                   message: search.isEmpty ? "Create one with the pencil button." : nil)
+                    if !loaded {
+                        if let error {
+                            EmptyState(icon: "exclamationmark.triangle", title: "Couldn’t load your notes",
+                                       message: error, actionTitle: "Try Again") { Task { await load() } }
+                        } else {
+                            LoadingState(text: "Loading notes…")
+                        }
+                    } else if notes.isEmpty {
+                        if search.isEmpty {
+                            EmptyState(icon: "note.text", title: "No notes",
+                                       message: "Notes support Markdown and can be linked to a class.",
+                                       actionTitle: "New Note") { Task { await create() } }
+                        } else {
+                            EmptyState(icon: "magnifyingglass", title: "No notes match “\(search)”",
+                                       actionTitle: "Clear Search") { search = "" }
+                        }
                     }
                 }
             }
@@ -65,7 +80,7 @@ struct NotesView: View {
                 if let id = selected {
                     NoteEditorView(noteId: id, courses: courses).id(id)
                 } else {
-                    EmptyState(icon: "note.text", title: "Select or create a note", message: "Notes support Markdown. Link them to a course and lecture to find them later.")
+                    EmptyState(icon: "note.text", title: "Choose or create a note", message: "Notes support Markdown. Link them to a class and lecture to find them later.")
                 }
             }
             .frame(minWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
@@ -74,7 +89,11 @@ struct NotesView: View {
         .confirmDelete($deletingNote, title: { "Delete “\($0.title)”?" }) { n in Task { await delete(n.id) } }
         .sheet(isPresented: $importing) { NotionImportSheet { selected = $0 } }
         .task(id: "\(String(describing: courseFilter))|\(search)|\(events.dataVersion)") { await load() }
-        .overlay(alignment: .bottom) { if let error { ErrorBanner(message: error) { self.error = nil }.padding() } }
+        .overlay(alignment: .bottom) {
+            if loaded, let error {
+                ErrorBanner(message: error, onDismiss: { self.error = nil; retry = nil }, onRetry: retry).padding(Space.lg)
+            }
+        }
     }
 
     private func load() async {
@@ -86,8 +105,15 @@ struct NotesView: View {
                                                                   "course_id": courseFilter.map(String.init)])
             async let c: [Course] = api.get("/courses")
             (notes, courses) = try await (n, c)
+            if !loaded || retry != nil { error = nil; retry = nil }
+            loaded = true
         } catch is CancellationError {
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = loaded
+                ? "Couldn’t refresh your notes. Try again in a moment. (\(error.localizedDescription))"
+                : "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+            retry = { Task { await load() } }
+        }
     }
 
     private func create() async {
@@ -96,7 +122,10 @@ struct NotesView: View {
             let note: Note = try await api.post("/notes", NoteInput(title: "Untitled", content: "", courseId: courseFilter))
             events.dataChanged()
             selected = note.id
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t create a note. Try again in a moment. (\(error.localizedDescription))"
+            retry = { Task { await create() } }
+        }
     }
 
     private func delete(_ id: Int) async {
@@ -104,7 +133,10 @@ struct NotesView: View {
             try await api?.delete("/notes/\(id)")
             if selected == id { selected = nil }
             events.dataChanged()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t delete this note. Try again in a moment. (\(error.localizedDescription))"
+            retry = { Task { await delete(id) } }
+        }
     }
 }
 
@@ -125,37 +157,52 @@ struct NoteEditorView: View {
         VStack(alignment: .leading, spacing: 0) {
             if let binding = Binding($input) {
                 VStack(alignment: .leading, spacing: Space.sm) {
-                    TextField("Title", text: binding.title)
-                        .textFieldStyle(.plain).font(.title2.weight(.semibold))
-                    HStack {
+                    HStack(spacing: Space.md) {
+                        TextField("Title", text: binding.title)
+                            .textFieldStyle(.plain).font(.pageTitle)
+                        Text(status).font(.captionText).foregroundStyle(.secondary).fixedSize()
+                        Picker("View", selection: $preview) {
+                            Text("Edit").tag(false)
+                            Text("Preview").tag(true)
+                        }
+                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    }
+                    HStack(spacing: Space.md) {
                         Picker("Course", selection: binding.courseId) {
                             Text("No course").tag(Int?.none)
                             ForEach(courses) { Text($0.name).tag(Int?.some($0.id)) }
                         }
                         .frame(maxWidth: 240)
                         TextField("Lecture / topic", text: Binding(binding.lecture, default: "")).frame(maxWidth: 220)
-                        Spacer()
-                        Text(status).font(.caption).foregroundStyle(.secondary)
-                        Picker("", selection: $preview) {
-                            Text("Edit").tag(false)
-                            Text("Preview").tag(true)
-                        }
-                        .pickerStyle(.segmented).labelsHidden().frame(width: 130)
+                        Spacer(minLength: 0)
                     }
                 }
-                .padding()
+                .padding(Space.lg)
                 Divider()
-                if let error { ErrorBanner(message: error) { self.error = nil }.padding(.horizontal) }
+                if let error {
+                    ErrorBanner(message: error, onDismiss: { self.error = nil }, onRetry: {
+                        Task { await saveNow(input, previous: lastSaved) }
+                    })
+                    .padding(.horizontal, Space.lg).padding(.top, Space.sm)
+                }
                 if preview {
-                    ScrollView { MarkdownView(text: binding.wrappedValue.content).padding().frame(maxWidth: .infinity, alignment: .leading) }
+                    ScrollView {
+                        MarkdownView(text: binding.wrappedValue.content).padding(Space.lg)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 } else {
                     TextEditor(text: binding.content)
                         .font(.body.monospaced())
                         .scrollContentBackground(.hidden)
                         .padding(Space.sm)
+                        .accessibilityLabel("Note text")
                 }
+            } else if let error {
+                EmptyState(icon: "exclamationmark.triangle", title: "Couldn’t open this note",
+                           message: error, actionTitle: "Try Again") { Task { await load() } }
+                    .frame(maxHeight: .infinity)
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingState(text: "Opening note…").frame(maxHeight: .infinity)
             }
         }
         .task { await load() }
@@ -173,7 +220,11 @@ struct NoteEditorView: View {
             input = i
             lastSaved = i
             status = "Saved"
-        } catch { self.error = error.localizedDescription }
+            error = nil
+        } catch is CancellationError {
+        } catch {
+            self.error = "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+        }
     }
 
     private func autosave() async {
@@ -192,8 +243,12 @@ struct NoteEditorView: View {
             let _: Note = try await api.patch("/notes/\(noteId)", value)
             lastSaved = value
             status = "Saved"
+            error = nil
             events.dataChanged()
-        } catch { self.error = error.localizedDescription; status = "Not saved" }
+        } catch {
+            self.error = "Couldn’t save this note. Your text is still here; try again in a moment. (\(error.localizedDescription))"
+            status = "Not saved"
+        }
     }
 }
 
