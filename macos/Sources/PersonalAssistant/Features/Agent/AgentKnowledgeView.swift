@@ -8,6 +8,7 @@ struct AgentNotesTab: View {
     @Environment(DataEvents.self) private var events
     @Binding var selected: Int?
     @State private var notes: [AgentNote] = []
+    @State private var loaded = false
     @State private var query = ""
     @State private var category = ""
     @State private var note: AgentNote?
@@ -16,6 +17,9 @@ struct AgentNotesTab: View {
     @State private var revisions: [NoteRevision] = []
     @State private var showHistory = false
     @State private var deleting: AgentNote?
+    @State private var listError: String?
+    @State private var noteError: String?
+    @State private var error: String?
 
     var body: some View {
         HSplitView {
@@ -29,66 +33,126 @@ struct AgentNotesTab: View {
                     ForEach(Array(Set(notes.compactMap(\.category))).sorted(), id: \.self) { Text($0).tag($0) }
                 }
                 .labelsHidden()
+                if let listError {
+                    ErrorBanner(message: listError, onDismiss: { self.listError = nil }, onRetry: { Task { await loadList() } })
+                }
                 List(notes) { n in
                     VStack(alignment: .leading, spacing: Space.xxs) {
-                        Text(n.title).font(.body.weight(.medium)).lineLimit(2)
-                        Text([n.topic, n.category].compactMap { $0 }.joined(separator: " · ") + " · " + AppTime.date(n.updatedAt))
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(n.title).font(.rowTitle).lineLimit(2)
+                        Text(([n.topic, n.category].compactMap { $0 } + [AppTime.date(n.updatedAt)]).joined(separator: " · "))
+                            .font(.captionText).foregroundStyle(.secondary)
                     }
                     .selectableRow(selected == n.id) { selected = n.id }
                 }
                 .themedScroll()
+                .overlay {
+                    if !loaded {
+                        if listError == nil { LoadingState() }
+                    } else if notes.isEmpty {
+                        EmptyState(icon: "note.text", title: query.isEmpty ? "No research notes yet" : "No notes match “\(query)”",
+                                   message: query.isEmpty ? nil : "Try other words, or clear the search.")
+                    }
+                }
             }
             .padding(.horizontal, Space.md).padding(.vertical, Space.md)
             .frame(minWidth: 240, idealWidth: Layout.listColumn, maxWidth: 380)
             Group {
-                if let note { detail(note) } else {
-                    EmptyState(icon: "note.text", title: "No note selected", message: "The agent writes research notes as it works; you can add your own too.")
+                if let note {
+                    detail(note)
+                } else if let noteError {
+                    EmptyState(icon: "exclamationmark.triangle", title: "Couldn’t open this note", message: noteError,
+                               actionTitle: "Try Again") { Task { await loadNote() } }
+                } else if selected != nil {
+                    LoadingState()
+                } else {
+                    EmptyState(icon: "note.text", title: "No note selected",
+                               message: "The agent writes research notes as it works; you can add your own too.",
+                               actionTitle: "New Note") { creating = true }
                 }
             }
             .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .task(id: "\(query)|\(category)|\(events.dataVersion)") {
-            var q: [String: String?] = ["q": query]
-            if !category.isEmpty { q["category"] = category }
-            notes = (try? await api?.get("/agent/notes", query: q)) ?? []
-            if selected == nil { selected = notes.first?.id }
-        }
+        .task(id: "\(query)|\(category)|\(events.dataVersion)") { await loadList() }
         .task(id: selected) { await loadNote() }
         .sheet(isPresented: $editing) { if let note { NoteEditor(note: note) { await loadNote(); events.dataChanged() } } }
         .sheet(isPresented: $creating) { NoteEditor(note: nil) { events.dataChanged() } }
         .confirmDelete($deleting, title: { "Delete “\($0.title)”?" }, message: "The note and its history are deleted.") { n in
-            Task { try? await api?.delete("/agent/notes/\(n.id)"); selected = nil; note = nil; events.dataChanged() }
+            Task { await delete(n) }
+        }
+    }
+
+    private func loadList() async {
+        guard let api else { return }
+        var q: [String: String?] = ["q": query]
+        if !category.isEmpty { q["category"] = category }
+        do {
+            notes = try await api.get("/agent/notes", query: q)
+            loaded = true
+            listError = nil
+            if selected == nil { selected = notes.first?.id }
+        } catch is CancellationError {
+        } catch {
+            listError = "Couldn’t load the research notes. Try again in a moment. (\(error.localizedDescription))"
         }
     }
 
     private func loadNote() async {
-        guard let id = selected else { note = nil; return }
-        note = try? await api?.get("/agent/notes/\(id)")
+        guard let id = selected else { note = nil; noteError = nil; return }
+        guard let api else { return }
+        if note?.id != id { note = nil }
+        do {
+            note = try await api.get("/agent/notes/\(id)")
+            noteError = nil
+        } catch is CancellationError {
+        } catch {
+            noteError = "Try again in a moment. (\(error.localizedDescription))"
+        }
+    }
+
+    private func delete(_ n: AgentNote) async {
+        guard let api else { return }
+        do {
+            try await api.delete("/agent/notes/\(n.id)")
+            selected = nil; note = nil
+            events.dataChanged()
+        } catch {
+            self.error = "Couldn’t delete “\(n.title)”. Try again in a moment. (\(error.localizedDescription))"
+        }
+    }
+
+    private func openHistory(_ n: AgentNote) async {
+        guard let api else { return }
+        do {
+            revisions = try await api.get("/agent/notes/\(n.id)/revisions")
+            showHistory = true
+        } catch {
+            self.error = "Couldn’t load this note’s history. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 
     private func detail(_ n: AgentNote) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.lg) {
+                if let error { ErrorBanner(message: error) { self.error = nil } }
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        Text(n.title).font(.title2.weight(.semibold)).textSelection(.enabled)
+                        Text(n.title).font(.pageTitle).textSelection(.enabled).accessibilityAddTraits(.isHeader)
                         Text("Created \(AgentUI.when(n.createdAt)) · Updated \(AgentUI.when(n.updatedAt))"
-                             + (n.revisions.map { $0 > 0 ? " · \($0) earlier version\($0 == 1 ? "" : "s")" : "" } ?? ""))
-                            .font(.caption).foregroundStyle(.secondary)
+                             + (n.revisions.map { $0 > 0 ? " · \(AgentUI.count($0, "earlier version"))" : "" } ?? ""))
+                            .font(.captionText).foregroundStyle(.secondary)
                     }
                     Spacer()
                     if (n.revisions ?? 0) > 0 {
-                        Button("History") { Task { revisions = (try? await api?.get("/agent/notes/\(n.id)/revisions")) ?? []; showHistory = true } }
+                        Button("History") { Task { await openHistory(n) } }
                             .popover(isPresented: $showHistory) { history }
                     }
                     Button("Edit") { editing = true }
                     IconButton(icon: "trash", help: "Delete note", role: .destructive) { deleting = n }
                 }
                 HStack(spacing: Space.sm) {
-                    if let t = n.topic { chip(t, "tag") }
-                    if let c = n.category { chip(c, "folder") }
-                    if let p = n.project { chip(p, "briefcase") }
+                    if let t = n.topic { chip(t, "tag", "Topic") }
+                    if let c = n.category { chip(c, "folder", "Category") }
+                    if let p = n.project { chip(p, "briefcase", "Project") }
                 }
                 block("Objective", n.objective)
                 block("Summary", n.summary)
@@ -100,15 +164,19 @@ struct AgentNotesTab: View {
                 }
                 if !n.relatedTopics.isEmpty {
                     header("Related topics")
-                    Text(n.relatedTopics.joined(separator: " · ")).font(.callout)
+                    Text(n.relatedTopics.joined(separator: " · ")).font(.secondaryText)
                 }
                 if let f = n.followUps, !f.isEmpty {
                     header("Follow-up investigations")
-                    ForEach(f, id: \.self) { Label($0, systemImage: "arrow.turn.down.right").font(.callout) }
+                    ForEach(f, id: \.self) { Label($0, systemImage: "arrow.turn.down.right").font(.secondaryText) }
                 }
                 if !n.linkedNoteIds.isEmpty {
                     header("Linked notes")
-                    HStack { ForEach(n.linkedNoteIds, id: \.self) { id in Button("Note \(id)") { selected = id }.buttonStyle(.link) } }
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        ForEach(n.linkedNoteIds, id: \.self) { id in
+                            Button(notes.first { $0.id == id }?.title ?? "Note \(id)") { selected = id }.buttonStyle(.link)
+                        }
+                    }
                 }
             }
             .padding(Layout.page)
@@ -118,29 +186,29 @@ struct AgentNotesTab: View {
 
     private var history: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.md) {
-                Text("Earlier versions").font(.headline)
+            Card(title: "Earlier versions", plain: true) {
+                if revisions.isEmpty { CardEmpty(icon: "clock.arrow.circlepath", text: "No earlier versions") }
                 ForEach(revisions) { r in
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        Text("\(AgentUI.when(r.at)) · changed by \(r.by == "user" ? "you" : "the agent")").font(.caption.weight(.semibold))
+                        Text("\(AgentUI.when(r.at)) · changed by \(r.by == "user" ? "you" : "the agent")").font(.label)
                         Text((r.snapshot["summary"]?.text ?? "") + "\n" + ReplyParts.plainText(r.snapshot["findings"]?.text ?? "").prefix(600))
-                            .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                            .font(.captionText).foregroundStyle(.secondary).textSelection(.enabled)
                     }
                     Divider()
                 }
             }
-            .padding()
         }
         .frame(width: 420, height: 380)
     }
 
-    private func chip(_ t: String, _ icon: String) -> some View {
-        Label(t, systemImage: icon).font(.caption).padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
+    private func chip(_ t: String, _ icon: String, _ kind: String) -> some View {
+        Label(t, systemImage: icon).font(.captionText).padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
             .background(Capsule().fill(Theme.surfaceSecondary))
+            .accessibilityLabel("\(kind): \(t)")
     }
 
     private func header(_ t: String) -> some View {
-        Text(t).font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+        Overline(t).accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder private func block(_ title: String, _ text: String?, markdown: Bool = false) -> some View {
@@ -172,6 +240,7 @@ private struct NoteEditor: View {
     @State private var findings = ""
     @State private var conclusions = ""
     @State private var error: String?
+    @State private var saving = false
 
     var body: some View {
         Form {
@@ -183,7 +252,7 @@ private struct NoteEditor: View {
             TextField("Findings", text: $findings, axis: .vertical).lineLimit(4...14)
             TextField("Conclusions", text: $conclusions, axis: .vertical).lineLimit(2...6)
             if note != nil {
-                Text("The current version is kept in the note's history.").font(.caption).foregroundStyle(.secondary)
+                Text("The current version is kept in the note’s history.").font(.captionText).foregroundStyle(.secondary)
             }
             if let error { ErrorBanner(message: error) }
         }
@@ -193,7 +262,8 @@ private struct NoteEditor: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") { Task { await save() } }.disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button("Save") { Task { await save() } }
+                    .disabled(saving || title.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
         .onAppear {
@@ -205,6 +275,8 @@ private struct NoteEditor: View {
 
     private func save() async {
         guard let api else { return }
+        saving = true
+        defer { saving = false }
         func v(_ s: String) -> String? { s.isEmpty ? nil : s }
         struct Body: Encodable {
             let title: String; let topic: String?; let category: String?; let objective: String?
@@ -220,7 +292,9 @@ private struct NoteEditor: View {
             }
             await saved()
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t save the note. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -231,9 +305,14 @@ struct AgentReportsTab: View {
     @Environment(DataEvents.self) private var events
     @Binding var selected: Int?
     @State private var reports: [AgentReport] = []
+    @State private var loaded = false
     @State private var report: AgentReport?
     @State private var kind = ""
     @State private var deleting: AgentReport?
+    @State private var copied = false
+    @State private var listError: String?
+    @State private var reportError: String?
+    @State private var error: String?
 
     var body: some View {
         HSplitView {
@@ -245,50 +324,105 @@ struct AgentReportsTab: View {
                     Text("Weekly reports").tag("weekly")
                 }
                 .labelsHidden()
+                if let listError {
+                    ErrorBanner(message: listError, onDismiss: { self.listError = nil }, onRetry: { Task { await loadList() } })
+                }
                 List(reports) { r in
                     VStack(alignment: .leading, spacing: Space.xxs) {
-                        Text(r.title).font(.body.weight(.medium)).lineLimit(2)
+                        Text(r.title).font(.rowTitle).lineLimit(2)
                         Text(AgentUI.when(r.createdAt) + (r.outcome.map { " · \($0.prefix(60))" } ?? ""))
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            .font(.captionText).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .selectableRow(selected == r.id) { selected = r.id }
                 }
                 .themedScroll()
+                .overlay {
+                    if !loaded {
+                        if listError == nil { LoadingState() }
+                    } else if reports.isEmpty {
+                        EmptyState(icon: "doc.text.magnifyingglass", title: kind.isEmpty ? "No reports yet" : "No reports of this kind",
+                                   message: kind.isEmpty ? nil : "Choose All reports to see the others.")
+                    }
+                }
             }
             .padding(.horizontal, Space.md).padding(.vertical, Space.md)
             .frame(minWidth: 240, idealWidth: Layout.listColumn, maxWidth: 380)
             Group {
-                if let report { detail(report) } else {
-                    EmptyState(icon: "doc.text.magnifyingglass", title: "No report selected", message: "Reports are written automatically after substantial tasks.")
+                if let report {
+                    detail(report)
+                } else if let reportError {
+                    EmptyState(icon: "exclamationmark.triangle", title: "Couldn’t open this report", message: reportError,
+                               actionTitle: "Try Again") { Task { await loadReport() } }
+                } else if selected != nil {
+                    LoadingState()
+                } else {
+                    EmptyState(icon: "doc.text.magnifyingglass", title: "No report selected",
+                               message: "Reports are written automatically after substantial tasks.")
                 }
             }
             .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .task(id: "\(kind)|\(events.dataVersion)") {
-            reports = (try? await api?.get("/agent/reports", query: kind.isEmpty ? [:] : ["kind": kind])) ?? []
-            if selected == nil { selected = reports.first?.id }
-        }
-        .task(id: selected) {
-            guard let id = selected else { report = nil; return }
-            report = try? await api?.get("/agent/reports/\(id)")
-        }
+        .task(id: "\(kind)|\(events.dataVersion)") { await loadList() }
+        .task(id: selected) { copied = false; await loadReport() }
         .confirmDelete($deleting, title: { "Delete “\($0.title)”?" }, message: "The task and its journal stay.") { r in
-            Task { try? await api?.delete("/agent/reports/\(r.id)"); selected = nil; events.dataChanged() }
+            Task { await delete(r) }
+        }
+    }
+
+    private func loadList() async {
+        guard let api else { return }
+        do {
+            reports = try await api.get("/agent/reports", query: kind.isEmpty ? [:] : ["kind": kind])
+            loaded = true
+            listError = nil
+            if selected == nil { selected = reports.first?.id }
+        } catch is CancellationError {
+        } catch {
+            listError = "Couldn’t load the reports. Try again in a moment. (\(error.localizedDescription))"
+        }
+    }
+
+    private func loadReport() async {
+        guard let id = selected else { report = nil; reportError = nil; return }
+        guard let api else { return }
+        if report?.id != id { report = nil }
+        do {
+            report = try await api.get("/agent/reports/\(id)")
+            reportError = nil
+        } catch is CancellationError {
+        } catch {
+            reportError = "Try again in a moment. (\(error.localizedDescription))"
+        }
+    }
+
+    private func delete(_ r: AgentReport) async {
+        guard let api else { return }
+        do {
+            try await api.delete("/agent/reports/\(r.id)")
+            selected = nil
+            events.dataChanged()
+        } catch {
+            self.error = "Couldn’t delete “\(r.title)”. Try again in a moment. (\(error.localizedDescription))"
         }
     }
 
     private func detail(_ r: AgentReport) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.lg) {
-                HStack {
+                if let error { ErrorBanner(message: error) { self.error = nil } }
+                HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        Text(r.title).font(.title2.weight(.semibold)).textSelection(.enabled)
-                        Text(AgentUI.when(r.createdAt)).font(.caption).foregroundStyle(.secondary)
+                        Text(r.title).font(.pageTitle).textSelection(.enabled).accessibilityAddTraits(.isHeader)
+                        Text(AgentUI.when(r.createdAt)).font(.captionText).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Copy") {
+                    Button {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(markdown(r), forType: .string)
+                        copied = true
+                        AccessibilityNotification.Announcement("Report copied").post()
+                    } label: {
+                        Label(copied ? "Copied" : "Copy as Markdown", systemImage: copied ? "checkmark" : "doc.on.doc")
                     }
                     IconButton(icon: "trash", help: "Delete report", role: .destructive) { deleting = r }
                 }
@@ -301,9 +435,10 @@ struct AgentReportsTab: View {
                     ForEach(Array(a.enumerated()), id: \.offset) { _, x in
                         HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                             StatusPill(status: x.status ?? "ok")
-                            Text(x.tool ?? "").font(.caption.monospaced())
-                            Text(x.purpose ?? x.summary ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            Text(x.tool ?? "").font(.captionText.monospaced())
+                            Text(x.purpose ?? x.summary ?? "").font(.captionText).foregroundStyle(.secondary).lineLimit(2)
                         }
+                        .accessibilityElement(children: .combine)
                     }
                 }
                 if let s = r.sources, !s.isEmpty {
@@ -322,7 +457,7 @@ struct AgentReportsTab: View {
                 if let e = r.errors, !e.isEmpty { part("7. Errors and limitations", e.map { "• \($0)" }.joined(separator: "\n")) }
                 if let n = r.nextSteps, !n.isEmpty { part("8. Next steps", n.map { "• \($0)" }.joined(separator: "\n")) }
                 Text("Actions, sources and errors come from what the agent actually did; findings and outcome are its own words.")
-                    .font(.caption2).foregroundStyle(.tertiary)
+                    .font(.smallText).foregroundStyle(Theme.textMuted)
             }
             .padding(Layout.page)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -330,7 +465,7 @@ struct AgentReportsTab: View {
     }
 
     private func sectionTitle(_ t: String) -> some View {
-        Text(t).font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+        Overline(t).accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder private func part(_ title: String, _ text: String?) -> some View {
@@ -360,31 +495,46 @@ struct AgentDiscoveriesTab: View {
     @Environment(\.api) private var api
     @Environment(DataEvents.self) private var events
     @State private var items: [AgentDiscovery] = []
+    @State private var loaded = false
     @State private var onlySaved = false
     @State private var error: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Layout.gap) {
-                HStack {
-                    Toggle("Saved only", isOn: $onlySaved).toggleStyle(.switch).controlSize(.small)
-                    Spacer()
-                    Text("Only discoveries scoring above your threshold are kept (Settings → Agent → Discovery).")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                if let error { ErrorBanner(message: error) { self.error = nil } }
-                if items.isEmpty {
-                    EmptyState(icon: "sparkle.magnifyingglass", title: "No discoveries yet", message: "The agent explores your interests on its schedule (needs the AI running).")
-                        .padding(.top, Space.xxl)
-                }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 380), spacing: Layout.gap, alignment: .top)], spacing: Layout.gap) {
-                    ForEach(items) { d in card(d) }
+        PageScroll {
+            HStack(alignment: .firstTextBaseline, spacing: Space.md) {
+                Toggle("Saved only", isOn: $onlySaved).toggleStyle(.switch).controlSize(.small)
+                Spacer()
+                Text("Only discoveries scoring above your threshold are kept (Settings → Agent → Discovery).")
+                    .font(.captionText).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+            }
+            if let error { ErrorBanner(message: error, onDismiss: { self.error = nil }, onRetry: { Task { await load() } }) }
+            if !loaded {
+                if error == nil { LoadingState() }
+            } else if items.isEmpty {
+                if onlySaved {
+                    EmptyState(icon: "bookmark", title: "No saved discoveries",
+                               message: "Save a discovery to keep it here.")
+                } else {
+                    EmptyState(icon: "sparkle.magnifyingglass", title: "No discoveries yet",
+                               message: "The agent explores your interests on its schedule (needs the AI running).")
                 }
             }
-            .padding(Layout.page)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 380), spacing: Layout.gap, alignment: .top)], spacing: Layout.gap) {
+                ForEach(items) { d in card(d) }
+            }
         }
-        .task(id: "\(onlySaved)|\(events.dataVersion)") {
-            items = (try? await api?.get("/agent/discoveries", query: onlySaved ? ["saved": "true"] : [:])) ?? []
+        .task(id: "\(onlySaved)|\(events.dataVersion)") { await load() }
+    }
+
+    private func load() async {
+        guard let api else { return }
+        do {
+            items = try await api.get("/agent/discoveries", query: onlySaved ? ["saved": "true"] : [:])
+            loaded = true
+            error = nil
+        } catch is CancellationError {
+        } catch {
+            self.error = "Couldn’t load the discoveries. Try again in a moment. (\(error.localizedDescription))"
         }
     }
 
@@ -392,18 +542,18 @@ struct AgentDiscoveriesTab: View {
         Card(fillHeight: true) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    Text(d.topic).font(.headline)
+                    Text(d.topic).font(.cardTitle).accessibilityAddTraits(.isHeader)
                     Text([d.interest, AppTime.date(d.createdAt, year: true)].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.captionText).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("\(d.score)/10").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    .help("The agent's own quality/relevance score")
+                Text("Score \(d.score)/10").font(.captionText.weight(.semibold)).foregroundStyle(.secondary)
+                    .accessibilityLabel("Agent’s score: \(d.score) of 10")
             }
-            Text(d.description).font(.callout).fixedSize(horizontal: false, vertical: true)
-            if let w = d.why { Label(w, systemImage: "lightbulb").font(.caption).foregroundStyle(.secondary) }
+            Text(d.description).font(.secondaryText).fixedSize(horizontal: false, vertical: true)
+            if let w = d.why { Label(w, systemImage: "lightbulb").font(.captionText).foregroundStyle(.secondary) }
             if !d.relatedTopics.isEmpty {
-                Text("Related: " + d.relatedTopics.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                Text("Related: " + d.relatedTopics.joined(separator: " · ")).font(.captionText).foregroundStyle(.secondary)
             }
             SourceLinks(sources: d.sources)
             Spacer(minLength: 0)
@@ -411,29 +561,38 @@ struct AgentDiscoveriesTab: View {
                 Button { Task { await patch(d, saved: !d.saved) } } label: {
                     Label(d.saved ? "Saved" : "Save", systemImage: d.saved ? "bookmark.fill" : "bookmark")
                 }
+                .accessibilityValue(d.saved ? "Saved" : "Not saved")
                 if d.deeperTaskId == nil {
-                    Button { Task { await deeper(d) } } label: { Label("Research deeper", systemImage: "magnifyingglass") }
+                    Button { Task { await deeper(d) } } label: { Label("Research Deeper", systemImage: "magnifyingglass") }
                 } else {
-                    Label("Deeper research started", systemImage: "checkmark").font(.caption).foregroundStyle(.secondary)
+                    Label("Deeper research started", systemImage: "checkmark").font(.captionText).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button { Task { await patch(d, dismissed: true) } } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.borderless).help("Not interested")
+                IconButton(icon: "xmark", help: "Not interested") { Task { await patch(d, dismissed: true) } }
             }
         }
     }
 
     private func patch(_ d: AgentDiscovery, saved: Bool? = nil, dismissed: Bool? = nil) async {
+        guard let api else { return }
         struct Body: Encodable { let saved: Bool?; let dismissed: Bool? }
-        let _: AgentDiscovery? = try? await api?.patch("/agent/discoveries/\(d.id)", Body(saved: saved, dismissed: dismissed))
-        events.dataChanged()
+        do {
+            let _: AgentDiscovery = try await api.patch("/agent/discoveries/\(d.id)", Body(saved: saved, dismissed: dismissed))
+            events.dataChanged()
+        } catch {
+            let what = dismissed == true ? "hide" : saved == true ? "save" : "unsave"
+            self.error = "Couldn’t \(what) “\(d.topic)”. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 
     private func deeper(_ d: AgentDiscovery) async {
+        guard let api else { return }
         do {
-            let _: AgentTask = try await api!.post("/agent/discoveries/\(d.id)/research", [String: String]())
+            let _: AgentTask = try await api.post("/agent/discoveries/\(d.id)/research", [String: String]())
             events.dataChanged()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t start deeper research on “\(d.topic)”. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -448,6 +607,7 @@ struct AgentMemoryTab: View {
     @State private var editing: AgentMemory?
     @State private var adding = false
     @State private var deleting: AgentMemory?
+    @State private var error: String?
 
     static let order = ["preference", "objective", "project", "research", "knowledge", "decision", "agent_task", "observation"]
 
@@ -455,33 +615,39 @@ struct AgentMemoryTab: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack {
                 Picker("Category", selection: $category) {
-                    Text("All").tag("")
+                    Text("All categories").tag("")
                     ForEach(Self.order, id: \.self) { Text(label($0)).tag($0) }
                 }
                 .labelsHidden().fixedSize()
-                TextField("Search memory", text: $query).textFieldStyle(.roundedBorder).frame(width: 220)
+                SearchField(prompt: "Search memory", text: $query).frame(minWidth: 140, maxWidth: 220)
                 Spacer()
                 Button { adding = true } label: { Label("Add Memory", systemImage: "plus") }
             }
             .padding(.horizontal, Layout.page).padding(.top, Space.md)
+            if let error {
+                ErrorBanner(message: error, onDismiss: { self.error = nil }, onRetry: { Task { await load() } })
+                    .padding(.horizontal, Layout.page)
+            }
             List {
                 ForEach(list?.items ?? []) { m in
                     HStack(alignment: .top, spacing: Space.md) {
-                        Text(label(m.category)).font(.caption).foregroundStyle(.secondary).frame(width: 120, alignment: .leading)
+                        Text(label(m.category)).font(.captionText).foregroundStyle(.secondary).frame(width: 120, alignment: .leading)
                         VStack(alignment: .leading, spacing: Space.xxs) {
                             Text(m.content).textSelection(.enabled)
                             Text([m.source.map { "from \($0)" }, "used \(m.useCount)×",
                                   "updated \(AppTime.date(m.updatedAt))"].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption2).foregroundStyle(.tertiary)
+                                .font(.smallText).foregroundStyle(Theme.textMuted)
                         }
                         Spacer()
-                        HStack(spacing: 1) {
+                        HStack(spacing: Space.xxs) {
                             ForEach(1...5, id: \.self) { i in
-                                Image(systemName: i <= m.importance ? "star.fill" : "star").font(.caption2)
-                                    .foregroundStyle(i <= m.importance ? Theme.warning : Theme.textMuted)
+                                Image(systemName: i <= m.importance ? "star.fill" : "star").font(.smallText)
+                                    .foregroundStyle(i <= m.importance ? Theme.accent : Theme.textMuted)
                             }
                         }
-                        .help("Importance")
+                        .help("Importance: \(m.importance) of 5")
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Importance: \(m.importance) of 5")
                         IconButton(icon: "pencil", help: "Edit memory") { editing = m }
                         IconButton(icon: "trash", help: "Delete memory", role: .destructive) { deleting = m }
                     }
@@ -490,16 +656,24 @@ struct AgentMemoryTab: View {
             }
             .themedScroll()
             .overlay {
-                if list?.items.isEmpty == true {
-                    EmptyState(icon: "brain", title: "Nothing remembered yet", message: "The agent saves only lasting facts, decisions and findings — not every message.")
+                if list == nil {
+                    if error == nil { LoadingState() }
+                } else if list?.items.isEmpty == true {
+                    if query.isEmpty && category.isEmpty {
+                        EmptyState(icon: "brain", title: "Nothing remembered yet",
+                                   message: "The agent saves only lasting facts, decisions and findings — not every message.")
+                    } else {
+                        EmptyState(icon: "brain", title: "No memories match",
+                                   message: "Try other words, or choose All categories.")
+                    }
                 }
             }
         }
         .task(id: "\(category)|\(query)|\(events.dataVersion)") { await load() }
         .sheet(item: $editing) { m in MemoryEditor(memory: m) { await load() } }
         .sheet(isPresented: $adding) { MemoryEditor(memory: nil) { await load() } }
-        .confirmDelete($deleting, title: { _ in "Forget this?" }, message: "The agent and the assistant won't use it any more.") { m in
-            Task { try? await api?.delete("/agent/memory/\(m.id)"); await load() }
+        .confirmDelete($deleting, title: { _ in "Forget this memory?" }, message: "The agent and the assistant won’t use it any more.") { m in
+            Task { await delete(m) }
         }
     }
 
@@ -510,9 +684,26 @@ struct AgentMemoryTab: View {
     }
 
     private func load() async {
+        guard let api else { return }
         var q: [String: String?] = ["q": query]
         if !category.isEmpty { q["category"] = category }
-        list = try? await api?.get("/agent/memory", query: q)
+        do {
+            list = try await api.get("/agent/memory", query: q)
+            error = nil
+        } catch is CancellationError {
+        } catch {
+            self.error = "Couldn’t load the agent’s memory. Try again in a moment. (\(error.localizedDescription))"
+        }
+    }
+
+    private func delete(_ m: AgentMemory) async {
+        guard let api else { return }
+        do {
+            try await api.delete("/agent/memory/\(m.id)")
+            await load()
+        } catch {
+            self.error = "Couldn’t forget that memory. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -525,6 +716,7 @@ private struct MemoryEditor: View {
     @State private var category = "knowledge"
     @State private var importance = 3
     @State private var error: String?
+    @State private var saving = false
 
     var body: some View {
         Form {
@@ -541,7 +733,8 @@ private struct MemoryEditor: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") { Task { await save() } }.disabled(content.trimmingCharacters(in: .whitespaces).count < 3)
+                Button("Save") { Task { await save() } }
+                    .disabled(saving || content.trimmingCharacters(in: .whitespaces).count < 3)
             }
         }
         .onAppear {
@@ -551,6 +744,8 @@ private struct MemoryEditor: View {
 
     private func save() async {
         guard let api else { return }
+        saving = true
+        defer { saving = false }
         struct Body: Encodable { let content: String; let category: String; let importance: Int }
         let b = Body(content: content, category: category, importance: importance)
         do {
@@ -561,6 +756,8 @@ private struct MemoryEditor: View {
             }
             await saved()
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t save the memory. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 }

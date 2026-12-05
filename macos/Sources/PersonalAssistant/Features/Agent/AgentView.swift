@@ -14,6 +14,7 @@ struct AgentView: View {
     @State private var newTask = false
     @State private var search = ""
     @State private var results: AgentSearchResults?
+    @State private var searchError: String?
     @State private var openTask: AgentTask?
     @State private var openReport: Int?
     @State private var openNote: Int?
@@ -23,16 +24,22 @@ struct AgentView: View {
             PageActions {
                 PageTabs(selection: $tab, tabs: Tab.allCases, label: "Agent section")
             } trailing: {
+                // Flexible, so the row still fits next to seven tabs in a narrow (960 pt) window.
                 SearchField(prompt: "Search journal, notes, reports…", text: $search) { Task { await runSearch() } }
-                    .frame(width: 240)
+                    .frame(minWidth: 140, maxWidth: 240)
                 Button { newTask = true } label: { Label("New Task", systemImage: "plus") }
                     .primaryAction()
                     .keyboardShortcut("t", modifiers: [.command, .shift])
-                    .help("Give the agent a task (⇧⌘T)")
+                    .help("New Task (⇧⌘T)")
+            }
+            if let searchError, !search.isEmpty {
+                ErrorBanner(message: searchError, onDismiss: { self.searchError = nil },
+                            onRetry: { Task { await runSearch() } })
+                    .padding(.horizontal, Layout.page).padding(.bottom, Space.sm)
             }
             Group {
                 if let results, !search.isEmpty {
-                    AgentSearchView(results: results, openTask: { openTask = $0 }, openReport: { openReport = $0 },
+                    AgentSearchView(query: search, results: results, openTask: { openTask = $0 }, openReport: { openReport = $0 },
                                     openNote: { openNote = $0; tab = .notes; self.search = ""; self.results = nil })
                 } else {
                     switch tab {
@@ -49,7 +56,7 @@ struct AgentView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .navigationTitle("Agent")
-        .onChange(of: search) { if search.isEmpty { results = nil } }
+        .onChange(of: search) { if search.isEmpty { results = nil; searchError = nil } }
         .onChange(of: openReport) { if openReport != nil, tab != .reports, search.isEmpty { tab = .reports } }
         .sheet(isPresented: $newTask) { NewAgentTaskSheet { openTask = $0 } }
         .sheet(item: $openTask) { t in
@@ -59,8 +66,14 @@ struct AgentView: View {
     }
 
     private func runSearch() async {
-        guard search.trimmingCharacters(in: .whitespaces).count >= 2 else { results = nil; return }
-        results = try? await api?.get("/agent/search", query: ["q": search])
+        guard search.trimmingCharacters(in: .whitespaces).count >= 2 else { results = nil; searchError = nil; return }
+        do {
+            results = try await api?.get("/agent/search", query: ["q": search])
+            searchError = nil
+        } catch is CancellationError {
+        } catch {
+            searchError = "Couldn’t search the agent’s records. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 
     private func open(taskId: Int) async {
@@ -73,13 +86,13 @@ struct AgentView: View {
 enum AgentUI {
     static func statusColor(_ s: String) -> Color {
         switch s {
-        case "running", "in_progress": .accentColor
-        case "queued": .secondary
+        case "running", "in_progress": Theme.accent
+        case "queued": Theme.textSecondary
         case "waiting_approval", "awaiting_approval", "paused": Theme.warning
         case "completed", "ok", "approved": Theme.success
         case "failed", "error": Theme.danger
         case "canceled", "rejected", "denied", "attempted", "expired", "limit": Theme.textMuted
-        default: .secondary
+        default: Theme.textSecondary
         }
     }
 
@@ -92,6 +105,14 @@ enum AgentUI {
         case "denied": "Not allowed"
         default: s.replacingOccurrences(of: "_", with: " ").capitalized
         }
+    }
+
+    /// Statuses that went as planned; everything else is worth a visible label, not only a coloured dot.
+    static func isRoutine(_ s: String) -> Bool { ["completed", "ok", "approved"].contains(s) }
+
+    /// "1 task", "3 tasks": English plural rules from the system (inflection), not a hand-made "s".
+    static func count(_ n: Int, _ noun: String) -> String {
+        String(AttributedString(localized: "^[\(n) \(noun)](inflect: true)").characters)
     }
 
     static func categoryIcon(_ c: String) -> String {
@@ -147,21 +168,21 @@ struct SourceLinks: View {
             ForEach(Array(sources.enumerated()), id: \.offset) { _, s in
                 if let u = s.url, let url = URL(string: u) {
                     HStack(spacing: Space.xs) {
+                        let title = s.title?.isEmpty == false ? s.title! : u
                         Link(destination: url) {
-                            Label(s.title?.isEmpty == false ? s.title! : u, systemImage: "link")
-                                .lineLimit(1).truncationMode(.middle)
+                            Label(title, systemImage: "link").lineLimit(1).truncationMode(.middle)
                         }
+                        .help(title)
                         if s.unverified == true {
-                            Text("not opened by the agent").font(.caption2).foregroundStyle(Theme.warning)
-                                .help("The agent cited this link but never actually opened it")
+                            Text("cited, but not opened by the agent").font(.smallText).foregroundStyle(Theme.warning)
                         }
                     }
                 } else if let p = s.path ?? s.title {
-                    Label(p, systemImage: "doc").lineLimit(1).truncationMode(.middle)
+                    Label(p, systemImage: "doc").lineLimit(1).truncationMode(.middle).help(p)
                 }
             }
         }
-        .font(.caption)
+        .font(.captionText)
     }
 }
 
@@ -179,75 +200,28 @@ private struct AgentOverviewTab: View {
     @State private var recent: [AgentTask] = []
     @State private var today: [JournalEntry] = []
     @State private var discoveries: [AgentDiscovery] = []
+    @State private var loaded = false
     @State private var error: String?
+
+    private static let timelineLimit = 8
+    private static let discoveryLimit = 3
 
     var body: some View {
         PageScroll {
-                if let error { ErrorBanner(message: error) { self.error = nil } }
-                statusCard
-                if !approvals.isEmpty { approvalsCard }
-                if let s = status, !s.active.isEmpty {
-                    Card(title: "Active tasks", icon: "bolt.horizontal") {
-                        ForEach(s.active) { t in ActiveTaskRow(task: t, open: { openTask(t) }) { await load() } }
+            if !loaded {
+                // Nothing loaded yet: no cards, so none of them can claim "no tasks" or "nothing yet today".
+                Card {
+                    if let error {
+                        EmptyState(icon: "exclamationmark.triangle", title: "Couldn’t load the agent",
+                                   message: error, actionTitle: "Try Again") { Task { await load() } }
+                    } else {
+                        LoadingState()
                     }
                 }
-                HStack(alignment: .top, spacing: Layout.gap) {
-                    Card(title: "Recent tasks", icon: "clock.arrow.circlepath", fillHeight: true,
-                         actionTitle: "All", action: { showTab(.tasks) }) {
-                        if recent.isEmpty { Text("No finished tasks yet.").foregroundStyle(.secondary).font(.callout) }
-                        ForEach(recent.prefix(6)) { t in
-                            Button { openTask(t) } label: {
-                                HStack {
-                                    StatusPill(status: t.status)
-                                    Text(t.title).lineLimit(1)
-                                    Spacer()
-                                    Text(AgentUI.when(t.finishedAt ?? t.createdAt)).font(.caption).foregroundStyle(.secondary)
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    Card(title: "Today's timeline", icon: "timeline.selection", fillHeight: true,
-                         actionTitle: "Journal", action: { showTab(.journal) }) {
-                        if today.isEmpty { Text("Nothing yet today.").foregroundStyle(.secondary).font(.callout) }
-                        ForEach(today.suffix(8)) { e in
-                            HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
-                                Text(AppTime.time(e.at)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                    .frame(width: 62, alignment: .trailing)
-                                Circle().fill(AgentUI.statusColor(e.status)).frame(width: 6, height: 6)
-                                Text(e.action).font(.callout).lineLimit(1)
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                if !discoveries.isEmpty {
-                    Card(title: "Recently discovered", icon: "sparkle.magnifyingglass", actionTitle: "All",
-                         action: { showTab(.discoveries) }) {
-                        ForEach(discoveries.prefix(3)) { d in
-                            VStack(alignment: .leading, spacing: Space.xxs) {
-                                Text(d.topic).font(.subheadline.weight(.semibold))
-                                Text(d.description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                            }
-                        }
-                    }
-                }
-                if let s = status, !s.nextSchedules.isEmpty {
-                    Card(title: "Coming up", icon: "calendar.badge.clock") {
-                        ForEach(s.nextSchedules) { sc in
-                            HStack {
-                                Text(sc.name)
-                                Spacer()
-                                if let n = sc.nextRunAt { Text(AgentUI.when(n)).font(.caption).foregroundStyle(.secondary) }
-                            }
-                        }
-                        Text("Background work runs while sudoAI is open or in the menu bar, and the Mac is awake.")
-                            .font(.caption).foregroundStyle(Theme.textMuted)
-                    }
-                }
+            } else {
+                if let error { ErrorBanner(message: error, onDismiss: { self.error = nil }, onRetry: { Task { await load() } }) }
+                cards
+            }
         }
         .task(id: events.dataVersion) { await load() }
         .task {  // live: real state from the backend every few seconds while this page is open
@@ -258,6 +232,86 @@ private struct AgentOverviewTab: View {
         }
     }
 
+    @ViewBuilder private var cards: some View {
+        statusCard
+        if !approvals.isEmpty { approvalsCard }
+        if let s = status, !s.active.isEmpty {
+            Card(title: "Active tasks", icon: "bolt.horizontal") {
+                ForEach(s.active) { t in ActiveTaskRow(task: t, open: { openTask(t) }) { await load() } }
+            }
+        }
+        AdaptiveColumns(minColumnWidth: 300) {
+            Card(title: "Recent tasks", icon: "clock.arrow.circlepath", fillHeight: true,
+                 actionTitle: "All", action: { showTab(.tasks) }) {
+                if recent.isEmpty { CardEmpty(icon: "tray", text: "No finished tasks yet") }
+                ForEach(recent.prefix(6)) { t in
+                    Button { openTask(t) } label: {
+                        HStack {
+                            StatusPill(status: t.status)
+                            Text(t.title).lineLimit(1)
+                            Spacer()
+                            Text(AgentUI.when(t.finishedAt ?? t.createdAt)).font(.captionText).foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Card(title: "Today’s timeline", icon: "timeline.selection", fillHeight: true,
+                 actionTitle: "Journal", action: { showTab(.journal) }) {
+                if today.isEmpty { CardEmpty(icon: "book.closed", text: "Nothing yet today") }
+                ForEach(today.suffix(Self.timelineLimit)) { e in timelineRow(e) }
+                if today.count > Self.timelineLimit {
+                    Text("\(today.count - Self.timelineLimit) earlier in Journal")
+                        .font(.captionText).foregroundStyle(Theme.textMuted)
+                }
+            }
+        }
+        if !discoveries.isEmpty {
+            Card(title: "Recently discovered", icon: "sparkle.magnifyingglass", actionTitle: "All",
+                 action: { showTab(.discoveries) }) {
+                ForEach(discoveries.prefix(Self.discoveryLimit)) { d in
+                    VStack(alignment: .leading, spacing: Space.xxs) {
+                        Text(d.topic).font(.label)
+                        Text(d.description).font(.captionText).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                if discoveries.count > Self.discoveryLimit {
+                    Text("\(discoveries.count - Self.discoveryLimit) more in Discoveries")
+                        .font(.captionText).foregroundStyle(Theme.textMuted)
+                }
+            }
+        }
+        if let s = status, !s.nextSchedules.isEmpty {
+            Card(title: "Coming up", icon: "calendar.badge.clock") {
+                ForEach(s.nextSchedules) { sc in
+                    HStack {
+                        Text(sc.name)
+                        Spacer()
+                        if let n = sc.nextRunAt { Text(AgentUI.when(n)).font(.captionText).foregroundStyle(.secondary) }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                Text("Background work runs while sudoAI is open or in the menu bar, and the Mac is awake.")
+                    .font(.captionText).foregroundStyle(Theme.textMuted)
+            }
+        }
+    }
+
+    /// One journal line. The dot's colour is backed by a status label whenever something didn't go as planned.
+    private func timelineRow(_ e: JournalEntry) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+            Text(AppTime.time(e.at)).font(.captionText.monospacedDigit()).foregroundStyle(.secondary)
+                .frame(width: 62, alignment: .trailing)
+            Circle().fill(AgentUI.statusColor(e.status)).frame(width: 6, height: 6)
+            Text(e.action).font(.secondaryText).lineLimit(1)
+            if !AgentUI.isRoutine(e.status) { StatusPill(status: e.status) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(AppTime.time(e.at)), \(e.action), \(AgentUI.statusLabel(e.status))")
+    }
+
     private var statusCard: some View {
         Card {
             HStack(spacing: Space.lg) {
@@ -266,28 +320,32 @@ private struct AgentOverviewTab: View {
                     Image(systemName: stateIcon).font(.title3).foregroundStyle(stateColor)
                         .symbolEffect(.pulse, options: .repeating, isActive: status?.state == "working" && !reduceMotion)
                 }
+                .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    Text(stateTitle).font(.headline)
-                    Text(stateDetail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(stateTitle).font(.cardTitle)
+                    Text(stateDetail).font(.captionText).foregroundStyle(.secondary).lineLimit(2)
                 }
+                .accessibilityElement(children: .combine)
                 Spacer()
                 if let s = status {
                     VStack(alignment: .trailing, spacing: Space.xs) {
-                        Text("\(s.mode.capitalized) mode").font(.subheadline.weight(.medium))
-                        Text("\(s.actionsToday) actions today").font(.caption).foregroundStyle(.secondary)
+                        Text("\(s.mode.capitalized) mode").font(.label)
+                        Text("\(AgentUI.count(s.actionsToday, "action")) today").font(.captionText).foregroundStyle(.secondary)
                     }
+                    .accessibilityElement(children: .combine)
                 }
             }
             if let p = status?.currentPage, let u = p.url {
                 Label("\(p.label ?? "Reading"): \(u)", systemImage: "globe")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    .font(.captionText).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    .help(u)
             }
         }
     }
 
     private var stateColor: Color {
         switch status?.state {
-        case "working": .accentColor
+        case "working": Theme.accent
         case "waiting": Theme.warning
         case "off": Theme.textMuted
         default: Theme.success
@@ -317,7 +375,7 @@ private struct AgentOverviewTab: View {
             return "\(running.title) — \(running.currentAction ?? "working")"
         }
         let queued = s.counts["queued"] ?? 0
-        return queued > 0 ? "\(queued) task\(queued == 1 ? "" : "s") queued" : "Ready for a task. Background research runs on its schedule."
+        return queued > 0 ? "\(AgentUI.count(queued, "task")) queued" : "Ready for a task. Background research runs on its schedule."
     }
 
     private var approvalsCard: some View {
@@ -328,6 +386,8 @@ private struct AgentOverviewTab: View {
 
     private func load(light: Bool = false) async {
         guard let api else { return }
+        // Until everything has loaded once, every poll is a full load (so the page can leave its loading state).
+        let light = light && loaded
         do {
             // All at once rather than one after another; only what changed is assigned (no redraw otherwise).
             async let s: AgentStatus = api.get("/agent/status")
@@ -344,9 +404,15 @@ private struct AgentOverviewTab: View {
             Optional.update(&status, sv)
             Array.update(&approvals, av)
             Array.update(&today, jv)
+            if !loaded { loaded = true }
             if error != nil { error = nil }
         } catch is CancellationError {
-        } catch { if !light { self.error = error.localizedDescription } }
+        } catch {
+            guard !light else { return }  // a missed poll isn't worth a banner; the next one tries again
+            self.error = loaded
+                ? "Couldn’t refresh the agent; showing what loaded earlier. (\(error.localizedDescription))"
+                : "sudoAI’s backend didn’t answer. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -354,36 +420,48 @@ struct ApprovalRow: View {
     @Environment(\.api) private var api
     let approval: AgentApproval
     var changed: () async -> Void
-    @State private var busy = false
+    /// The decision being sent: true = approve, false = reject.
+    @State private var deciding: Bool?
+    @State private var lastChoice = true
     @State private var error: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(alignment: .top) {
-                Image(systemName: "hand.raised.fill").foregroundStyle(Theme.warning)
+                Image(systemName: "hand.raised.fill").foregroundStyle(Theme.warning).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    Text(approval.summary).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                    Text(approval.summary).font(.secondaryText.weight(.medium)).fixedSize(horizontal: false, vertical: true)
                     Text("\(approval.categoryLabel) · \(approval.taskTitle ?? "Agent task") · \(AgentUI.when(approval.createdAt))")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.captionText).foregroundStyle(.secondary)
                 }
+                .accessibilityElement(children: .combine)
                 Spacer()
-                Button("Reject") { Task { await decide(false) } }.disabled(busy)
-                Button("Approve") { Task { await decide(true) } }.primaryAction().disabled(busy)
+                Button { Task { await decide(false) } } label: { LoadingLabel(title: "Reject", loading: deciding == false) }
+                    .disabled(deciding != nil)
+                Button { Task { await decide(true) } } label: { LoadingLabel(title: "Approve", loading: deciding == true) }
+                    .primaryAction().disabled(deciding != nil)
             }
-            if let error { ErrorBanner(message: error) { self.error = nil } }
+            if let error {
+                ErrorBanner(message: error, onDismiss: { self.error = nil }, onRetry: { Task { await decide(lastChoice) } })
+            }
         }
         .padding(Space.md)
-        .background(RoundedRectangle(cornerRadius: Layout.smallRadius).fill(Theme.warning.opacity(0.08)))
+        .tintedPanel(Theme.warning, radius: Radius.md)
     }
 
     private func decide(_ ok: Bool) async {
-        busy = true
-        defer { busy = false }
+        guard let api else { return }
+        deciding = ok
+        lastChoice = ok
+        defer { deciding = nil }
         struct Body: Encodable { let approve: Bool }
         do {
-            let _: AgentApproval = try await api!.post("/agent/approvals/\(approval.id)", Body(approve: ok))
+            let _: AgentApproval = try await api.post("/agent/approvals/\(approval.id)", Body(approve: ok))
+            error = nil
             await changed()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t \(ok ? "approve" : "reject") this request. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -392,23 +470,26 @@ struct ActiveTaskRow: View {
     let task: AgentTask
     var open: () -> Void
     var changed: () async -> Void
+    @State private var error: String?
+    @State private var lastAction = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(alignment: .firstTextBaseline) {
                 StatusPill(status: task.status)
-                Button(action: open) { Text(task.title).font(.headline).lineLimit(1) }.buttonStyle(.plain)
-                Text(AgentUI.kindLabel(task.kind)).font(.caption).foregroundStyle(.secondary)
+                Button(action: open) { Text(task.title).font(.cardTitle).lineLimit(1) }.buttonStyle(.plain)
+                    .help(task.title)
+                Text(AgentUI.kindLabel(task.kind)).font(.captionText).foregroundStyle(.secondary)
                 Spacer()
                 controls
             }
-            Text(task.objective).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            Text(task.objective).font(.captionText).foregroundStyle(.secondary).lineLimit(2)
             if let a = task.currentAction {
                 Label(a, systemImage: task.status == "running" ? "arrow.triangle.2.circlepath" : "info.circle")
-                    .font(.callout).lineLimit(1)
+                    .font(.secondaryText).lineLimit(1)
             }
             if let err = task.error, task.status == "paused" {
-                Label(err, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.warning)
+                Label(err, systemImage: "exclamationmark.triangle").font(.captionText).foregroundStyle(Theme.warning)
             }
             HStack(spacing: Space.lg) {
                 if let l = task.limits {
@@ -417,12 +498,15 @@ struct ActiveTaskRow: View {
                     meter("Minutes", task.secondsUsed / 60, l.maxMinutes)
                 }
                 if let plan = task.plan, !plan.isEmpty {
-                    Text("Plan \(plan.filter(\.done).count)/\(plan.count) marked done").font(.caption).foregroundStyle(.secondary)
+                    Text("Plan \(plan.filter(\.done).count)/\(plan.count) marked done").font(.captionText).foregroundStyle(.secondary)
                 }
-                Spacer()
-                Text("Started \(task.startedAt.map(AgentUI.when) ?? "not yet")"
-                     + (task.lastActivityAt.map { " · last activity \(AgentUI.when($0))" } ?? ""))
-                    .font(.caption).foregroundStyle(.tertiary)
+            }
+            // Its own line, so the meters never squeeze it in a narrow window.
+            Text((task.startedAt.map { "Started \(AgentUI.when($0))" } ?? "Not started yet")
+                 + (task.lastActivityAt.map { " · last activity \(AgentUI.when($0))" } ?? ""))
+                .font(.captionText).foregroundStyle(Theme.textMuted)
+            if let error {
+                ErrorBanner(message: error, onDismiss: { self.error = nil }, onRetry: { Task { await act(lastAction) } })
             }
         }
         .padding(.vertical, Space.xs)
@@ -432,27 +516,34 @@ struct ActiveTaskRow: View {
     private func meter(_ label: String, _ used: Int, _ max: Int) -> some View {
         HStack(spacing: Space.xs) {
             ProgressView(value: Double(min(used, max)), total: Double(Swift.max(max, 1))).frame(width: 50)
-            Text("\(label) \(used)/\(max)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            Text("\(label) \(used)/\(max)").font(.captionText.monospacedDigit()).foregroundStyle(.secondary)
         }
-        .help("Used so far of this task's limit")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label): \(used) of \(max) used")
     }
 
     @ViewBuilder private var controls: some View {
-        HStack(spacing: Space.sm) {
+        HStack(spacing: Space.xs) {
             if task.status == "paused" {
-                Button { Task { await act("resume") } } label: { Image(systemName: "play.fill") }.help("Resume")
+                IconButton(icon: "play.fill", help: "Resume task") { Task { await act("resume") } }
             } else if ["running", "queued", "waiting_approval"].contains(task.status) {
-                Button { Task { await act("pause") } } label: { Image(systemName: "pause.fill") }.help("Pause after the current step")
+                IconButton(icon: "pause.fill", help: "Pause after the current step") { Task { await act("pause") } }
             }
-            Button { Task { await act("cancel") } } label: { Image(systemName: "xmark") }.help("Cancel")
-            Button(action: open) { Image(systemName: "info.circle") }.help("Details")
+            IconButton(icon: "xmark", help: "Cancel task") { Task { await act("cancel") } }
+            IconButton(icon: "info.circle", help: "Show task details", action: open)
         }
-        .buttonStyle(.borderless)
     }
 
     private func act(_ a: String) async {
-        let _: AgentTask? = try? await api?.post("/agent/tasks/\(task.id)/\(a)", [String: String]())
-        await changed()
+        guard let api else { return }
+        lastAction = a
+        do {
+            let _: AgentTask = try await api.post("/agent/tasks/\(task.id)/\(a)", [String: String]())
+            error = nil
+            await changed()
+        } catch {
+            self.error = "Couldn’t \(a) “\(task.title)”. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -466,11 +557,13 @@ private struct AgentTasksTab: View {
     @State private var filter: Filter = .active
     @State private var kind = "all"
     @State private var tasks: [AgentTask] = []
+    @State private var loaded = false
+    @State private var error: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
             HStack {
-                Picker("", selection: $filter) { ForEach(Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                Picker("Status", selection: $filter) { ForEach(Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                 Picker("Kind", selection: $kind) {
                     Text("All kinds").tag("all")
@@ -480,20 +573,25 @@ private struct AgentTasksTab: View {
                 Spacer()
             }
             .padding(.horizontal, Layout.page).padding(.top, Space.md)
+            if let error {
+                ErrorBanner(message: error, onDismiss: { self.error = nil }, onRetry: { Task { await load() } })
+                    .padding(.horizontal, Layout.page)
+            }
             List(tasks) { t in
                 Button { openTask(t) } label: {
                     HStack(alignment: .top, spacing: Space.md) {
                         StatusPill(status: t.status).frame(width: 110, alignment: .leading)
                         VStack(alignment: .leading, spacing: Space.xxs) {
-                            Text(t.title).font(.body.weight(.medium)).lineLimit(1)
-                            Text(t.currentAction ?? t.result ?? t.error ?? t.objective).font(.caption)
+                            Text(t.title).font(.rowTitle).lineLimit(1)
+                            Text(t.currentAction ?? t.result ?? t.error ?? t.objective).font(.captionText)
                                 .foregroundStyle(.secondary).lineLimit(2)
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: Space.xxs) {
-                            Text(AgentUI.kindLabel(t.kind)).font(.caption)
-                            Text(AgentUI.when(t.createdAt)).font(.caption).foregroundStyle(.secondary)
-                            Text("\(t.toolCalls) tools · \(t.pagesRead) pages").font(.caption2).foregroundStyle(.tertiary)
+                            Text(AgentUI.kindLabel(t.kind)).font(.captionText)
+                            Text(AgentUI.when(t.createdAt)).font(.captionText).foregroundStyle(.secondary)
+                            Text("\(AgentUI.count(t.toolCalls, "tool call")) · \(AgentUI.count(t.pagesRead, "page"))")
+                                .font(.smallText).foregroundStyle(Theme.textMuted)
                         }
                     }
                     .contentShape(Rectangle())
@@ -501,15 +599,28 @@ private struct AgentTasksTab: View {
                 .buttonStyle(.plain)
             }
             .themedScroll()
-            .overlay { if tasks.isEmpty { EmptyState(icon: "tray", title: "No \(filter.rawValue.lowercased()) tasks") } }
+            .overlay {
+                if !loaded {
+                    if error == nil { LoadingState() }
+                } else if tasks.isEmpty {
+                    EmptyState(icon: "tray", title: filter == .all ? "No tasks yet" : "No \(filter.rawValue.lowercased()) tasks",
+                               message: emptyMessage)
+                }
+            }
         }
         .task(id: "\(filter)|\(kind)|\(events.dataVersion)") { await load() }
         .task {
-            while !Task.isCancelled { await Poll.wait(5); if filter == .active { await load() } }
+            while !Task.isCancelled { await Poll.wait(5); if filter == .active { await load(quiet: true) } }
         }
     }
 
-    private func load() async {
+    private var emptyMessage: String? {
+        if kind != "all" { return "Choose All kinds to see other tasks." }
+        return filter == .active || filter == .all ? "Give the agent something to do with New Task." : nil
+    }
+
+    private func load(quiet: Bool = false) async {
+        guard let api else { return }
         var q: [String: String?] = ["limit": "100"]
         switch filter {
         case .active: q["status"] = "queued,running,waiting_approval,paused"
@@ -518,7 +629,16 @@ private struct AgentTasksTab: View {
         case .all: break
         }
         if kind != "all" { q["kind"] = kind }
-        if let new: [AgentTask] = try? await api?.get("/agent/tasks", query: q) { Array.update(&tasks, new) }
+        do {
+            let new: [AgentTask] = try await api.get("/agent/tasks", query: q)
+            Array.update(&tasks, new)
+            if !loaded { loaded = true }
+            if error != nil { error = nil }
+        } catch is CancellationError {
+        } catch {
+            guard !quiet || !loaded else { return }  // a missed poll isn't worth a banner
+            self.error = "Couldn’t load the agent’s tasks. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -531,21 +651,33 @@ struct AgentTaskDetail: View {
     var openNote: (Int) -> Void
     @State private var t: AgentTask?
     @State private var expanded: Set<Int> = []
-    @State private var error: String?
+    @State private var loadError: String?
+    @State private var actionError: String?
+    @State private var lastAction = ""
+    @State private var acting = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(t?.title ?? "Task").font(.title3.weight(.semibold)).lineLimit(1)
+                Text(t?.title ?? "Task").font(.pageTitle).lineLimit(2)
+                    .help(t?.title ?? "")
+                    .accessibilityAddTraits(.isHeader)
                 if let t { StatusPill(status: t.status) }
                 Spacer()
-                if let t { actions(t) }
+                if let t { actions(t).disabled(acting) }
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
             .padding(Space.lg)
             Divider()
             ScrollView {
-                if let t { content(t) } else { ProgressView().padding(40) }
+                if let t {
+                    content(t)
+                } else if let loadError {
+                    EmptyState(icon: "exclamationmark.triangle", title: "Couldn’t load this task", message: loadError,
+                               actionTitle: "Try Again") { Task { await load() } }
+                } else {
+                    LoadingState()
+                }
             }
         }
         .frame(width: 720, height: 640)
@@ -561,15 +693,21 @@ struct AgentTaskDetail: View {
     @ViewBuilder private func actions(_ t: AgentTask) -> some View {
         if t.status == "paused" { Button("Resume") { Task { await act("resume") } } }
         if ["running", "queued", "waiting_approval"].contains(t.status) { Button("Pause") { Task { await act("pause") } } }
-        if t.isActive { Button("Cancel", role: .destructive) { Task { await act("cancel") } } }
+        if t.isActive { Button("Cancel Task", role: .destructive) { Task { await act("cancel") } } }
         if ["failed", "canceled", "completed"].contains(t.status) { Button("Retry") { Task { await act("retry") } } }
     }
 
     private func content(_ t: AgentTask) -> some View {
         VStack(alignment: .leading, spacing: Space.lg) {
-            if let error { ErrorBanner(message: error) { self.error = nil } }
+            if let actionError {
+                ErrorBanner(message: actionError, onDismiss: { self.actionError = nil },
+                            onRetry: { Task { await act(lastAction) } })
+            }
+            if let loadError {
+                ErrorBanner(message: loadError, onDismiss: { self.loadError = nil }, onRetry: { Task { await load() } })
+            }
             section("Objective") { Text(t.objective).textSelection(.enabled) }
-            HStack(spacing: Space.lg) {
+            HStack(alignment: .top, spacing: Space.lg) {
                 fact("Kind", AgentUI.kindLabel(t.kind))
                 fact("From", t.origin == "user" ? "You" : t.origin.capitalized)
                 fact("Started", t.startedAt.map(AgentUI.when) ?? "–")
@@ -579,25 +717,31 @@ struct AgentTaskDetail: View {
             }
             if let l = t.limits {
                 Text("Tool calls \(t.toolCalls)/\(l.maxToolCalls) · Pages \(t.pagesRead)/\(l.maxPages) · Limit \(l.maxMinutes) min")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.captionText).foregroundStyle(.secondary)
             }
-            if let a = t.currentAction, t.isActive { Label(a, systemImage: "arrow.triangle.2.circlepath").font(.callout) }
+            if let a = t.currentAction, t.isActive { Label(a, systemImage: "arrow.triangle.2.circlepath").font(.secondaryText) }
             if let approvals = t.approvals?.filter({ $0.status == "pending" }), !approvals.isEmpty {
                 ForEach(approvals) { a in ApprovalRow(approval: a) { await load(); events.dataChanged() } }
             }
             if let r = t.result { section(t.status == "completed" ? "Result" : "Last answer") { Text(r).textSelection(.enabled) } }
             if let e = t.error { section("Error") { Text(e).foregroundStyle(Theme.danger).textSelection(.enabled) } }
-            HStack {
-                if let rid = t.reportId { Button("Open Report") { openReport(rid) } }
-                ForEach(t.noteIds ?? [], id: \.self) { nid in Button("Open Note") { openNote(nid) } }
+            let noteIds = t.noteIds ?? []
+            if t.reportId != nil || !noteIds.isEmpty {
+                HStack {
+                    if let rid = t.reportId { Button("Open Report") { openReport(rid) } }
+                    ForEach(Array(noteIds.enumerated()), id: \.element) { i, nid in
+                        Button(noteIds.count == 1 ? "Open Note" : "Open Note \(i + 1)") { openNote(nid) }
+                    }
+                }
             }
             if let plan = t.plan, !plan.isEmpty {
                 section("Plan") {
                     ForEach(Array(plan.enumerated()), id: \.offset) { i, p in
                         Label("\(i + 1). \(p.step)", systemImage: p.done ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(p.done ? .secondary : .primary)
+                            .foregroundStyle(p.done ? Theme.textSecondary : Theme.textPrimary)
+                            .accessibilityValue(p.done ? "marked done" : "not done")
                     }
-                    Text("Steps are marked done by the agent itself.").font(.caption2).foregroundStyle(.tertiary)
+                    Text("Steps are marked done by the agent itself.").font(.smallText).foregroundStyle(Theme.textMuted)
                 }
             }
             if let steps = t.steps, !steps.isEmpty {
@@ -616,59 +760,86 @@ struct AgentTaskDetail: View {
     }
 
     private func stepRow(_ s: AgentStep) -> some View {
-        VStack(alignment: .leading, spacing: Space.xs) {
+        let open = expanded.contains(s.id)
+        return VStack(alignment: .leading, spacing: Space.xs) {
             Button {
-                if expanded.contains(s.id) { expanded.remove(s.id) } else { expanded.insert(s.id) }
+                if open { expanded.remove(s.id) } else { expanded.insert(s.id) }
             } label: {
                 HStack(spacing: Space.sm) {
-                    Image(systemName: expanded.contains(s.id) ? "chevron.down" : "chevron.right").font(.caption2)
-                    Text(AppTime.time(s.startedAt)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    Text(s.tool).font(.callout.monospaced())
+                    Image(systemName: open ? "chevron.down" : "chevron.right").font(.smallText).accessibilityHidden(true)
+                    Text(AppTime.time(s.startedAt)).font(.captionText.monospacedDigit()).foregroundStyle(.secondary)
+                    Text(s.tool).font(.secondaryText.monospaced())
                     StatusPill(status: s.status)
-                    if let p = s.purpose { Text(p).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    if let p = s.purpose { Text(p).font(.captionText).foregroundStyle(.secondary).lineLimit(1) }
                     Spacer()
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if expanded.contains(s.id) {
+            .accessibilityValue(open ? "Expanded" : "Collapsed")
+            if open {
                 VStack(alignment: .leading, spacing: Space.xs) {
+                    if let p = s.purpose { Text(p).font(.captionText).textSelection(.enabled) }  // in full: the row cuts it off
                     if let a = s.arguments, !a.isEmpty {
-                        Text("Arguments: " + JSONValue.object(a).text).font(.caption.monospaced()).textSelection(.enabled)
+                        Text("Arguments: " + JSONValue.object(a).text).font(.captionText.monospaced()).textSelection(.enabled)
                     }
-                    if let e = s.error { Text(e).font(.caption).foregroundStyle(Theme.danger).textSelection(.enabled) }
-                    if let o = s.output { Text(o.prefix(3000)).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled) }
+                    if let e = s.error { Text(e).font(.captionText).foregroundStyle(Theme.danger).textSelection(.enabled) }
+                    if let o = s.output {
+                        Text(o.prefix(3000)).font(.captionText.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                        if o.count > 3000 {
+                            Text("Output shortened to the first 3,000 characters.").font(.smallText).foregroundStyle(Theme.textMuted)
+                        }
+                    }
                 }
                 .padding(Space.sm)
-                .background(RoundedRectangle(cornerRadius: Radius.sm).fill(Theme.surfaceSecondary))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .insetBackground(radius: Radius.sm)
             }
         }
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
         VStack(alignment: .leading, spacing: Space.sm) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+            Overline(title).accessibilityAddTraits(.isHeader)
             c()
         }
     }
 
     private func fact(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(label).font(.caption2).foregroundStyle(.secondary)
-            Text(value).font(.callout).lineLimit(1)
+        VStack(alignment: .leading, spacing: Space.xxs) {
+            Text(label).font(.smallText).foregroundStyle(.secondary)
+            Text(value).font(.secondaryText).lineLimit(1).help(value)
         }
+        .accessibilityElement(children: .combine)
     }
 
     private func load() async {
-        do { t = try await api?.get("/agent/tasks/\(taskId)") } catch { self.error = error.localizedDescription }
+        guard let api else { return }
+        do {
+            let new: AgentTask = try await api.get("/agent/tasks/\(taskId)")
+            t = new
+            if loadError != nil { loadError = nil }
+        } catch is CancellationError {
+        } catch {
+            loadError = t == nil
+                ? "sudoAI’s backend didn’t answer. Try again in a moment. (\(error.localizedDescription))"
+                : "Couldn’t refresh this task; showing what loaded earlier. (\(error.localizedDescription))"
+        }
     }
 
     private func act(_ a: String) async {
+        guard let api else { return }
+        lastAction = a
+        acting = true
+        defer { acting = false }
         do {
-            let n: AgentTask = try await api!.post("/agent/tasks/\(taskId)/\(a)", [String: String]())
+            let _: AgentTask = try await api.post("/agent/tasks/\(taskId)/\(a)", [String: String]())
+            actionError = nil
             events.dataChanged()
-            if a == "retry" { dismiss(); _ = n } else { await load() }
-        } catch { self.error = error.localizedDescription }
+            if a == "retry" { dismiss() } else { await load() }
+        } catch {
+            actionError = "Couldn’t \(a) the task. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -701,14 +872,14 @@ struct NewAgentTaskSheet: View {
             TextField("Project (optional)", text: $project, prompt: Text("Groups related tasks, notes and journal entries"))
             if guess == "autonomous" {
                 Label("This sounds recurring. For repeated runs, add a schedule in Settings → Agent → Schedules; this task runs once now.",
-                      systemImage: "repeat").font(.caption).foregroundStyle(.secondary)
+                      systemImage: "repeat").font(.captionText).foregroundStyle(.secondary)
             }
             if guess == "conversation" {
                 Label("This looks like a quick question; the agent will just answer it. The AI Assistant chat works too.",
-                      systemImage: "bubble.left").font(.caption).foregroundStyle(.secondary)
+                      systemImage: "bubble.left").font(.captionText).foregroundStyle(.secondary)
             }
             Text("The agent follows your permissions in Settings → Agent. Anything that needs approval waits in Overview (and Telegram, if on).")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
@@ -742,47 +913,58 @@ struct NewAgentTaskSheet: View {
             events.dataChanged()
             dismiss()
             created(t)
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t start the task. Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+        }
     }
 }
 
 // MARK: - Search
 
 private struct AgentSearchView: View {
+    let query: String
     let results: AgentSearchResults
     var openTask: (AgentTask) -> Void
     var openReport: (Int) -> Void
     var openNote: (Int) -> Void
 
+    private var isEmpty: Bool {
+        results.tasks.isEmpty && results.notes.isEmpty && results.reports.isEmpty && results.journal.isEmpty
+            && results.discoveries.isEmpty
+    }
+
     var body: some View {
-        List {
-            if results.tasks.isEmpty && results.notes.isEmpty && results.reports.isEmpty && results.journal.isEmpty
-                && results.discoveries.isEmpty {
-                Text("Nothing found.").foregroundStyle(.secondary)
-            }
-            if !results.tasks.isEmpty {
-                Section("Tasks") { ForEach(results.tasks) { t in Button(t.title) { openTask(t) }.buttonStyle(.link) } }
-            }
-            if !results.notes.isEmpty {
-                Section("Research notes") { ForEach(results.notes) { n in Button(n.title) { openNote(n.id) }.buttonStyle(.link) } }
-            }
-            if !results.reports.isEmpty {
-                Section("Reports") { ForEach(results.reports) { r in Button(r.title) { openReport(r.id) }.buttonStyle(.link) } }
-            }
-            if !results.discoveries.isEmpty {
-                Section("Discoveries") { ForEach(results.discoveries) { d in Text(d.topic) } }
-            }
-            if !results.journal.isEmpty {
-                Section("Journal") {
-                    ForEach(results.journal) { e in
-                        HStack {
-                            Text(AgentUI.when(e.at)).font(.caption).foregroundStyle(.secondary).frame(width: 120, alignment: .leading)
-                            Text(e.action).lineLimit(1)
+        if isEmpty {
+            EmptyState(icon: "magnifyingglass", title: "No results for “\(query)”",
+                       message: "Try other words, or clear the search to go back.")
+        } else {
+            List {
+                if !results.tasks.isEmpty {
+                    Section("Tasks") { ForEach(results.tasks) { t in Button(t.title) { openTask(t) }.buttonStyle(.link) } }
+                }
+                if !results.notes.isEmpty {
+                    Section("Research notes") { ForEach(results.notes) { n in Button(n.title) { openNote(n.id) }.buttonStyle(.link) } }
+                }
+                if !results.reports.isEmpty {
+                    Section("Reports") { ForEach(results.reports) { r in Button(r.title) { openReport(r.id) }.buttonStyle(.link) } }
+                }
+                if !results.discoveries.isEmpty {
+                    Section("Discoveries") { ForEach(results.discoveries) { d in Text(d.topic) } }
+                }
+                if !results.journal.isEmpty {
+                    Section("Journal") {
+                        ForEach(results.journal) { e in
+                            HStack {
+                                Text(AgentUI.when(e.at)).font(.captionText).foregroundStyle(.secondary)
+                                    .frame(width: 120, alignment: .leading)
+                                Text(e.action).lineLimit(1)
+                            }
+                            .accessibilityElement(children: .combine)
                         }
                     }
                 }
             }
+            .themedScroll()
         }
-        .themedScroll()
     }
 }
