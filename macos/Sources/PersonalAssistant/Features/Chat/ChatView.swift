@@ -497,7 +497,7 @@ private struct ChatPane: View {
 
 private struct AssistantAvatar: View {
     var body: some View {
-        Image(systemName: "sparkles").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+        Image(systemName: "sparkles").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.onAccent)
             .frame(width: 26, height: 26)
             .background(LinearGradient(colors: [Theme.accent, EventColor.purple], startPoint: .topLeading, endPoint: .bottomTrailing),
                         in: Circle())
@@ -514,7 +514,7 @@ private struct UserBubble: View {
                 Spacer(minLength: 120)
                 Text(text)
                     .textSelection(.enabled)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .background(Theme.accent, in: RoundedRectangle(cornerRadius: Layout.radius, style: .continuous))
             }

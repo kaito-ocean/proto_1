@@ -90,7 +90,7 @@ struct GoalsView: View {
             StatTile(value: "\(active.count - behind)", label: "On schedule", icon: "checkmark.circle", color: Theme.success)
             StatTile(value: "\(behind)", label: "Behind", icon: "exclamationmark.triangle", color: Theme.warning,
                      valueColor: behind > 0 ? Theme.warning : nil)
-            StatTile(value: "\(goals.count - active.count)", label: "Completed", icon: "checkmark.seal", color: Theme.info)
+            StatTile(value: "\(goals.count - active.count)", label: "Completed", icon: "checkmark.seal", color: Theme.success)
         }
     }
 }

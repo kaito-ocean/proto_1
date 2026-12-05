@@ -164,6 +164,7 @@ private struct AppTimeEnvironment: ViewModifier {
 private struct StyleEnvironment: ViewModifier {
     let appearance: String
     @AppStorage(AppStyle.key) private var style = AppStyle.standard.rawValue
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
         let s = AppStyle(rawValue: style) ?? .standard
@@ -176,7 +177,8 @@ private struct StyleEnvironment: ViewModifier {
             .foregroundStyle(Theme.textPrimary)
             .preferredColorScheme(AppStyle.alwaysDark ? .dark : Appearance(rawValue: appearance)?.colorScheme)
             .overlay {
-                switch s {
+                // Scanlines and stars sit over the text: left out when Increase Contrast is on.
+                switch contrast == .increased ? .standard : s {
                 case .terminal, .terminalBlue: CRTOverlay().allowsHitTesting(false).ignoresSafeArea()
                 case .orbit: StarfieldOverlay().allowsHitTesting(false).ignoresSafeArea()
                 case .standard: EmptyView()

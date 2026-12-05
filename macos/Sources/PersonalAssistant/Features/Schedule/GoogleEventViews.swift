@@ -55,7 +55,7 @@ struct MonthGrid: View {
         return VStack(alignment: .leading, spacing: 2) {
             Text(AppTime.format(day, .dateTime.day()))
                 .font(.callout.weight(cal.isDateInToday(day) ? .bold : .regular))
-                .foregroundStyle(cal.isDateInToday(day) ? Color.white : inMonth ? .primary : .secondary)
+                .foregroundStyle(cal.isDateInToday(day) ? Theme.onAccent : inMonth ? .primary : .secondary)
                 .frame(width: 24, height: 24)
                 .background(cal.isDateInToday(day) ? Theme.accent : .clear, in: Circle())
             ForEach(dayItems.prefix(3)) { item in

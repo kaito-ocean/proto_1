@@ -553,8 +553,9 @@ struct CanvasBadge: View {
         Text("Canvas")
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 5).padding(.vertical, 1)
-            .background(selected ? Color.white.opacity(0.25) : Theme.danger.opacity(0.15), in: Capsule())
-            .foregroundStyle(selected ? Color.white : Theme.danger)
+            // A source label, not a warning: neutral, not red.
+            .background(selected ? Theme.onAccent.opacity(0.2) : Theme.surfaceSecondary, in: Capsule())
+            .foregroundStyle(selected ? Theme.onAccent : Theme.textSecondary)
             .help("Copied from Canvas and kept up to date. Your edits here stay until Canvas changes that field. Nothing is ever changed in Canvas.")
     }
 }

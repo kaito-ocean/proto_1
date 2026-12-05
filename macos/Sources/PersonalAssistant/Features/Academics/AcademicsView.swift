@@ -54,10 +54,9 @@ private struct AcademicOverviewTab: View {
                         StatTile(value: "\(d.status.dueNext7Days)", label: "Due in 7 days", icon: "calendar.badge.clock")
                         StatTile(value: "\(d.status.overdue.count)", label: "Overdue", icon: "exclamationmark.triangle",
                                  color: Theme.danger, valueColor: d.status.overdue.isEmpty ? nil : Theme.danger)
-                        StatTile(value: "\(d.status.flashcardsDue)", label: "Cards due", icon: "rectangle.on.rectangle.angled",
-                                 color: Theme.info)
+                        StatTile(value: "\(d.status.flashcardsDue)", label: "Cards due", icon: "rectangle.on.rectangle.angled")
                         StatTile(value: String(format: "%.1f h", d.status.studyHoursThisWeek), label: "Studied this week",
-                                 icon: "book", color: Theme.success)
+                                 icon: "book")
                     }
                     GradeHistoryCard()
                     Card(title: "Today · \(d.today.date)", icon: "sun.max") {

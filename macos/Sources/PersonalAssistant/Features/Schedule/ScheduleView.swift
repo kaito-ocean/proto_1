@@ -260,7 +260,7 @@ struct TimelineGrid: View {
                         Text(AppTime.format(day, .dateTime.weekday(.abbreviated))).font(.caption).foregroundStyle(.secondary)
                         Text(AppTime.format(day, .dateTime.day()))
                             .font(.headline)
-                            .foregroundStyle(cal.isDateInToday(day) ? Color.white : .primary)
+                            .foregroundStyle(cal.isDateInToday(day) ? Theme.onAccent : .primary)
                             .frame(width: 28, height: 28)
                             .background(cal.isDateInToday(day) ? Theme.accent : .clear, in: Circle())
                     }

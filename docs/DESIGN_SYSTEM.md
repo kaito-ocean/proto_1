@@ -46,7 +46,9 @@ Red `#F04452` · Purple `#A855F7` · Pink `#EC4899` · Indigo `#6366F1` · Lime 
 brighter phosphor versions of the same hues (Orbit uses cool, slightly brighter versions defined in `EventColor`): `#6FA8FF · #34D1C4 · #6FDC8C · #FFB000 · #FF8A3D · #FF5A5F · #C084FC ·
 #F472B6 · #8B8FFF · #A3E635`. Use the named colours (`EventColor.blue`…) or `EventColor.series(n)` for chart series
 (set `chartForegroundStyleScale` so Swift Charts doesn't pick its own colours). The meaning colours come from the same
-set: success = green, warning = orange, danger = red, info = blue.
+set: success = green, warning = orange, danger = red, info = blue (in Light mode, darker shades of those hues so they
+stay readable as text). Text on an `accent` fill is always `onAccent`, never white (the accent is light amber or blue
+in Terminal and Orbit). Meaning colours are for meanings only: a source label or a neutral count stays neutral.
 Reserved in calendar/schedule blocks: **green = free time**, **blue = sleep** (`EventColor.isSleep`), and red is never
 given to an activity automatically; other activities and classes use teal, amber, orange, purple, pink, indigo, lime.
 

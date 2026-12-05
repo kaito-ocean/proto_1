@@ -70,7 +70,7 @@ struct WeekOverviewSheet: View {
                         BarMark(x: .value("Day", String(day.weekday.prefix(3))), y: .value("Hours", Double(day.freeMinutes) / 60))
                             .foregroundStyle(by: .value("Kind", "Free"))
                     }
-                    .chartForegroundStyleScale(["Busy": Theme.warning, "Free": Theme.success.opacity(0.6)])
+                    .chartForegroundStyleScale(["Busy": EventColor.indigo, "Free": EventColor.green])  // data palette; green = free time
                     .frame(height: 140)
                 } header: { Text(d.week) }
 
