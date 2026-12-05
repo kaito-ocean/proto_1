@@ -140,7 +140,7 @@ struct MainView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 // Pinned below the list so it always sits at the bottom of the sidebar.
                 BottomBarButton(title: SidebarItem.settings.title, icon: SidebarItem.settings.icon,
-                                selected: selection == .settings, shortcut: KeyboardShortcut(",", modifiers: .command),
+                                selected: selection == .settings,
                                 help: "Settings (⌘,)", background: Theme.sidebar) { selection = .settings }
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210)
@@ -163,8 +163,7 @@ struct MainView: View {
                             .padding(.horizontal, 6)
                         }
                         .buttonStyle(.bordered)
-                        .keyboardShortcut("n", modifiers: [.command])
-                        .help("Create a task, event, note or habit (⌘N)")
+                        .help("Create a task, event, note or habit (⌘N)")  // shortcut: File › Create New
                     }
                     if #available(macOS 26.0, *) {
                         ToolbarSpacer(.flexible)  // pushes the bell to the right edge
@@ -178,6 +177,8 @@ struct MainView: View {
                 }
         }
         .onChange(of: selection) { UserDefaults.standard.set(selection?.rawValue, forKey: "lastSection") }
+        .focusedSceneValue(\.appNavigation, AppNavigation(go: { selection = $0 }, createNew: { showQuickAdd = true },
+                                                           toggleReminders: { remindersOpen.toggle() }))
         .inspector(isPresented: $remindersOpen) {
             ReminderPanel(isOpen: remindersOpen, open: { selection = $0 }, close: { remindersOpen = false })
                 .inspectorColumnWidth(min: 280, ideal: 340, max: 520)

@@ -112,6 +112,8 @@ The Dashboard is the one page with an in-page heading (greeting + date) instead 
 | `MetricChip` | Compact number with an icon or ring, for summary rows (Dashboard welcome); `StatTile` when a number needs its own card |
 | `ProgressBar` | Thin bar for a share or progress (0…1) inside rows |
 | `StatusChip` | Small clickable status (dot + icon + text) for a status strip; opens its controls (e.g. a popover) |
+| `.pressable(_ label:) { }` | Anything drawn that opens or changes something on click (rows, calendar blocks, grid cells): Tab reaches it, Return/Space press it, VoiceOver calls it a button with `label`. Never a bare `.onTapGesture` |
+| `.selectableRow(_:action:)` | A page's list row with the accent selection (uses `.pressable`) |
 
 ## Buttons
 - One **primary** action per area (filled accent): "New Task", "New Event", "Save"… Title Case labels.
@@ -136,6 +138,14 @@ icons on every row; one per card title at most.
 Sidebar sections: **Today** (Dashboard, AI Assistant, Agent) · **Planning** (Calendar, Tasks, Habits, Goals) ·
 **Knowledge** (Academics, Notes) · **People** (Users); Settings pinned at the bottom. Selected item: accent fill,
 semibold label. Pages with sub-sections use `PageTabs` in the actions row.
+Every page is also in the menu bar (`App/AppCommands.swift`): **Go** › pages (⌘1–⌘9 in sidebar order),
+File › Create New (⌘N), app menu › Settings… (⌘,), View › Show Sidebar / Show Reminders (⌥⌘R). App-wide shortcuts
+go there, not on toolbar buttons, so they can be found and work from any page.
+
+## Keyboard and VoiceOver
+- Everything clickable is reachable without a mouse: controls are `Button`s, drawn items use `.pressable`.
+- Actions shown only on hover also appear on keyboard focus, and in a context menu or `.accessibilityAction`.
+- Colour is never the only signal: VoiceOver labels say the state ("done", "clashes with another event").
 
 ## States
 - Loading: `LoadingState` for areas, `ProgressView().controlSize(.small)` inside buttons.

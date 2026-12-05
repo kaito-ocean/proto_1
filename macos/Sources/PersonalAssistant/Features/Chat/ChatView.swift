@@ -531,6 +531,7 @@ private struct AssistantBlock: View {
     var date: Date? = nil
     @State private var copied = false
     @State private var hovering = false
+    @FocusState private var copyFocused: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.md) {
@@ -544,18 +545,14 @@ private struct AssistantBlock: View {
                 if !text.isEmpty {
                     ReplyView(text: text)
                     HStack(spacing: Space.md) {
-                        Button {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(ReplyParts.plainText(text), forType: .string)
-                            copied = true
-                            Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
-                        } label: {
+                        Button(action: copy) {
                             Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
                         }
                         .buttonStyle(.borderless)
                         .font(.caption).foregroundStyle(.secondary)
+                        .focused($copyFocused)
                     }
-                    .opacity(hovering || copied ? 1 : 0.0)
+                    .opacity(hovering || copied || copyFocused ? 1 : 0.0)  // shown on hover, or when Tab reaches it
                 }
                 ForEach(actionIds, id: \.self) { ActionCard(actionId: $0, model: model) }
             }
@@ -563,6 +560,14 @@ private struct AssistantBlock: View {
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .accessibilityAction(named: "Copy reply") { if !text.isEmpty { copy() } }
+    }
+
+    private func copy() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(ReplyParts.plainText(text), forType: .string)
+        copied = true
+        Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
     }
 }
 

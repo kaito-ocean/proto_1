@@ -18,7 +18,6 @@ struct NotificationBell: View {
                     }
                 }
         }
-        .keyboardShortcut("r", modifiers: [.command, .option])
         .help(panelOpen ? "Hide reminders (⌥⌘R)" : unread > 0 ? "\(unread) unread reminders (⌥⌘R)" : "Reminders (⌥⌘R)")
     }
 }
@@ -177,8 +176,7 @@ private struct ReminderRow: View {
             }
         }
         .padding(.vertical, Space.xs)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onOpen)
+        .pressable(action: onOpen)
         .onHover { hovering = $0 }
         .contextMenu {
             if n.link != nil { Button("Open", action: onOpen) }

@@ -16,9 +16,7 @@ struct PersonalAssistantApp: App {
                 .frame(minWidth: 960, minHeight: 620)
         }
         .defaultSize(width: 1240, height: 800)
-        .commands {
-            CommandGroup(replacing: .newItem) {}
-        }
+        .commands { AppCommands() }
         // Menu bar icon: the assistant keeps working when the window is closed (Settings → Daily Assistant).
         MenuBarExtra {
             MenuBarContent()

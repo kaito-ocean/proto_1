@@ -333,13 +333,19 @@ struct HabitCalendar: View {
                         let day = cal.date(byAdding: .day, value: w * 7 + d, to: first)!
                         let key = DayString.from(day)
                         let log = logs[key]
-                        RoundedRectangle(cornerRadius: 2)
+                        let state = log == nil ? "not logged" : log!.done ? "done" : "partly done"
+                        let label = "\(AppTime.date(day, year: true, weekday: true)), \(state)"
+                        let cell = RoundedRectangle(cornerRadius: 2)
                             .fill(day > today ? Color.clear : log == nil ? Color.secondary.opacity(0.15)
                                   : (log!.done ? Theme.success : Theme.success.opacity(0.35)))
                             .frame(width: 13, height: 13)
                             .overlay(cal.isDateInToday(day) ? RoundedRectangle(cornerRadius: 2).strokeBorder(.primary.opacity(0.6)) : nil)
-                            .help("\(AppTime.date(day, year: true, weekday: true))\(log == nil ? "" : " · done")")
-                            .onTapGesture { if day <= today { onToggle(key) } }
+                            .help(label)
+                        if day <= today {
+                            cell.pressable(label) { onToggle(key) }
+                        } else {
+                            cell.accessibilityHidden(true)
+                        }
                     }
                 }
             }

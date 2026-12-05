@@ -36,12 +36,11 @@ struct TodoRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(selected ? Theme.selected : hovering ? Theme.hover : .clear,
                     in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
-        .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onTapGesture { store.selectedId = selected ? nil : task.id; store.detached = nil }
+        .accessibilityElement(children: .combine)
+        .pressable { store.selectedId = selected ? nil : task.id; store.detached = nil }
         .opacity(store.justCompleted.contains(task.id) && !task.isDone ? 0.7 : 1)
         .contextMenu { TodoTaskMenu(task: task, store: store) }
-        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityAction(named: ticked ? "Reopen" : "Complete") { store.toggle(task) }
     }

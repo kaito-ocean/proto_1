@@ -245,7 +245,7 @@ struct TimelineGrid: View {
     var onToggleDone: (ScheduleItem) -> Void
     var onDelete: (ScheduleItem) -> Void
 
-    private let startHour = 6
+    private let startHour = 0   // the whole day, so night and early-morning events sit at their real times
     private let endHour = 24
     private let hourHeight: CGFloat = 52
     private let gutter: CGFloat = 52
@@ -298,8 +298,7 @@ struct TimelineGrid: View {
                             .padding(.horizontal, Space.xs).padding(.vertical, 2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(EventColor.of(item).opacity(0.34), in: RoundedRectangle(cornerRadius: 4))
-                            .contentShape(Rectangle())
-                            .onTapGesture { onSelect(item) }
+                            .pressable("\(item.title), all day") { onSelect(item) }
                     }
                 }
                 .padding(.horizontal, 2)
@@ -328,7 +327,8 @@ struct TimelineGrid: View {
     }
 
     private func dayColumn(_ day: Date) -> some View {
-        let dayItems = items.filter { !$0.isAllDay && cal.isDate($0.startAt, inSameDayAs: day) }
+        // Events that run past midnight show on both days, each part at its real times.
+        let dayItems = items.filter { !$0.isAllDay && (cal.isDate($0.startAt, inSameDayAs: day) || covers($0, day)) }
         let lanes = Self.lanes(for: dayItems)
         return GeometryReader { geo in
             ZStack(alignment: .topLeading) {
@@ -347,10 +347,11 @@ struct TimelineGrid: View {
                 ForEach(dayItems) { item in
                     let (lane, count) = lanes[item.id] ?? (0, 1)
                     let w = geo.size.width / CGFloat(count)
-                    let h = max(height(item) - 2, 18)   // a 2-pt gap keeps back-to-back events apart
+                    let part = span(item, on: day)
+                    let h = max(height(part) - 2, 18)   // a 2-pt gap keeps back-to-back events apart
                     block(item, height: h)
                         .frame(width: max(w - 3, 10), height: h)
-                        .offset(x: CGFloat(lane) * w + 1, y: y(item.startAt) + 1)
+                        .offset(x: CGFloat(lane) * w + 1, y: y(part.start) + 1)
                 }
             }
         }
@@ -387,8 +388,7 @@ struct TimelineGrid: View {
         .background(color.opacity(item.completed ? 0.12 : 0.34), in: RoundedRectangle(cornerRadius: Radius.sm))
         .overlay(alignment: .leading) { Rectangle().fill(color).frame(width: 3).clipShape(RoundedRectangle(cornerRadius: 2)) }
         .overlay(RoundedRectangle(cornerRadius: Radius.sm).strokeBorder(item.conflictsWith.isEmpty ? .clear : Theme.warning, lineWidth: 1.5))
-        .contentShape(Rectangle())
-        .onTapGesture { onSelect(item) }
+        .pressable(spoken(item)) { onSelect(item) }
         .help(item.isClass ? "\(item.title) (class — edit its times in Academics → Classes)"
               : item.isGoogle ? "\(item.title) · \(item.calendarName ?? "Google Calendar")" : item.title)
         .opacity(item.transparent == true ? 0.6 : 1)
@@ -404,15 +404,30 @@ struct TimelineGrid: View {
         }
     }
 
+    /// What VoiceOver says for an event block: title, times, place, and a clash (shown on screen only as an outline).
+    private func spoken(_ item: ScheduleItem) -> String {
+        var parts = [item.title, "\(AppTime.time(item.startAt)) to \(AppTime.time(item.endAt))"]
+        if let place = item.location { parts.append(place) }
+        if item.completed { parts.append("done") }
+        if !item.conflictsWith.isEmpty { parts.append("clashes with another event") }
+        return parts.joined(separator: ", ")
+    }
+
     private func y(_ date: Date) -> CGFloat {
         let c = cal.dateComponents([.hour, .minute], from: date)
         let hours = Double(c.hour! - startHour) + Double(c.minute!) / 60
         return CGFloat(max(0, hours)) * hourHeight
     }
 
-    private func height(_ item: ScheduleItem) -> CGFloat {
-        let end = min(item.endAt, cal.date(bySettingHour: 23, minute: 59, second: 0, of: item.startAt)!)
-        return CGFloat(end.timeIntervalSince(item.startAt) / 3600) * hourHeight
+    /// The part of an event that falls on `day` (an overnight event is split at midnight).
+    private func span(_ item: ScheduleItem, on day: Date) -> (start: Date, end: Date) {
+        let start = cal.startOfDay(for: day)
+        let end = cal.date(byAdding: .day, value: 1, to: start)!
+        return (max(item.startAt, start), min(item.endAt, end))
+    }
+
+    private func height(_ part: (start: Date, end: Date)) -> CGFloat {
+        CGFloat(max(0, part.end.timeIntervalSince(part.start)) / 3600) * hourHeight
     }
 
     /// Assign each item a lane so overlapping items sit next to each other.

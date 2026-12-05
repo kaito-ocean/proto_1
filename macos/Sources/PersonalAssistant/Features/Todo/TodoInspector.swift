@@ -373,13 +373,17 @@ struct SubtaskRow: View {
                 .focused($editing)
                 .onSubmit(save)
                 .onChange(of: editing) { _, now in if !now { save() } }
-            if hovering {
+            if hovering || editing {  // also while editing the step, so it isn't mouse-only
                 IconButton(icon: "trash", help: "Delete step", role: .destructive) { store.deleteSubtask(task, sub) }
                     .padding(-4)
             }
         }
         .padding(.vertical, 1)
         .onHover { hovering = $0 }
+        .contextMenu {
+            Button("Delete Step", role: .destructive) { store.deleteSubtask(task, sub) }
+        }
+        .accessibilityAction(named: "Delete step") { store.deleteSubtask(task, sub) }
         .onAppear { title = sub.title }
         .onChange(of: sub.title) { _, v in title = v }
     }

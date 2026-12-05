@@ -263,8 +263,7 @@ private struct VideoCard: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: Layout.radius, style: .continuous))
         .cardBackground()
-        .contentShape(Rectangle())
-        .onTapGesture(perform: open)
+        .pressable(action: open)
         .onHover { hovering = $0 }
         .help("Open \(video.url)")
     }

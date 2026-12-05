@@ -224,10 +224,8 @@ enum EventColor {
     static func forTitle(_ title: String) -> Color {
         if isSleep(title) { return blue }
         let key = title.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: " ")
-        var h: UInt64 = 1469598103934665603
-        for b in key.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
         let colours = activityPalette
-        return colours[Int(h % UInt64(colours.count))]
+        return colours[Int(key.stableHash % UInt64(colours.count))]
     }
 
     static func forCourse(_ id: Int?) -> Color { activityPalette[((id ?? 0) * 5) % activityPalette.count] }
@@ -247,5 +245,15 @@ enum EventColor {
         if item.isClass { return forCourse(item.courseId) }
         if !item.isGoogle, let c = forCategory(item.category) { return c }
         return forTitle(item.title)
+    }
+}
+
+extension String {
+    /// FNV-1a style hash: the same number on every launch (Swift's `hashValue` changes each run), for colours and saved keys.
+    /// Don't change the numbers: event colours depend on them.
+    var stableHash: UInt64 {
+        var h: UInt64 = 1469598103934665603
+        for b in utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+        return h
     }
 }

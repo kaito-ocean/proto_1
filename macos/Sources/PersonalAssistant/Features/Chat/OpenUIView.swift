@@ -506,7 +506,7 @@ private struct OpenUIChecklist: View {
     @State private var asking = false
     @State private var note: String?
 
-    private var key: String { String((title + items.joined(separator: "|")).hashValue) }
+    private var key: String { String((title + items.joined(separator: "|")).stableHash) }
 
     private var ticked: Set<Int> {
         let all = (try? JSONDecoder().decode([String: [Int]].self, from: Data(stored.utf8))) ?? [:]

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — Keyboard, VoiceOver and menu bar (Impeccable harden)
+- **Keyboard and VoiceOver:** list rows (chats, notes, classes, users, Agent notes/reports, tasks, videos,
+  reminders), calendar events and habit history squares can now be reached with Tab and opened with Return or
+  Space; VoiceOver reads them as buttons with useful labels (event times, place, clashes; habit day and state).
+- **Menu bar:** a Go menu with every page (⌘1–⌘9), File › Create New (⌘N), Settings… in the app menu (⌘,),
+  View › Show Sidebar and Show Reminders (⌥⌘R).
+- Deleting a subtask step and copying a chat reply no longer need the mouse (shown on keyboard focus, in a
+  right-click menu, or as a VoiceOver action).
+- **Fix:** the calendar drew events before 6 AM at the wrong time (a 00:00–07:00 block showed as 06:00–13:00) and
+  overnight events only on their first day. The week grid now covers the whole day (it still opens at 8 AM) and
+  shows each part of an overnight event on its own day.
+- **Fix:** ticks in chat checklists were forgotten after restarting the app.
+
 ## Unreleased — Telegram: one way to send every message
 - Every Telegram message — chat replies, briefings, nudges, check-ins, forwarded reminders and Agent reports — now
   goes through one place, with the same rules: cards (tasks, events, checklists) always show as text lines; charts

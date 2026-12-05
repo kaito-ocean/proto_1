@@ -64,8 +64,7 @@ struct MonthGrid: View {
                     Text((item.isAllDay ? "" : AppTime.time(item.startAt) + " ") + item.title).lineLimit(1)
                 }
                 .font(.caption2)
-                .contentShape(Rectangle())
-                .onTapGesture { onSelect(item) }
+                .pressable((item.isAllDay ? "" : AppTime.time(item.startAt) + ", ") + item.title) { onSelect(item) }
             }
             if dayItems.count > 3 {
                 Text("+\(dayItems.count - 3) more").font(.caption2).foregroundStyle(.secondary)

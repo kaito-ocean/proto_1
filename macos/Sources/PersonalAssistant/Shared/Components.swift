@@ -665,11 +665,39 @@ enum BottomBar {
 }
 
 extension View {
+    /// Makes a drawn item (a row, a calendar block, a grid cell) work like a button for everyone, not only for mouse
+    /// clicks: Tab reaches it, Return or Space presses it, and VoiceOver calls it a button with `label`.
+    /// Use instead of a bare `.onTapGesture` on anything that opens or changes something.
+    func pressable(_ label: String? = nil, action: @escaping () -> Void) -> some View {
+        modifier(Pressable(label: label, action: action))
+    }
+
     /// A selectable row in a page's list (Notes, chats, classes, Users, agent notes/reports). The app draws the
     /// selection itself in the theme's accent (macOS would always use its system blue). Use in a List without a
     /// `selection:` binding.
     func selectableRow(_ selected: Bool, action: @escaping () -> Void) -> some View {
         modifier(SelectableRow(selected: selected, action: action))
+    }
+}
+
+private struct Pressable: ViewModifier {
+    let label: String?
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        let base = content
+            .contentShape(Rectangle())
+            .onTapGesture(perform: action)
+            .focusable()
+            .onKeyPress(.return) { action(); return .handled }
+            .onKeyPress(.space) { action(); return .handled }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { action() }
+        if let label {
+            base.accessibilityElement(children: .ignore).accessibilityLabel(label)
+        } else {
+            base
+        }
     }
 }
 
@@ -685,8 +713,7 @@ private struct SelectableRow: ViewModifier {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(selected ? Theme.accent : hovering ? Theme.hover : .clear,
                         in: RoundedRectangle(cornerRadius: Radius.sm))
-            .contentShape(Rectangle())
-            .onTapGesture(perform: action)
+            .pressable(action: action)
             .onHover { hovering = $0 }
             .listRowInsets(EdgeInsets(top: 1, leading: Space.xs, bottom: 1, trailing: Space.xs))
             .listRowSeparator(.hidden)
