@@ -270,9 +270,9 @@ struct TimelineGrid: View {
             .padding(.bottom, 6).padding(.trailing, 10)
             if items.contains(where: \.isAllDay) { allDayRow.padding(.trailing, 10) }
             Divider()
-            // Opens around 8 AM. A default anchor only moves this scroll view; ScrollViewReader.scrollTo on appear
-            // could also scroll the window's outer content when coming back to this tab, hiding the sidebar
-            // and the headers.
+            // Opens around 8 AM with a default anchor. The scroll view is pinned to the height it's offered: on its
+            // own it reported a minimum taller than the window, which made the whole split view overflow and pushed
+            // the sidebar rows and these headers off screen.
             ScrollView {
                 HStack(alignment: .top, spacing: 0) {
                     hourLabels
@@ -283,6 +283,7 @@ struct TimelineGrid: View {
                 .padding(.trailing, 10)  // the last day's events don't touch the window edge
             }
             .defaultScrollAnchor(UnitPoint(x: 0, y: CGFloat(8 - startHour) / CGFloat(endHour - startHour)))
+            .frame(minHeight: 0, maxHeight: .infinity)
         }
     }
 

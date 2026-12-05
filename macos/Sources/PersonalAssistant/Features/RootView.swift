@@ -146,7 +146,9 @@ struct MainView: View {
             .navigationSplitViewColumnWidth(min: 190, ideal: 210)
         } detail: {
             detail
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                // minHeight 0: a page can never make the window's content taller than the window (that centred the
+                // whole split view and hid the sidebar rows and page headers).
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
                 .background(Theme.background)
                 .topLine()
                 .solidToolbar()
