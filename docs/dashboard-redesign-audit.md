@@ -224,6 +224,14 @@ other sections, so the charts have something to show sooner.
 
 What stays untouched: Academics tab and data, Canvas, Notion, Telegram, Agent tab, To-Do List, Calendar, navigation.
 
+**Status (4 Dec 2026): all phases built, installed and committed**, in the order history → overview → habits →
+insights → analytics → polish. Phase 7 checks: dark and light mode, a narrow (900 pt) and a wide window, the other
+tabs (Calendar, To-Do List, Habits, Academics, Agent, Goals), a text sweep of the whole Dashboard for course names,
+course codes and school words (none), and load times (about 50–140 ms; around 400 ms while a calendar sync runs).
+Ollama off and a failing AI answer are covered by backend tests (rule insights with a note). Not checked live:
+the network switched off, and the Terminal / Orbit themes. Found and fixed during testing: calendar events and tasks
+titled with a course code (e.g. "FIN2800") reached the Dashboard; they're now anonymous "Busy" time.
+
 ---
 
 ## 10. Your decisions (answered 4 Dec 2026)
