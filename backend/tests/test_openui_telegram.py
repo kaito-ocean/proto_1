@@ -1,4 +1,5 @@
-"""Interactive replies on Telegram (phase 4): text versions of cards, pictures drawn by the Mac app, delivery."""
+"""Interactive replies on Telegram (phase 4): text versions of cards, pictures drawn by the Mac app.
+How they are combined and sent: test_telegram_delivery.py."""
 
 import asyncio
 import os
@@ -10,7 +11,6 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from app.db.session import SessionLocal
-from app.services import assistant as svc
 from app.services.openui import library
 from app.services.openui import text as ou_text
 
@@ -18,27 +18,9 @@ UTC = timezone.utc
 PNG = b"\x89PNG\r\n\x1a\n"
 
 
-class FakeBot:
-    def __init__(self):
-        self.sent, self.photos = [], []
-
-    async def send_owner(self, text, buttons=None):
-        self.sent.append(text)
-        return True
-
-    async def send_owner_photo(self, png, caption=None):
-        self.photos.append(png)
-        return True
-
-    async def aclose(self):
-        pass
-
-
 @pytest.fixture
 def c(client):
     client.patch("/api/settings/general", json={"timezone": "UTC"})
-    svc.OUTBOX.drain()
-    client.app.state.telegram = client.bot = FakeBot()
     return client
 
 
@@ -69,15 +51,6 @@ btn = Buttons([Button("Plan", @ToAssistant("plan"))])'''), ZoneInfo("UTC"))
     assert lines[9:] == ["**Hours**", "• Study: 3 (75%)", "• Gym: 1 (25%)"]  # the button isn't there
 
 
-def test_chat_reply_for_telegram_keeps_text_and_collects_trees(c):
-    reply = ('Here you go:\n```openui-lang\nroot = Stack([l])\nl = Checklist("Trip", ["Map"])\n```\nEnjoy!\n'
-             '```openui-lang\nroot = Stack([TaskCard(999)])\n```')
-    with SessionLocal() as db:
-        text, trees = ou_text.for_telegram(db, reply)
-    assert text == "Here you go:\n\n**Trip**\n☐ Map\n\nEnjoy!"  # the block that can't be drawn is left out
-    assert len(trees) == 1 and ou_text.merge(trees)["children"][0]["type"] == "Checklist"
-
-
 def test_no_renderer_means_no_picture(monkeypatch):
     monkeypatch.delenv("SUDOAI_RENDERER", raising=False)
     assert asyncio.run(ou_text.render_png({"tree": {}})) is None
@@ -104,34 +77,6 @@ def test_the_mac_app_draws_the_picture(c, monkeypatch):
         req = ou_text.picture_request(db, t, "Your day")
     png = asyncio.run(ou_text.render_png(req))
     assert png and png.startswith(PNG) and len(png) > 5000
-
-
-def test_briefing_and_report_pictures_are_sent_after_the_text(c, monkeypatch):
-    async def fake_png(request):
-        assert request["tree"]["type"] == "Stack" and request["timezone"] == "UTC"
-        return PNG + b"picture"
-    monkeypatch.setattr(ou_text, "render_png", fake_png)
-    now = datetime.now(UTC)
-    c.post("/api/tasks", json={"title": "Pay rent", "due_at": (now - timedelta(hours=1)).isoformat()})
-    c.post("/api/events", json={"title": "Gym", "start_at": (now + timedelta(minutes=30)).isoformat(),
-                                "end_at": (now + timedelta(minutes=90)).isoformat()})
-    with SessionLocal() as db:
-        pic = svc.briefing_picture(db, now.date(), evening=False)
-    types = [n["type"] for n in pic["children"]]
-    assert "EventCard" in types and "TaskCard" in types
-    with SessionLocal() as db:
-        svc.deliver(db, "briefing_morning", "k1", "Good morning", "Your day.\n```openui-lang\nroot = Stack([])\n```",
-                    picture=pic)
-    assert asyncio.run(svc.flush_telegram(c.app.state)) == 1
-    assert c.bot.sent == ["<b>Good morning</b>\nYour day."]  # never the card code
-    assert c.bot.photos == [PNG + b"picture"]
-    # switched off in Settings → Daily Assistant: text only
-    c.put("/api/assistant/settings", json={**c.get("/api/assistant/settings").json()["settings"],
-                                           "telegram_pictures": False})
-    with SessionLocal() as db:
-        svc.deliver(db, "briefing_evening", "k2", "Good evening", "Done.", picture=pic)
-    asyncio.run(svc.flush_telegram(c.app.state))
-    assert len(c.bot.photos) == 1 and c.bot.sent[-1] == "<b>Good evening</b>\nDone."
 
 
 def test_telegram_tables_are_aligned():
@@ -161,20 +106,6 @@ def test_asked_for_a_chart_gets_the_real_charts(c):
 
 def render_ok(c, src):
     return c.post("/api/openui/render", json={"source": src}).json()["ok"]
-
-
-def test_with_a_picture_the_text_skips_charts_and_tables(c):
-    t = c.post("/api/tasks", json={"title": "Pay rent"}).json()
-    reply = (f'Your week:\n```openui-lang\nroot = Stack([h, b, tb, t])\nh = TextContent("Week", "large")\n'
-             f'b = BarChart(["Mon"], [1])\ntb = Table([Col("Day", ["Mon"])])\nt = TaskCard({t["id"]})\n```\nNice!')
-    with SessionLocal() as db:
-        full, _ = ou_text.for_telegram(db, reply)
-        short, trees = ou_text.for_telegram(db, reply, picture=True)
-    assert "📊" in full and "| Day |" in full
-    assert short == "Your week:\n\n**Week**\n☐ **Pay rent**\n\nNice!" and len(trees) == 1
-    only_charts = 'Here:\n```openui-lang\nroot = Stack([TextContent("Week", "large"), BarChart(["Mon"], [1])])\n```'
-    with SessionLocal() as db:
-        assert ou_text.for_telegram(db, only_charts, picture=True)[0] == "Here:"
 
 
 def test_a_broken_chart_block_still_gets_the_real_charts(c):

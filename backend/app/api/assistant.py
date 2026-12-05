@@ -5,6 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from app.channels.telegram import delivery
 from app.db.session import get_db
 from app.services import assistant as svc
 
@@ -38,10 +39,10 @@ async def run_now(what: Literal["morning", "evening", "checkin"], request: Reque
     state = request.app.state
     if what == "checkin":
         r = await svc.checkin(state, force=True)
-        await svc.flush_telegram(state)
+        await delivery.flush(getattr(state, "telegram", None))
         return {"title": "Check-in", "body": r["said"] or "Nothing worth interrupting you for right now."}
     r = await svc.briefing(state, what, force=True)
-    await svc.flush_telegram(state)
+    await delivery.flush(getattr(state, "telegram", None))
     return r or {"title": "", "body": ""}
 
 

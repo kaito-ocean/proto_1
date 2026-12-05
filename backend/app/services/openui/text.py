@@ -1,4 +1,5 @@
 """Interactive replies outside the Mac app: OpenUI trees as plain Markdown (Telegram text) and as pictures.
+Used by channels/telegram/delivery.py, which decides which of the two a message gets.
 
 Text: task and event cards become one line each, checklists ☐ lines, tables a monospace table, charts their numbers.
 Pictures: the Mac app draws the same tree it shows on screen (`sudoAI --render-openui`, see macos/App/Main.swift);
@@ -21,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.services import settings as settings_svc
 from app.services.common import user_tz
-from app.services.openui import lang, library
+
 
 log = logging.getLogger(__name__)
 
@@ -106,23 +107,6 @@ def to_markdown(tree: dict | None, tz, skip_visual: bool = False) -> str:
 
     walk(tree)
     return "\n".join(out)
-
-
-def for_telegram(db: Session, reply: str, picture: bool = False) -> tuple[str, list[dict]]:
-    """A chat reply for Telegram: each UI block replaced by its text version, plus the drawn trees (for a picture).
-    A block that can't be drawn is just dropped (the text around it still answers). picture: one will be sent,
-    so charts and tables stay out of the text."""
-    tz = user_tz(db)
-    parts, trees = [], []
-    for kind, chunk in lang.split_reply(lang.tidy_reply(reply or "")):
-        if kind == "text":
-            parts.append(chunk.strip())
-            continue
-        r = library.render(db, chunk)
-        if r["ok"]:
-            trees.append(r["tree"])
-            parts.append(to_markdown(r["tree"], tz, skip_visual=picture))
-    return "\n\n".join(p for p in parts if p), trees
 
 
 def merge(trees: list[dict]) -> dict | None:

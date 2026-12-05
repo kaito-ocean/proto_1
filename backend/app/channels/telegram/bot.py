@@ -15,8 +15,8 @@ from sqlalchemy import select
 from app.ai.agent import resolve_action
 from app.channels import guest_chat
 from app.channels.telegram.client import TelegramClient, TelegramError
-from app.channels.telegram import academic_commands, canvas_commands
-from app.channels.telegram.format import esc, md_to_html, split
+from app.channels.telegram import academic_commands, canvas_commands, delivery
+from app.channels.telegram.format import esc, split
 from app.db.models import AssistantUser, Conversation, Setting, UserApprovalRequest
 from app.db.session import SessionLocal
 from app.security import rbac
@@ -107,35 +107,14 @@ class TelegramBot:
                 "paused": bool(_get_state().get("paused")), "owner_telegram_id": owner,
                 "owner_only": bool(_get_state().get("owner_only"))}
 
-    async def send_owner_photo(self, png: bytes, caption: str | None = None) -> bool:
+    def owner_chat(self):
+        """The Owner's private chat, for Pushes (channels/telegram/delivery.py). None if the bot isn't running or
+        there's no Owner yet."""
         if not self.running or self.client is None:
-            return False
+            return None
         with SessionLocal() as db:
             owner = rbac.get_owner_id(db)
-        if owner is None:
-            return False
-        try:
-            await self.client.send_photo(owner, png, caption)
-            return True
-        except TelegramError as e:
-            log.info("Couldn't send the owner a picture (%s)", e.status)
-            return False
-
-    async def send_owner(self, text: str, buttons=None) -> bool:
-        """Message the owner's private chat (background assistant). False if the bot isn't running or no owner."""
-        if not self.running or self.client is None:
-            return False
-        with SessionLocal() as db:
-            owner = rbac.get_owner_id(db)
-        if owner is None:
-            return False
-        try:
-            for i, chunk in enumerate(split(text)):
-                await self.client.send(owner, chunk, buttons=buttons if i == len(split(text)) - 1 else None)
-            return True
-        except TelegramError as e:
-            log.info("Couldn't message the owner (%s)", e.status)
-            return False
+        return None if owner is None else delivery.TelegramChat(self.client, owner)
 
     async def set_token(self, token: str | None, validate: bool = True) -> dict:
         await self.stop()
@@ -522,20 +501,10 @@ class TelegramBot:
         if error:
             reply = (reply + "\n\n" if reply else "") + ("⚠️ " + error if principal.private else
                                                          "⚠️ The assistant isn't available right now.")
-        png = None
-        if reply and "```openui" in reply:  # cards → text lines here, and the same cards as a picture below
-            from app.services import assistant
-            from app.services.openui import text as openui_text
+        if reply:  # cards as text lines; charts and tables in a picture when one can be drawn
             with SessionLocal() as db:
-                _, trees = openui_text.for_telegram(db, reply)
-                req = assistant.picture_for(db, openui_text.merge(trees)) if principal.private else None
-            png = await openui_text.render_png(req) if req else None
-            with SessionLocal() as db:  # charts and tables only in the picture when there is one
-                reply, _ = openui_text.for_telegram(db, reply, picture=png is not None)
-        for i, chunk in enumerate(split(md_to_html(reply)) if reply else []):
-            await self.client.send(chat_id, (prefix + chunk) if i == 0 else chunk, reply_to=reply_to if i == 0 else None)
-        if png:
-            await self.client.send_photo(chat_id, png)
+                out = delivery.prepare(db, reply, pictures=principal.private)
+            await delivery.send(delivery.TelegramChat(self.client, chat_id), out, reply_to=reply_to, prefix=prefix)
         for a in actions if principal.group_chat_id is None else []:  # (none can exist in groups: writes are denied)
             await self._send_card(chat_id, a)
         if not reply and not actions:

@@ -62,6 +62,11 @@ def plain_text(text: str | None) -> str:
     return "\n\n".join(t.strip() for k, t in split_reply(text or "") if k == "text" and t.strip())
 
 
+def ui_blocks(text: str | None) -> str:
+    """Only the reply's UI blocks (the other half of plain_text)."""
+    return "\n\n".join(block(s) for k, s in split_reply(text or "") if k == "ui")
+
+
 INLINE_CARD = re.compile(r'\b(TaskCard)\((\d+)\)|\b(EventCard)\(\s*"([^"\n]{1,80})"\s*\)')
 
 

@@ -151,7 +151,7 @@ async def _calendar_loop(app, interval: float = 300.0) -> None:
 
 async def _agent_loop(app) -> None:
     """The agent: runs queued tasks (max 1–2 at a time) and sends queued Telegram messages promptly."""
-    from app.services import assistant
+    from app.channels.telegram import delivery
     runner = app.state.agent_runner
     await asyncio.sleep(2)
     runner.recover()
@@ -160,7 +160,7 @@ async def _agent_loop(app) -> None:
     while True:
         try:
             runner.start_queued()
-            await assistant.flush_telegram(app.state)
+            await delivery.flush(getattr(app.state, "telegram", None))
         except asyncio.CancelledError:
             raise
         except Exception:

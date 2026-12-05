@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.agent import settings as agent_settings
 from app.db.models import Notification, utcnow
 from app.services.common import user_tz
+from app.services.openui.lang import plain_text
 
 PUSH_KINDS = {"agent_approval", "agent_done", "agent_failed", "agent_message", "agent_digest", "agent_alert"}
 
@@ -36,13 +37,13 @@ def _sent_today(db: Session) -> int:
 
 
 def send(db: Session, kind: str, key: str, title: str, body: str, priority: str = "normal",
-         buttons: list | None = None, picture: dict | None = None) -> Notification | None:
-    """picture: an OpenUI tree to send as a picture after the Telegram text (if pictures are on)."""
-    """Create the bell entry; push to Telegram only when priority/quiet hours/cap allow. Deduplicated by key."""
+         buttons: list | None = None) -> Notification | None:
+    """Create the bell entry; push to Telegram only when priority/quiet hours/cap allow. Deduplicated by key.
+    body: Markdown, maybe with UI blocks (Telegram shows them as text lines and a picture; the bell gets the text)."""
     s = agent_settings.get(db).notify
     push = priority == "urgent" or (priority == "normal" and not in_quiet(db) and _sent_today(db) < s.max_per_day)
     n = Notification(kind=kind if push else f"{kind}_quiet"[:32], dedupe_key=key[:200], title=title[:300],
-                     body=body, link="agent")
+                     body=plain_text(body), link="agent")
     db.add(n)
     try:
         db.commit()
@@ -53,10 +54,8 @@ def send(db: Session, kind: str, key: str, title: str, body: str, priority: str 
         from app.services import assistant
         a = assistant.get_settings(db)
         if a.telegram and (kind != "agent_approval" or s.telegram_approvals):
-            from app.channels.telegram.format import esc, md_to_html
-            from app.services.openui.lang import plain_text
-            assistant.OUTBOX.put(f"🤖 <b>{esc(title)}</b>\n{md_to_html(plain_text(body))}", buttons,
-                                 picture=assistant.picture_for(db, picture, title))
+            from app.channels.telegram import delivery
+            delivery.queue(db, title, body, source="agent", buttons=buttons)
     return n
 
 

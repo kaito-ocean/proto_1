@@ -23,8 +23,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import threading
-from collections import deque
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -190,28 +188,6 @@ def _bump(db: Session, local: datetime, n: int) -> None:
 
 # ---------- delivery ----------
 
-class Outbox:
-    """Telegram messages waiting to be sent by the async loop (reminder channels run in a worker thread)."""
-
-    def __init__(self):
-        self._q: deque = deque(maxlen=50)
-        self._lock = threading.Lock()
-
-    def put(self, text_html: str, buttons=None, picture: dict | None = None) -> None:
-        """picture: a render request (openui.text.picture_request), drawn and sent after the text."""
-        with self._lock:
-            self._q.append((text_html, buttons, picture))
-
-    def drain(self) -> list:
-        with self._lock:
-            items = list(self._q)
-            self._q.clear()
-        return items
-
-
-OUTBOX = Outbox()
-
-
 class TelegramForward:
     """notifications.Channel: also sends the regular reminders to the owner's Telegram (if on, outside quiet hours)."""
 
@@ -222,8 +198,8 @@ class TelegramForward:
             s = get_settings(db)
             if not (s.enabled and s.telegram) or in_quiet_hours(utcnow().astimezone(user_tz(db)), s):
                 return
-        from app.channels.telegram.format import esc
-        OUTBOX.put(f"🔔 <b>{esc(n.title)}</b>" + (f"\n{esc(n.body)}" if n.body else ""))
+            from app.channels.telegram import delivery
+            delivery.queue(db, n.title, n.body, source="reminder")
 
 
 def assistant_conversation(db: Session) -> Conversation:
@@ -250,7 +226,8 @@ def deliver(db: Session, kind: str, key: str, title: str, body: str, *, action: 
         pa = PendingAction(conversation_id=conv.id, message_id=msg.id, tool_name=action["tool"],
                            arguments=action["arguments"], summary=action["summary"][:500])
         db.add(pa)
-    n = Notification(kind=kind, dedupe_key=key, title=title[:300], body=body, link="assistant")
+    from app.services.openui.lang import plain_text
+    n = Notification(kind=kind, dedupe_key=key, title=title[:300], body=plain_text(body), link="assistant")
     db.add(n)
     conv.updated_at = utcnow()
     try:
@@ -260,39 +237,12 @@ def deliver(db: Session, kind: str, key: str, title: str, body: str, *, action: 
         return None
     s = get_settings(db)
     if telegram and s.telegram:
-        from app.channels.telegram.format import esc, md_to_html
+        from app.channels.telegram import delivery
         buttons = ([[{"text": "✅ Add", "callback_data": f"act:{pa.id}:c"},
                      {"text": "Skip", "callback_data": f"act:{pa.id}:x"}]] if pa else None)
-        from app.services.openui.lang import plain_text
-        OUTBOX.put(f"<b>{esc(title)}</b>\n{md_to_html(plain_text(body))}", buttons,
-                   picture=picture_for(db, picture, title))
+        delivery.queue(db, title, body, picture=picture, buttons=buttons)
     n.action_id = pa.id if pa else None  # (plain attribute, for callers that track suggestions)
     return n
-
-
-def picture_for(db: Session, tree: dict | None, title: str | None = None) -> dict | None:
-    """A picture request for Telegram, if pictures are on and there's something to draw."""
-    if not tree or not get_settings(db).telegram_pictures:
-        return None
-    from app.services.openui import text as openui_text
-    return openui_text.picture_request(db, tree, title)
-
-
-async def flush_telegram(app_state) -> int:
-    items = OUTBOX.drain()
-    bot = getattr(app_state, "telegram", None)
-    if not items or bot is None:
-        return 0
-    from app.services.openui import text as openui_text
-    sent = 0
-    for text, buttons, picture in items:
-        if await bot.send_owner(text, buttons):
-            sent += 1
-            if picture:
-                png = await openui_text.render_png(picture)
-                if png:
-                    await bot.send_owner_photo(png)
-    return sent
 
 
 # ---------- the model ----------
@@ -829,7 +779,8 @@ async def tick(app_state, now: datetime | None = None) -> dict:
                         with SessionLocal() as db:
                             _bump(db, local, 1)
             learn(now)
-        done["telegram_sent"] = await flush_telegram(app_state)
+        from app.channels.telegram import delivery
+        done["telegram_sent"] = await delivery.flush(getattr(app_state, "telegram", None))
         return done
 
 

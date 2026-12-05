@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Telegram: one way to send every message
+- Every Telegram message — chat replies, briefings, nudges, check-ins, forwarded reminders and Agent reports — now
+  goes through one place, with the same rules: cards (tasks, events, checklists) always show as text lines; charts
+  and tables show as text only when no picture could be sent.
+- "Research finished" and weekly Agent reports now list their task cards in the message when there's no picture
+  (before, they could disappear).
+- Forwarded reminders (🔔) show **bold** and lists properly.
+- The bell and desktop banners never show card code.
+
 ## Unreleased — Fix: Telegram chart missing after a model slip
 - A chart reply with one forgotten ")" lost every chart in the block (the next line was read as part of the broken
   one), so Telegram got no picture. A new `name = …` line now ends the statement before it and closes what was

@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import select
 
+from app.channels.telegram import delivery
 from app.db.models import CanvasSyncRun, Conversation, Notification, PendingAction
 from app.db.session import SessionLocal
 from app.services import assistant as svc
@@ -21,13 +22,18 @@ def at(h, m=0, day=15):
 
 
 class FakeBot:
-    """Stands in for the Telegram bot: records what would be sent to the owner."""
+    """Stands in for the Telegram bot and the owner's chat: records what would be sent to the owner."""
     def __init__(self):
         self.sent = []
 
-    async def send_owner(self, text, buttons=None):
-        self.sent.append((text, buttons))
-        return True
+    def owner_chat(self):
+        return self
+
+    async def send(self, html, buttons=None, reply_to=None):
+        self.sent.append((html, buttons))
+
+    async def send_photo(self, png, reply_to=None):
+        pass
 
     async def aclose(self):
         pass
@@ -36,7 +42,7 @@ class FakeBot:
 @pytest.fixture
 def env(client):
     client.patch("/api/settings/general", json={"timezone": "America/New_York"})
-    svc.OUTBOX.drain()
+    delivery.OUTBOX.drain()
     client.app.state.llm.reply = ["Good morning! ", "- Lecture at 09:00\nFocus: start the essay."]
     client.app.state.telegram = client.bot = FakeBot()
     return client
@@ -226,10 +232,10 @@ def test_reminder_forwarding_to_telegram(env):
     fwd = svc.TelegramForward()
     fwd.deliver(Notification(kind="task_overdue", title="Pay rent is overdue", dedupe_key="x"))
     fwd.deliver(Notification(kind="daily_plan", title="Plan your day", dedupe_key="y"))  # not forwarded
-    assert [t for t, *_ in svc.OUTBOX.drain()] == ["🔔 <b>Pay rent is overdue</b>"]
+    assert [o.head for o in delivery.OUTBOX.drain()] == ["🔔 <b>Pay rent is overdue</b>"]
     env.put("/api/assistant/settings", json={"telegram": False})
     fwd.deliver(Notification(kind="task_overdue", title="Again", dedupe_key="z"))
-    assert svc.OUTBOX.drain() == []
+    assert delivery.OUTBOX.drain() == []
 
 
 def test_desktop_feed(env):
