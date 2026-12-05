@@ -216,7 +216,7 @@ struct DashboardView: View {
                         Image(systemName: agentIcon(a.status)).foregroundStyle(agentColor(a.status))
                             .help(a.status.replacingOccurrences(of: "_", with: " ").capitalized)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(a.action).lineLimit(2)
+                            Text(a.action).lineLimit(1)
                             Text("\(a.category.capitalized) · \(a.at.formatted(.relative(presentation: .named)))")
                                 .font(.captionText).foregroundStyle(.secondary)
                         }
@@ -399,11 +399,7 @@ struct DashboardView: View {
             if today.isEmpty {
                 CardEmpty(icon: "flame", text: "No habits yet.")
             } else {
-                let done = today.filter(\.stats.doneToday).count
-                HStack(spacing: Space.sm) {
-                    Text("\(done) of \(today.count) done today").font(.captionText).foregroundStyle(.secondary)
-                    ProgressBar(value: Double(done) / Double(today.count), tint: Theme.success, height: 5).frame(maxWidth: 160)
-                }
+                // (Today's count is in the "Habits today" number at the top of the page.)
                 ForEach((summary?.habitWeeks ?? []).filter(\.atRisk)) { w in
                     Label {
                         Text("\(w.name): ").font(.captionText.weight(.semibold)) + Text(w.risk ?? "").font(.captionText)
@@ -516,7 +512,7 @@ struct DashboardView: View {
 
     private var aiText: String {
         guard let a = aiStatus else { return "Local AI" }
-        if !a.reachable { return "Local AI off" }
+        if !a.reachable { return a.idle == true ? "Local AI idle" : "Local AI off" }
         return "\(a.model) · " + (aiRunning ? "running" : a.modelAvailable ? "ready" : "not installed")
     }
 

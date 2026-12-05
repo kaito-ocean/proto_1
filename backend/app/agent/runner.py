@@ -270,6 +270,9 @@ class Runner:
         model = ai.model
         if task.origin in ("schedule", "discovery") and s.discovery.light_model:
             try:
+                wake = getattr(self.app.llm, "wake", None)
+                if wake is not None:
+                    await wake(ai.ollama_url)
                 models = await self.app.llm.list_models(ai.ollama_url)
                 chats = [m for m in models if m.get("chat", True)]
                 light = min(chats, key=lambda m: _size(m), default=None)

@@ -79,18 +79,21 @@ struct AIAssistantCard: View {
         case .stopping: "Stopping…"
         case .switching: "Switching…"
         default:
-            if let status { !status.reachable ? "Off" : status.modelAvailable ? "Running" : "Model missing" }
+            if let status { !status.reachable ? (status.idle == true ? "Idle" : "Off") : status.modelAvailable ? "Running" : "Model missing" }
             else { "Checking…" }
         }
     }
 
     private var statusDetail: String? {
-        guard phase == .idle, running else { return nil }
+        guard phase == .idle else { return nil }
+        if status?.idle == true { return "starts by itself when needed" }
+        guard running else { return nil }
         let loaded = status?.loaded ?? []
-        if loaded.isEmpty { return "loads on first message" }
-        return "in memory: " + loaded.map { name in
+        var text = loaded.isEmpty ? "loads on first message" : "in memory: " + loaded.map { name in
             chatModels.first { $0.name == name }.map(Self.title) ?? name
         }.joined(separator: ", ")
+        if let s = status?.idleStopsInSeconds { text += " · idle mode quits it in \(max(1, (s + 59) / 60)) min if unused" }
+        return text
     }
 
     private func tile(_ m: OllamaModel) -> some View {

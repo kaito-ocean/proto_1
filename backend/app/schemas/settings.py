@@ -12,6 +12,9 @@ class AISettings(BaseModel):
     max_tokens: int = Field(default=2048, ge=64, le=16384)
     context_length: int = Field(default=16384, ge=2048, le=131072)  # tools + notes need room
     think: bool = False  # qwen3.5 "thinking" mode: smarter on hard problems, much slower
+    # Idle mode: quit Ollama after this many minutes without use; it starts again by itself when needed.
+    idle_stop: bool = True
+    idle_minutes: int = Field(default=10, ge=1, le=240)
 
     @field_validator("ollama_url")
     @classmethod
@@ -54,6 +57,8 @@ class AISettingsPatch(BaseModel):
     max_tokens: int | None = None
     context_length: int | None = None
     think: bool | None = None
+    idle_stop: bool | None = None
+    idle_minutes: int | None = Field(default=None, ge=1, le=240)
 
 
 class GeneralSettingsPatch(BaseModel):

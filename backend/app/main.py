@@ -106,6 +106,25 @@ async def _insights_loop(app, interval: float = 300.0) -> None:
         await asyncio.sleep(interval)
 
 
+async def _ollama_idle_loop(app, interval: float = 60.0) -> None:
+    """Idle mode: quit the local AI after a while without use (services/llm/power.py)."""
+    from app.db.session import SessionLocal
+    from app.services import settings as settings_svc
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            power = getattr(app.state.llm, "power", None)
+            if power is None:
+                continue
+            with SessionLocal() as db:
+                ai = settings_svc.get_ai(db, app.state.config)
+            await power.check_idle(ai.ollama_url, ai.idle_minutes, ai.idle_stop)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Idle check failed")
+
+
 async def _academic_jobs_loop(app, idle: float = 3.0) -> None:
     """Background academic work (indexing documents, embeddings, transcription), one job at a time."""
     from app.academic import jobs
@@ -173,7 +192,8 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
                 tasks_svc.prune_deleted(db)
         except Exception:  # never block startup on this
             log.exception("To-Do project migration failed")
-        app.state.llm = OllamaProvider()
+        from app.services.llm.power import OllamaPower
+        app.state.llm = OllamaProvider(power=OllamaPower())
         app.state.notion = notion.NotionState(config.notion_token, transport=notion_transport)
         app.state.google = GoogleAuth(transport=google_transport)
         app.state.gcal = GoogleCalendarClient(app.state.google, transport=google_transport,
@@ -203,6 +223,7 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
         assistant_task = asyncio.create_task(_assistant_loop(app)) if config.reminders else None
         jobs_task = asyncio.create_task(_academic_jobs_loop(app)) if config.reminders else None
         insights_task = asyncio.create_task(_insights_loop(app)) if config.reminders else None
+        idle_task = asyncio.create_task(_ollama_idle_loop(app)) if config.reminders else None
         from app.agent.runner import Runner
         from app.agent import scheduler as agent_scheduler
         from app.agent import tools as agent_tools
@@ -223,7 +244,7 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
             assistant_task.cancel()
         if jobs_task:
             jobs_task.cancel()
-        for t in (agent_task, agent_sched, insights_task):
+        for t in (agent_task, agent_sched, insights_task, idle_task):
             if t:
                 t.cancel()
         for t in list(app.state.agent_runner.running.values()):

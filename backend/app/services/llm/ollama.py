@@ -6,12 +6,21 @@ from collections.abc import AsyncIterator
 import httpx
 
 from app.services.llm.base import ChatChunk, LLMError, ModelOptions
+from app.services.llm.power import OllamaPower
 
 
 class OllamaProvider:
-    def __init__(self, transport: httpx.AsyncBaseTransport | None = None):
+    def __init__(self, transport: httpx.AsyncBaseTransport | None = None, power: OllamaPower | None = None):
         # Short connect timeout (is Ollama running?), long read timeout (loading a model can take a while).
         self._client = httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=3.0), transport=transport)
+        # Idle mode: starts Ollama before a real use and keeps track of when it was last used (see power.py).
+        # Status checks (version, list_models, loaded) don't go through it, so they never start Ollama.
+        self.power = power
+
+    async def wake(self, base_url: str) -> None:
+        """Start Ollama if idle mode stopped it (or it's off), for callers about to use it."""
+        if self.power is not None:
+            await self.power.wake(base_url)
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -39,6 +48,7 @@ class OllamaProvider:
 
     async def load(self, base_url: str, model: str, keep_alive: str) -> None:
         """Load a model into memory now (an empty request), so the first reply doesn't wait for it."""
+        await self.wake(base_url)
         try:
             r = await self._client.post(f"{base_url.rstrip('/')}/api/generate",
                                         json={"model": model, "keep_alive": keep_alive})
@@ -59,6 +69,16 @@ class OllamaProvider:
 
     async def stream_chat(self, messages: list[dict], opts: ModelOptions,
                           tools: list[dict] | None = None) -> AsyncIterator[ChatChunk]:
+        if self.power is None:
+            async for ch in self._stream_chat(messages, opts, tools):
+                yield ch
+            return
+        async with self.power.using(opts.base_url):
+            async for ch in self._stream_chat(messages, opts, tools):
+                yield ch
+
+    async def _stream_chat(self, messages: list[dict], opts: ModelOptions,
+                           tools: list[dict] | None = None) -> AsyncIterator[ChatChunk]:
         body = {
             "model": opts.model,
             "messages": messages,

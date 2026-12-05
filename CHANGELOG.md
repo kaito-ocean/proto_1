@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — AI idle mode; Dashboard tweaks
+- **Idle mode for the local AI** (Settings → AI, on by default): after 10 minutes without use (adjustable,
+  1–240), sudoAI quits Ollama completely (app, server and model), freeing all its memory. It starts again by itself
+  when something needs it: a chat, a Telegram message, a scheduled Agent task, insights, note search. The first
+  reply after a quiet spell takes a few seconds longer. Status checks never start it; the Dashboard shows
+  "Local AI idle". Only an Ollama on this Mac is started or stopped.
+- Dashboard: **Agent activity** shows the last 7 entries, one line each (full text on hover), filling its card;
+  the "N of M done today" line is gone from **Habits** (the count is in the numbers at the top).
+
 ## Unreleased — Today card: the whole day
 - **Today** lists every timed event of the day: what's left first (the next one with its countdown), then
   "Earlier today", dimmed with a tick, instead of an "N earlier today" count. Up to 8 upcoming and 6 earlier.

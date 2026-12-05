@@ -353,7 +353,7 @@ class AgentActivity(BaseModel):
     outcome: str | None = None
 
 
-def agent_activity(db: Session, limit: int = 5) -> list[AgentActivity]:
+def agent_activity(db: Session, limit: int = 7) -> list[AgentActivity]:
     """The Agent's latest journal entries, skipping anything that mentions school or a course by name."""
     from app.db.models import AgentJournal
     courses = academic_filter.Courses.load(db)

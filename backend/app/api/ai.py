@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.services import settings as settings_svc
 from app.services.settings import _load, _save
+from app.services.llm import power as power_svc
 from app.services.llm.base import LLMError, ModelOptions
 
 import json
@@ -24,7 +25,11 @@ async def status(request: Request, db: Session = Depends(get_db)):
         version = await llm.version(ai.ollama_url)
         names = [m["name"] for m in await llm.list_models(ai.ollama_url)]
     except LLMError as e:
-        return {"reachable": False, "model": ai.model, "model_available": False, "error": str(e)}
+        # Idle mode: Ollama is off on purpose and starts by itself when something needs it.
+        idle = ai.idle_stop and power_svc.is_local(ai.ollama_url) and bool(power_svc.app_path() or power_svc.cli_path())
+        return {"reachable": False, "model": ai.model, "model_available": False, "idle": idle,
+                "idle_stop": ai.idle_stop, "idle_minutes": ai.idle_minutes,
+                "error": None if idle else str(e)}
     available = ai.model in names or f"{ai.model}:latest" in names
     loaded_fn = getattr(llm, "loaded", None)
     try:
@@ -33,9 +38,19 @@ async def status(request: Request, db: Session = Depends(get_db)):
         loaded = []
     return {
         "reachable": True, "version": version, "model": ai.model, "model_available": available, "loaded": loaded,
+        "idle": False, "idle_stop": ai.idle_stop, "idle_minutes": ai.idle_minutes,
+        "idle_stops_in_seconds": _stops_in(llm, ai),
         "error": None if available else
         f"Model '{ai.model}' isn't installed. Pick one of: {', '.join(names) or '(none installed)'}",
     }
+
+
+def _stops_in(llm, ai) -> int | None:
+    """Seconds until idle mode quits Ollama (None if idle mode is off, it's busy, or it isn't on this Mac)."""
+    power = getattr(llm, "power", None)
+    if power is None or not ai.idle_stop or power.active or not power_svc.is_local(ai.ollama_url):
+        return None
+    return max(0, int(ai.idle_minutes * 60 - power.idle_seconds()))
 
 
 @router.get("/models")

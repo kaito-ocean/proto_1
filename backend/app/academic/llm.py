@@ -3,6 +3,7 @@ provider and model; only one chat model is ever used. Arithmetic, dates and grad
 
 from __future__ import annotations
 
+import contextlib
 import asyncio
 import json
 import logging
@@ -13,6 +14,7 @@ import httpx
 
 from app.db.session import SessionLocal
 from app.services import settings as settings_svc
+from app.services.llm.base import LLMError
 
 log = logging.getLogger(__name__)
 _state = None  # app.state, set at startup (tests set it too)
@@ -100,14 +102,17 @@ async def embed(texts: list[str], model: str, timeout: float = 120) -> list[byte
     if _state is None or not texts:
         return None
     _, base = _opts(64, 0)
+    power = getattr(getattr(_state, "llm", None), "power", None)
     try:
-        async with httpx.AsyncClient(timeout=timeout) as c:
-            r = await c.post(f"{base.rstrip('/')}/api/embed", json={"model": model, "input": texts})
+        # Idle mode: start Ollama if it was stopped, and don't stop it while this runs.
+        async with (power.using(base) if power is not None else contextlib.nullcontext()):
+            async with httpx.AsyncClient(timeout=timeout) as c:
+                r = await c.post(f"{base.rstrip('/')}/api/embed", json={"model": model, "input": texts})
         if r.status_code != 200:
             log.info("Embedding model %s unavailable (%s)", model, r.status_code)
             return None
         vecs = r.json().get("embeddings") or []
-    except (httpx.HTTPError, ValueError) as e:
+    except (httpx.HTTPError, ValueError, LLMError) as e:
         log.info("Embedding failed: %s", type(e).__name__)
         return None
     if len(vecs) != len(texts):

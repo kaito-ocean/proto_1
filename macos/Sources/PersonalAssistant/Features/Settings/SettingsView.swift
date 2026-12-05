@@ -238,6 +238,13 @@ private struct AISettingsSection: View {
                     ForEach([4096, 8192, 16384, 32768], id: \.self) { Text("\($0 / 1024)K tokens").tag($0) }
                 }
                 Toggle("Thinking mode (slower, better for hard problems)", isOn: binding.think)
+                Toggle("Idle mode: quit the local AI when it isn't being used", isOn: binding.idleStop)
+                    .help("Frees all of Ollama's memory. It starts again by itself for a chat, a Telegram message, "
+                          + "a scheduled Agent task or insights; the first reply then takes a few seconds longer.")
+                if binding.wrappedValue.idleStop {
+                    Stepper("Quit after \(binding.wrappedValue.idleMinutes) minutes without use",
+                            value: binding.idleMinutes, in: 1...240, step: binding.wrappedValue.idleMinutes < 10 ? 1 : 5)
+                }
                 HStack {
                     connectionStatus
                     Spacer()

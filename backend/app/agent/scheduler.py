@@ -138,6 +138,9 @@ async def _ai_ready(app_state, db: Session) -> bool:
     from app.services import settings as settings_svc
     ai = settings_svc.get_ai(db, app_state.config)
     try:
+        wake = getattr(app_state.llm, "wake", None)
+        if wake is not None:
+            await wake(ai.ollama_url)  # idle mode may have stopped it: a scheduled task starts it again
         await app_state.llm.version(ai.ollama_url)
         return True
     except Exception:

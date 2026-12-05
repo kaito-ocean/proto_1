@@ -198,6 +198,10 @@ struct AIStatus: Codable, Sendable {
     var modelAvailable: Bool
     var loaded: [String]?    // models Ollama holds in memory right now
     var error: String?
+    var idle: Bool?          // off on purpose (idle mode): starts by itself when something needs the AI
+    var idleStop: Bool?
+    var idleMinutes: Int?
+    var idleStopsInSeconds: Int?  // running: when idle mode will quit it if nothing uses it
 }
 
 struct OllamaModel: Codable, Identifiable, Hashable, Sendable {
@@ -215,6 +219,8 @@ struct AISettings: Codable, Equatable, Sendable {
     var maxTokens: Int
     var contextLength: Int
     var think: Bool
+    var idleStop: Bool = true      // idle mode: quit Ollama after `idleMinutes` without use; starts when needed
+    var idleMinutes: Int = 10
 }
 
 struct GeneralSettings: Codable, Equatable, Sendable {
