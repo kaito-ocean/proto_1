@@ -37,23 +37,21 @@ struct HabitProgressChart: View {
 
     var body: some View {
         Card(title: "Progress", icon: "chart.line.uptrend.xyaxis") {
-            HStack(spacing: Space.md) {
-                Picker("Period", selection: $period) { ForEach(Period.allCases) { Text($0.label).tag($0) } }.fixedSize()
-                Picker("Habit", selection: $filter) {
-                    Text("All habits").tag(Int?.none)
-                    ForEach(habits) { Text($0.name).tag(Optional($0.id)) }
-                }
-                .fixedSize()
-                Picker("Show", selection: $mode) { ForEach(Mode.allCases) { Text($0.rawValue).tag($0) } }.fixedSize()
-                Spacer()
+            // One row when the card is wide enough, stacked in a narrow window (no horizontal overflow).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Space.md) { pickers; Spacer(minLength: 0) }
+                VStack(alignment: .leading, spacing: Space.sm) { pickers }
             }
-            if let error { ErrorBanner(message: error) { self.error = nil } }
+            if let error {
+                ErrorBanner(message: error, onDismiss: { self.error = nil }, onRetry: { Task { await load() } })
+            }
             let points = series()
             if !loaded {
                 LoadingState()
             } else if points.allSatisfy({ $0.percent == 0 }) {
-                EmptyState(icon: "chart.line.uptrend.xyaxis", title: "No progress logged in this period",
-                           message: "Check off habits or record timer sessions; the graph fills in day by day.")
+                // After a failed load the banner above explains; don't also claim nothing was logged.
+                if error == nil { EmptyState(icon: "chart.line.uptrend.xyaxis", title: "No progress logged in this period",
+                           message: "Check off habits or record timer sessions; the graph fills in day by day.") }
             } else {
                 Chart {
                     ForEach(points) { p in
@@ -62,7 +60,7 @@ struct HabitProgressChart: View {
                             .interpolationMethod(.monotone)
                         if shown.count == 1 && mode == .average {
                             PointMark(x: .value("Date", p.date, unit: .day), y: .value("Day", dayPercent(p)))
-                                .foregroundStyle(.secondary.opacity(0.6))
+                                .foregroundStyle(seriesColor(p.habit).opacity(0.5))
                                 .symbolSize(24)
                         }
                     }
@@ -73,10 +71,39 @@ struct HabitProgressChart: View {
                     AxisGridLine(); AxisValueLabel("\(Int((v.as(Double.self) ?? 0).rounded()))%") } }
                 .chartLegend(position: .bottom, alignment: .leading)
                 .frame(height: 240)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Habit progress, \(period.label.lowercased())")
+                .accessibilityValue(summary(points))
                 Text(caption).font(.captionText).foregroundStyle(.secondary)
             }
         }
         .task(id: "\(period.rawValue)|\(habits.map(\.id))|\(events.dataVersion)") { await load() }
+    }
+
+    private var pickers: some View {
+        Group {
+            Picker("Period", selection: $period) { ForEach(Period.allCases) { Text($0.label).tag($0) } }.fixedSize()
+            Picker("Habit", selection: $filter) {
+                Text("All habits").tag(Int?.none)
+                ForEach(habits) { Text($0.name).tag(Optional($0.id)) }
+            }
+            .fixedSize()
+            Picker("Show", selection: $mode) { ForEach(Mode.allCases) { Text($0.rawValue).tag($0) } }.fixedSize()
+        }
+    }
+
+    /// The habit's colour in the chart (the same order as `chartForegroundStyleScale`).
+    private func seriesColor(_ name: String) -> Color {
+        EventColor.series(habits.firstIndex { $0.name == name } ?? 0)
+    }
+
+    /// What the graph shows, in words, for VoiceOver: each habit's latest value and its best.
+    private func summary(_ points: [Point]) -> String {
+        Dictionary(grouping: points, by: \.habit).sorted { $0.key < $1.key }.map { name, ps in
+            let sorted = ps.sorted { $0.date < $1.date }
+            return "\(name): \(Int((sorted.last?.percent ?? 0).rounded()))% now, best \(Int((ps.map(\.percent).max() ?? 0).rounded()))%"
+        }
+        .joined(separator: "; ")
     }
 
     /// The scale zooms to the data (like the grade graph): small shares of a big target stay readable.
@@ -88,7 +115,7 @@ struct HabitProgressChart: View {
     }
 
     private var caption: String {
-        (mode == .average ? "Each line is a habit's 7-day average share of its target. " : "Each point is one day's share of the target. ")
+        (mode == .average ? "Each line is a habit’s 7-day average share of its target. " : "Each point is one day's share of the target. ")
             + (shown.count == 1 && mode == .average ? "Dots: each day. " : "")
             + "100% = target reached (or checked off, for habits without an amount)."
     }
@@ -145,7 +172,7 @@ struct HabitProgressChart: View {
             error = nil
         } catch is CancellationError {
             return
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = "Couldn’t load habit progress. Try again in a moment. (\(error.localizedDescription))" }
         loaded = true
         if let f = filter, !habits.contains(where: { $0.id == f }) { filter = nil }
     }

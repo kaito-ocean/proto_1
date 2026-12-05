@@ -12,6 +12,9 @@ final class HabitTimerStore {
     var recording: HabitSession?
     var error: String?
     private(set) var busy = false
+    /// The action that failed, so the error banner's Try Again can run it again.
+    private var failed: ((APIClient?) async -> Void)?
+    var canRetry: Bool { failed != nil }
 
     func refresh(_ api: APIClient?) async {
         guard let api, let r: ActiveHabitSession = try? await api.get("/habit-sessions/active") else { return }
@@ -19,7 +22,7 @@ final class HabitTimerStore {
     }
 
     func start(_ habit: Habit, api: APIClient?) async {
-        await run(api) { api in
+        await run("start the timer for “\(habit.name)”", api, again: { [weak self] in await self?.start(habit, api: $0) }) { api in
             let s: HabitSession = try await api.post("/habits/\(habit.id)/sessions", [String: String]())
             self.session = s
         }
@@ -27,6 +30,12 @@ final class HabitTimerStore {
 
     func pause(api: APIClient?) async { await act("pause", api) }
     func resume(api: APIClient?) async { await act("resume", api) }
+
+    /// Run the failed action again (the error banner's Try Again).
+    func retry(api: APIClient?) async {
+        guard let again = failed else { return }
+        await again(api)
+    }
 
     /// Stop the clock and open the recording sheet.
     func stop(api: APIClient?) async {
@@ -36,7 +45,7 @@ final class HabitTimerStore {
 
     func discard(api: APIClient?, events: DataEvents) async {
         guard let s = session else { return }
-        await run(api) { api in
+        await run("discard the session", api, again: { [weak self] in await self?.discard(api: $0, events: events) }) { api in
             try await api.delete("/habit-sessions/\(s.id)")
             self.session = nil
             self.recording = nil
@@ -52,18 +61,21 @@ final class HabitTimerStore {
 
     private func act(_ action: String, _ api: APIClient?) async {
         guard let s = session else { return }
-        await run(api) { api in
+        await run("\(action) the timer", api, again: { [weak self] in await self?.act(action, $0) }) { api in
             let r: HabitSession = try await api.post("/habit-sessions/\(s.id)/\(action)", [String: String]())
             self.session = r
         }
     }
 
-    private func run(_ api: APIClient?, _ body: (APIClient) async throws -> Void) async {
+    /// `what` finishes "Couldn’t …" in the error message; `again` is what Try Again runs.
+    private func run(_ what: String, _ api: APIClient?, again: @escaping (APIClient?) async -> Void,
+                     _ body: (APIClient) async throws -> Void) async {
         guard let api, !busy else { return }
         busy = true
         defer { busy = false }
-        do { try await body(api); error = nil } catch {
-            self.error = error.localizedDescription
+        do { try await body(api); error = nil; failed = nil } catch {
+            self.error = "Couldn’t \(what). Try again in a moment. (\(error.localizedDescription))"
+            failed = again
             await refresh(api)  // e.g. another window changed it: show the real state
         }
     }
@@ -115,21 +127,22 @@ struct HabitTimerBanner: View {
                     .symbolEffect(.pulse, options: .repeating, isActive: session.isRunning && !reduceMotion)
             }
             VStack(alignment: .leading, spacing: Space.xxs) {
-                Text(session.habitName ?? "Habit").font(.headline)
-                Text(stateText).font(.caption).foregroundStyle(.secondary)
+                Text(session.habitName ?? "Habit").font(.cardTitle)
+                Text(stateText).font(.captionText).foregroundStyle(.secondary)
             }
-            Spacer(minLength: 12)
+            Spacer(minLength: Space.md)
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                Text(SessionTime.clock(session.elapsed(at: ctx.date)))
-                    .font(.system(size: 30, weight: .semibold, design: .rounded).monospacedDigit())
+                let elapsed = session.elapsed(at: ctx.date)
+                Text(SessionTime.clock(elapsed))
+                    .font(.display)
                     .foregroundStyle(stopped ? .secondary : .primary)
                     .contentTransition(.numericText())
+                    .accessibilityLabel("Time worked: \(SessionTime.words(elapsed))")
             }
-            .help("Time worked (pauses don't count)")
             HStack(spacing: Space.sm) {
                 if stopped {
                     Button("Discard", role: .destructive) { confirmDiscard = true }
-                    Button { timer.recording = session } label: { Label("Record progress", systemImage: "square.and.pencil") }
+                    Button { timer.recording = session } label: { Label("Record Progress", systemImage: "square.and.pencil") }
                         .primaryAction()
                 } else {
                     if session.isRunning {
@@ -140,30 +153,29 @@ struct HabitTimerBanner: View {
                             .keyboardShortcut(.space, modifiers: [])
                     }
                     Button { Task { await timer.stop(api: api) } } label: { Label("Stop", systemImage: "stop.fill") }
-                        .primaryAction().tint(Theme.danger)
+                        .primaryAction()
                 }
             }
             .controlSize(.large)
             .disabled(timer.busy)
         }
         .padding(Space.lg)
-        .background(RoundedRectangle(cornerRadius: Layout.radius).fill(tint.opacity(0.08)))
-        .overlay(RoundedRectangle(cornerRadius: Layout.radius).strokeBorder(tint.opacity(0.45), lineWidth: 1))
-        .confirmationDialog("Discard this \(session.habitName ?? "habit") session?", isPresented: $confirmDiscard) {
+        .tintedPanel(tint)
+        .confirmationDialog("Discard this “\(session.habitName ?? "habit")” session?", isPresented: $confirmDiscard) {
             Button("Discard Session", role: .destructive) { Task { await timer.discard(api: api, events: events) } }
-        } message: { Text("It won't be saved or counted in any statistics.") }
+        } message: { Text("It won’t be saved or counted in any statistics.") }
     }
 
     private var tint: Color {
         switch session.status {
-        case "running": .accentColor
+        case "running": Theme.accent
         case "paused": Theme.warning
-        default: .secondary
+        default: Theme.textSecondary
         }
     }
 
     private var stateText: String {
-        let since = "started \(AppTime.time(session.startedAt))"
+        let since = "started \(AppTime.time(session.startedAt)) · pauses don’t count"
         switch session.status {
         case "running": return "Timer running · \(since)"
         case "paused": return "Paused · \(since)"
@@ -185,13 +197,15 @@ struct HabitTimerPill: View {
                         .foregroundStyle(s.isRunning ? Theme.accent : Theme.warning)
                     Text(s.habitName ?? "Habit").lineLimit(1)
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                        Text(s.status == "stopped" ? "record" : SessionTime.clock(s.elapsed(at: ctx.date)))
+                        Text(s.status == "stopped" ? "Not recorded" : SessionTime.clock(s.elapsed(at: ctx.date)))
                             .monospacedDigit().foregroundStyle(.secondary)
                     }
                 }
                 .padding(.horizontal, Space.xs)
             }
             .help("Open Habits to pause, stop or record this session")
+            .accessibilityLabel("\(s.habitName ?? "Habit") timer, \(s.isRunning ? "running" : s.status == "paused" ? "paused" : "stopped, not recorded")")
+            .accessibilityHint("Opens Habits")
         }
     }
 }
@@ -236,9 +250,9 @@ struct RecordSessionSheet: View {
                 }
                 LabeledContent("Time spent") {
                     HStack(spacing: Space.xs) {
-                        field($hours, "h", 0...23)
-                        field($minutes, "min", 0...59)
-                        field($seconds, "sec", 0...59)
+                        field($hours, "h", "Hours", 0...23)
+                        field($minutes, "min", "Minutes", 0...59)
+                        field($seconds, "sec", "Seconds", 0...59)
                     }
                 }
             }
@@ -255,17 +269,22 @@ struct RecordSessionSheet: View {
                     let before = h?.stats?.todayValue ?? 0
                     Toggle(isOn: $addToToday) {
                         VStack(alignment: .leading, spacing: Space.xxs) {
-                            Text("Add to today's count")
+                            Text("Add to today’s count")
                             Text("\(fmtAmount(before)) → \(fmtAmount(before + (progress ?? 0))) of \(fmtAmount(t)) \(unit). The habit is checked off only when the target is reached.")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.captionText).foregroundStyle(.secondary)
                         }
                     }
                 }
                 TextField("Notes", text: $note, prompt: Text("What you did, how it felt, anything to remember (optional)"),
                           axis: .vertical)
                     .lineLimit(3...8)
+            } footer: {
+                if !editing {
+                    Text("Cancel keeps the stopped session on the Habits page, so you can record it later.")
+                        .font(.captionText).foregroundStyle(.secondary)
+                }
             }
-            if progressInvalid { Text("Enter a number for progress, or leave it empty.").font(.caption).foregroundStyle(Theme.danger) }
+            if progressInvalid { ErrorBanner(message: "Enter a number for progress, such as 50, or leave it empty.") }
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
@@ -274,7 +293,6 @@ struct RecordSessionSheet: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
-                    .help(editing ? "Keep the entry as it was" : "Close without saving; the stopped session waits on the Habits page")
             }
             ToolbarItem(placement: .destructiveAction) {
                 Button(editing ? "Delete…" : "Discard…", role: .destructive) { confirmDiscard = true }
@@ -286,8 +304,8 @@ struct RecordSessionSheet: View {
         .confirmationDialog(editing ? "Delete this session?" : "Discard this session?", isPresented: $confirmDiscard) {
             Button(editing ? "Delete Session" : "Discard Session", role: .destructive) { Task { await discard() } }
         } message: {
-            Text(editing ? "It's removed from the log and from the session statistics. Today's check-off isn't changed."
-                         : "It won't be saved or counted in any statistics.")
+            Text(editing ? "It’s removed from the log and from the session statistics. Today’s check-off isn’t changed."
+                         : "It won’t be saved or counted in any statistics.")
         }
         .onAppear(perform: fill)
         .task {
@@ -296,12 +314,12 @@ struct RecordSessionSheet: View {
         }
     }
 
-    private func field(_ v: Binding<Int>, _ label: String, _ range: ClosedRange<Int>) -> some View {
+    private func field(_ v: Binding<Int>, _ label: String, _ name: String, _ range: ClosedRange<Int>) -> some View {
         HStack(spacing: Space.xxs) {
-            TextField(label, value: v, format: .number)
+            TextField(name, value: v, format: .number)
                 .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 44).multilineTextAlignment(.trailing)
                 .onChange(of: v.wrappedValue) { v.wrappedValue = min(max(v.wrappedValue, range.lowerBound), range.upperBound) }
-            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(label).font(.captionText).foregroundStyle(.secondary).accessibilityHidden(true)
         }
     }
 
@@ -327,7 +345,7 @@ struct RecordSessionSheet: View {
             events.dataChanged()
             onSaved()
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = "Couldn’t save this session. Try again in a moment. (\(error.localizedDescription))" }
     }
 
     private func discard() async {
@@ -338,7 +356,9 @@ struct RecordSessionSheet: View {
             events.dataChanged()
             onSaved()
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t \(editing ? "delete" : "discard") this session. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -354,6 +374,7 @@ struct HabitProgressLog: View {
     @State private var more = false
     @State private var editing: HabitSession?
     @State private var deleting: HabitSession?
+    @State private var loadedFor: Int?  // the habit whose sessions are showing (nil while the first page loads)
     @State private var error: String?
 
     private static let page = 20
@@ -362,14 +383,17 @@ struct HabitProgressLog: View {
     var body: some View {
         Card(title: "Sessions", icon: "list.bullet.rectangle") {
             if habits.isEmpty { EmptyView() } else {
-                Picker("Habit", selection: Binding(get: { habit?.id ?? 0 }, set: { selectedId = $0 })) {
-                    ForEach(habits) { Text($0.name).tag($0.id) }
+                // Segments while every habit fits; a menu when there are too many for the card's width.
+                ViewThatFits(in: .horizontal) {
+                    habitPicker.pickerStyle(.segmented)
+                    habitPicker.pickerStyle(.menu).fixedSize()
                 }
-                .pickerStyle(.segmented).labelsHidden()
-                if let error { ErrorBanner(message: error) { self.error = nil } }
+                if let error {
+                    ErrorBanner(message: error, onDismiss: { self.error = nil }, onRetry: { Task { await load() } })
+                }
                 if let h = habit {
                     totals(h)
-                    list(h)
+                    if loadedFor == h.id { list(h) } else if error == nil { LoadingState(text: "Loading sessions…") }
                 }
             }
         }
@@ -378,14 +402,21 @@ struct HabitProgressLog: View {
         .confirmationDialog("Delete this session?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             presenting: deleting) { s in
             Button("Delete Session", role: .destructive) { Task { await delete(s) } }
-        } message: { _ in Text("It's removed from the log and from the session statistics. Today's check-off isn't changed.") }
+        } message: { _ in Text("It’s removed from the log and from the session statistics. Today’s check-off isn’t changed.") }
+    }
+
+    private var habitPicker: some View {
+        Picker("Habit", selection: Binding(get: { habit?.id ?? 0 }, set: { selectedId = $0 })) {
+            ForEach(habits) { Text($0.name).tag($0.id) }
+        }
+        .labelsHidden()
     }
 
     /// One line of totals for the selected habit (the graph above shows progress over time).
     private func totals(_ h: Habit) -> some View {
         let s = h.sessionStats
         let unit = h.unit ?? ""
-        var parts = ["\(s?.sessions ?? 0) session\(s?.sessions == 1 ? "" : "s")",
+        var parts = [String(localized: "^[\(s?.sessions ?? 0) session](inflect: true)"),
                      SessionTime.short(s?.totalSeconds ?? 0) + " in total"]
         if let p = s?.totalProgress, p > 0 { parts.append("\(fmtAmount(p)) \(unit)".trimmingCharacters(in: .whitespaces)) }
         if let a = s?.averageSeconds { parts.append("average \(SessionTime.short(a))") }
@@ -396,7 +427,7 @@ struct HabitProgressLog: View {
     @ViewBuilder private func list(_ h: Habit) -> some View {
         if entries.isEmpty {
             Text("No sessions yet. Press ▶ next to \(h.name) to start a timer; when you stop, record what you did.")
-                .font(.callout).foregroundStyle(.secondary).padding(.vertical, Space.sm)
+                .font(.secondaryText).foregroundStyle(.secondary).padding(.vertical, Space.sm)
         } else {
             VStack(spacing: 0) {
                 ForEach(entries) { e in
@@ -405,7 +436,7 @@ struct HabitProgressLog: View {
                 }
             }
             if more {
-                Button("Show older sessions") { Task { await load(append: true) } }.buttonStyle(.link)
+                Button("Show Older Sessions") { Task { await load(append: true) } }.tertiaryAction()
             }
         }
     }
@@ -414,22 +445,22 @@ struct HabitProgressLog: View {
         HStack(alignment: .top, spacing: Space.md) {
             VStack(alignment: .leading, spacing: Space.xs) {
                 HStack(spacing: Space.sm) {
-                    Text(AppTime.date(e.startedAt, year: true, weekday: true)).font(.subheadline.weight(.semibold))
-                    Text(AppTime.time(e.startedAt)).font(.subheadline).foregroundStyle(.secondary)
-                    Text("·").foregroundStyle(.tertiary)
-                    Label(SessionTime.words(e.durationSeconds ?? 0), systemImage: "clock").font(.subheadline)
+                    Text(AppTime.date(e.startedAt, year: true, weekday: true)).font(.rowTitle)
+                    Text(AppTime.time(e.startedAt)).font(.secondaryText).foregroundStyle(.secondary)
+                    Text("·").foregroundStyle(Theme.textMuted).accessibilityHidden(true)
+                    Label(SessionTime.words(e.durationSeconds ?? 0), systemImage: "clock").font(.secondaryText)
                         .foregroundStyle(.secondary)
                 }
                 if let p = e.progress {
-                    Text("Progress: **\(fmtAmount(p))** \(e.unit ?? "")").font(.callout)
+                    Text("Progress: **\(fmtAmount(p))** \(e.unit ?? "")").font(.secondaryText)
                 }
                 if let n = e.note, !n.isEmpty {
-                    Text(n).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(n).font(.secondaryText).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer(minLength: 8)
-            IconButton(icon: "pencil", help: "Edit this session") { editing = e }
-            IconButton(icon: "trash", help: "Delete this session") { deleting = e }
+            Spacer(minLength: Space.sm)
+            IconButton(icon: "pencil", help: "Edit the session of \(AppTime.date(e.startedAt, weekday: true))") { editing = e }
+            IconButton(icon: "trash", help: "Delete the session of \(AppTime.date(e.startedAt, weekday: true))", role: .destructive) { deleting = e }
         }
         .padding(.vertical, Space.sm)
         .contentShape(Rectangle())
@@ -447,12 +478,16 @@ struct HabitProgressLog: View {
             let page: [HabitSession] = try await api.get("/habits/\(h.id)/sessions", query: q)
             if append { entries += page } else { entries = page }
             more = page.count == Self.page
+            loadedFor = h.id
+            error = nil
         } catch is CancellationError {
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t load the sessions for “\(h.name)”. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 
     private func delete(_ s: HabitSession) async {
         do { try await api?.delete("/habit-sessions/\(s.id)"); events.dataChanged() }
-        catch { self.error = error.localizedDescription }
+        catch { self.error = "Couldn’t delete that session. Try again in a moment. (\(error.localizedDescription))" }
     }
 }
