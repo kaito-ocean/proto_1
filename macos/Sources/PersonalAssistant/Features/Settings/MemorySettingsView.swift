@@ -32,7 +32,7 @@ struct MemorySettingsSection: View {
                         Spacer()
                         Button("Edit") { editing = m.id; editText = m.content }.buttonStyle(.borderless)
                         Button(role: .destructive) { forgetting = m } label: { Image(systemName: "trash") }
-                            .buttonStyle(.borderless).help("Forget this")
+                            .buttonStyle(.borderless).help("Forget this").accessibilityLabel("Forget this memory")
                     }
                 }
             }

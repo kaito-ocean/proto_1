@@ -343,7 +343,7 @@ struct LectureDetail: View {
                 Text("Lecture notes").font(.headline)
                 if lecture.status != "done" { Text("· still \(lecture.status)").font(.caption).foregroundStyle(.secondary) }
                 Spacer()
-                Picker("", selection: $editing) {
+                Picker("Mode", selection: $editing) {
                     Text("Read").tag(false)
                     Text("Edit").tag(true)
                 }

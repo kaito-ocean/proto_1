@@ -233,7 +233,7 @@ private struct AISettingsSection: View {
                 }
                 LabeledContent("Temperature") {
                     HStack {
-                        Slider(value: binding.temperature, in: 0...2, step: 0.1)
+                        Slider(value: binding.temperature, in: 0...2, step: 0.1).accessibilityLabel("Temperature")
                         Text(String(format: "%.1f", binding.wrappedValue.temperature)).monospacedDigit().frame(width: 32)
                     }
                 }

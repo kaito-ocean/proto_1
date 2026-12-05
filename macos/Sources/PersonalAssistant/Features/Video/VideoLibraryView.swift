@@ -429,7 +429,7 @@ private struct ManageTopicsSheet: View {
                                         Button(o.name) { Task { await merge(t.id, into: o.id) } }
                                     }
                                 } label: { Image(systemName: "arrow.triangle.merge") }
-                                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Merge into…")
+                                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Merge into…").accessibilityLabel("Merge into another topic")
                                 IconButton(icon: "trash", help: "Delete (videos move to Other)", role: .destructive) { deleting = t }
                             }
                         }

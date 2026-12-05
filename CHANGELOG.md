@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — Fit and finish (Impeccable adapt, colorize, clarify, optimize, animate, layout, polish)
+- **Settings** is a proper Settings window (sudoAI › Settings…, ⌘,). The main window keeps room for the Reminders
+  panel; To-Do and the weather card fit narrow windows; arrow keys move through the sidebar.
+- **Readability:** text on the blue accent, faint text and the success/warning/danger/info colours are easier to
+  read, especially in light mode; orange is no longer used just for decoration.
+- **VoiceOver:** icon-only buttons, "…" menus, page tabs, switches, sliders, pickers and the AI model tiles all
+  have names that say what they do.
+- **Faster:** a streaming chat reply no longer redraws the whole conversation; long chats load only what's on
+  screen; the Agent page checks the backend in parallel and redraws only on change; live checks slow down while
+  sudoAI is in the background.
+- **Reduce motion** (System Settings › Accessibility) is respected: slides and bounces become a short fade and
+  pulsing icons stay still.
+- **Layout:** overview pages stop at 1280 pt and sit centred on big screens; spacing and corners follow the
+  design system's scale everywhere.
+
 ## Unreleased — Keyboard, VoiceOver and menu bar (Impeccable harden)
 - **Keyboard and VoiceOver:** list rows (chats, notes, classes, users, Agent notes/reports, tasks, videos,
   reminders), calendar events and habit history squares can now be reached with Tab and opened with Return or

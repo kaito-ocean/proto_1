@@ -85,7 +85,7 @@ struct AgentSettingsSection: View {
                         }
                     }
                     Spacer()
-                    Picker("", selection: Binding(
+                    Picker(eff?.label ?? cat, selection: Binding(
                         get: { lookup(s.permissions, cat) ?? "default" },
                         set: { v in setPermission(cat, v) })) {
                         Text("Mode default").tag("default")
@@ -559,7 +559,7 @@ private struct AgentSchedulesSection: View {
                     }
                     Spacer()
                     Button("Run Now") { Task { await runNow(sc) } }.buttonStyle(.borderless)
-                    Toggle("", isOn: Binding(get: { sc.enabled }, set: { v in Task { await toggle(sc, v) } }))
+                    Toggle(sc.name, isOn: Binding(get: { sc.enabled }, set: { v in Task { await toggle(sc, v) } }))
                         .labelsHidden().toggleStyle(.switch).controlSize(.small)
                     if !sc.builtin {
                         Button { Task { try? await api?.delete("/agent/schedules/\(sc.id)"); await load() } } label: {

@@ -26,7 +26,7 @@ struct AgentJournalTab: View {
         VStack(spacing: 0) {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: Space.md) {
-                Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                Picker("View", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                 if mode == .timeline {
                     IconButton(icon: "chevron.left", help: "Previous day") { shift(-1) }

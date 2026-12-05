@@ -52,7 +52,7 @@ struct WeatherSettingsSection: View {
                         Text(s.manual?.name ?? "None").foregroundStyle(s.manual == nil ? .secondary : .primary)
                         if s.manual != nil {
                             Button { Task { await patch(["manual": .null]) } } label: { Image(systemName: "xmark.circle.fill") }
-                                .buttonStyle(.borderless).foregroundStyle(.secondary).help("Remove")
+                                .buttonStyle(.borderless).foregroundStyle(.secondary).help("Remove").accessibilityLabel("Remove the chosen place")
                         }
                     }
                 }

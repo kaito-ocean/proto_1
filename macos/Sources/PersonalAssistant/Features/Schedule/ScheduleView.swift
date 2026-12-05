@@ -89,9 +89,9 @@ struct ScheduleView: View {
             googleControls
             ControlGroup {
                 Button { showingWeek = true } label: { Image(systemName: "chart.bar.doc.horizontal") }
-                    .help("Week overview: workload, deadlines and suggestions")
+                    .help("Week overview: workload, deadlines and suggestions").accessibilityLabel("Week overview")
                 Button { findingTime = true } label: { Image(systemName: "sparkle.magnifyingglass") }
-                    .help("Find free time")
+                    .help("Find free time").accessibilityLabel("Find free time")
             }
             .fixedSize()
             Button { newEventStart = defaultNewStart } label: { Label("New Event", systemImage: "plus") }
@@ -115,7 +115,7 @@ struct ScheduleView: View {
                         }
                     }
                 } label: { Image(systemName: "calendar") }
-                .help("Calendars to show")
+                .help("Calendars to show").accessibilityLabel("Calendars to show")
             }
             .fixedSize()
         } else if status?.needsReauth == true {

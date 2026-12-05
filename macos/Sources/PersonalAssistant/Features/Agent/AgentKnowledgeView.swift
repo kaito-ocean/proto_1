@@ -24,7 +24,7 @@ struct AgentNotesTab: View {
                     SearchField(prompt: "Search notes", text: $query)
                     IconButton(icon: "square.and.pencil", help: "New note") { creating = true }
                 }
-                Picker("", selection: $category) {
+                Picker("Category", selection: $category) {
                     Text("All categories").tag("")
                     ForEach(Array(Set(notes.compactMap(\.category))).sorted(), id: \.self) { Text($0).tag($0) }
                 }
@@ -238,7 +238,7 @@ struct AgentReportsTab: View {
     var body: some View {
         HSplitView {
             VStack(spacing: Space.sm) {
-                Picker("", selection: $kind) {
+                Picker("Kind", selection: $kind) {
                     Text("All reports").tag("")
                     Text("Task reports").tag("task")
                     Text("Discovery digests").tag("discovery_digest")
@@ -454,7 +454,7 @@ struct AgentMemoryTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack {
-                Picker("", selection: $category) {
+                Picker("Category", selection: $category) {
                     Text("All").tag("")
                     ForEach(Self.order, id: \.self) { Text(label($0)).tag($0) }
                 }

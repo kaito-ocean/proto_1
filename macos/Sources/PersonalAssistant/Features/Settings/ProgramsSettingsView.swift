@@ -25,7 +25,7 @@ struct ProgramsSettingsSection: View {
                     }
                     Spacer()
                     Button(role: .destructive) { removing = p } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.borderless).help("Remove")
+                        .buttonStyle(.borderless).help("Remove").accessibilityLabel("Remove \(p.name)")
                 }
             }
             Button("Add Program…") { adding = true }

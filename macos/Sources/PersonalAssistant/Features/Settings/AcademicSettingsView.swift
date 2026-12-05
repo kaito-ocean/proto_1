@@ -65,6 +65,7 @@ struct AcademicSettingsSection: View {
                 x.weights[keyPath: kp] = v.rounded()
                 s = x
             }), in: 0...100) { editing in if !editing { Task { await save() } } }
+            .accessibilityLabel(label)
             Text("\(Int(s!.weights[keyPath: kp]))").monospacedDigit().frame(width: 30)
         }
     }

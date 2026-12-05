@@ -28,9 +28,9 @@ struct DocumentViewer: View {
                 Spacer()
                 if fileData != nil {
                     Button { openInPreview() } label: { Image(systemName: "arrow.up.forward.app") }
-                        .help("Open in Preview")
+                        .help("Open in Preview").accessibilityLabel("Open in Preview")
                     Button { saveCopy() } label: { Image(systemName: "square.and.arrow.down") }
-                        .help("Save a Copy…")
+                        .help("Save a Copy…").accessibilityLabel("Save a Copy")
                 }
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
