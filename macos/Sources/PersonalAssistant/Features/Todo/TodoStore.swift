@@ -15,7 +15,13 @@ final class TodoStore {
     var selectedId: Int?
     var loading = false
     var loaded = false
+    /// The last load failed and nothing has loaded yet: the list shows an error, not an empty state.
+    var loadFailed = false
     var error: String?
+    /// The failed action, for "Try Again" on the error banner; nil when it can't simply be repeated. Gets the store
+    /// passed in, so it never holds on to it.
+    private var retryAction: ((TodoStore) -> Void)?
+    var retry: (() -> Void)? { retryAction.map { action in { [weak self] in if let self { action(self) } } } }
     var toast: UndoToastData?
     /// Rows that were just ticked: they stay visible (struck through) for a moment before leaving the list.
     var justCompleted: Set<Int> = []
@@ -103,19 +109,35 @@ final class TodoStore {
             }
             if case .project(let id) = place, !pl.contains(where: { $0.id == id }) { place = .inbox }
             error = nil
+            retryAction = nil
+            loadFailed = false
         } catch is CancellationError {
         } catch {
-            self.error = error.localizedDescription
+            if tasks.isEmpty { loadFailed = true }
+            fail("load your tasks", error, next: "Check that sudoAI’s backend is running, then try again.") { store in
+                Task { await store.load() }
+            }
         }
     }
+
+    /// Shows what failed and what to do next, then the system detail ("Couldn’t X. Try again in a moment. (…)").
+    func fail(_ what: String, _ error: Error, next: String = "Try again in a moment.", retry: ((TodoStore) -> Void)? = nil) {
+        self.error = "Couldn’t \(what). \(next) (\(error.localizedDescription))"
+        retryAction = retry
+    }
+
+    func dismissError() { error = nil; retryAction = nil }
 
     private func changed() {
         onChange()  // bumps DataEvents → reload here and on the Dashboard
     }
 
-    private func run(_ work: @escaping () async throws -> Void) {
+    /// Runs a change; on failure the banner names `what` failed and Try Again runs it again.
+    private func run(_ what: String, _ work: @escaping () async throws -> Void) {
         Task {
-            do { try await work(); changed() } catch { self.error = error.localizedDescription }
+            do { try await work(); changed() } catch {
+                fail(what, error) { $0.run(what, work) }
+            }
         }
     }
 
@@ -124,7 +146,7 @@ final class TodoStore {
     func toggle(_ task: TaskItem) {
         guard let api else { return }
         if task.isDone {
-            run {
+            run("reopen “\(task.title)”") {
                 let _: TaskItem = try await api.post("/tasks/\(task.id)/reopen", [String: String]())
             }
             return
@@ -140,7 +162,7 @@ final class TodoStore {
                 changed()
             } catch {
                 justCompleted.remove(task.id)
-                self.error = error.localizedDescription
+                fail("mark “\(task.title)” done", error) { $0.toggle(task) }
             }
         }
     }
@@ -148,12 +170,14 @@ final class TodoStore {
     func reopen(_ task: TaskItem) {
         guard let api else { return }
         justCompleted.remove(task.id)
-        run { let _: TaskItem = try await api.post("/tasks/\(task.id)/reopen", [String: String]()) }
+        run("reopen “\(task.title)”") { let _: TaskItem = try await api.post("/tasks/\(task.id)/reopen", [String: String]()) }
     }
 
     func timer(_ task: TaskItem, _ action: String) {
         guard let api else { return }
-        run { let _: TaskItem = try await api.post("/tasks/\(task.id)/\(action)", [String: String]()) }
+        run(action == "start" ? "start the timer" : "pause the timer") {
+            let _: TaskItem = try await api.post("/tasks/\(task.id)/\(action)", [String: String]())
+        }
     }
 
     /// PATCH only the given fields (nil clears a field).
@@ -161,7 +185,7 @@ final class TodoStore {
         guard let api else { return }
         // optimistic for snappy pickers; the reload confirms it
         if let i = tasks.firstIndex(where: { $0.id == id }) { apply(fields, to: &tasks[i]) }
-        run { let _: TaskItem = try await api.patch("/tasks/\(id)", JSONValue.object(fields)) }
+        run("save the change") { let _: TaskItem = try await api.patch("/tasks/\(id)", JSONValue.object(fields)) }
     }
 
     private func apply(_ f: [String: JSONValue], to t: inout TaskItem) {
@@ -194,7 +218,7 @@ final class TodoStore {
 
     func duplicate(_ task: TaskItem) {
         guard let api else { return }
-        run {
+        run("duplicate “\(task.title)”") {
             let copy: TaskItem = try await api.post("/tasks/\(task.id)/duplicate", [String: String]())
             self.selectedId = copy.id
         }
@@ -211,13 +235,13 @@ final class TodoStore {
                     self?.restore(r.restoreId)
                 }
                 changed()
-            } catch { self.error = error.localizedDescription }
+            } catch { fail("delete “\(task.title)”", error) { $0.delete(task) } }
         }
     }
 
     private func restore(_ id: Int) {
         guard let api else { return }
-        run {
+        run("restore the task") {
             let t: TaskItem = try await api.post("/tasks/restore/\(id)", [String: String]())
             self.selectedId = t.id
         }
@@ -233,15 +257,16 @@ final class TodoStore {
             tasks.sort { (ids.firstIndex(of: $0.id) ?? .max) < (ids.firstIndex(of: $1.id) ?? .max) }
         }
         sort = .manual
-        run { let _: [String: Bool] = try await api.post("/tasks/reorder", ["ids": ids]) }
+        run("save the new order") { let _: [String: Bool] = try await api.post("/tasks/reorder", ["ids": ids]) }
     }
 
     // MARK: Create
 
     /// Creates a task from quick add text plus any fields chosen in the popover (they win over the text).
+    /// Returns an error message to show in the popover, or nil when the task was added.
     func create(text: String, notes: String = "", due: Date?, dueHasTime: Bool, priority: Priority?,
-                projectId: Int??) async -> Bool {
-        guard let api else { return false }
+                projectId: Int??) async -> String? {
+        guard let api else { return nil }
         do {
             let p: ParsedTask = try await api.post("/tasks/parse", ["text": text])
             var body: [String: JSONValue] = ["title": .string(String(p.title.prefix(300)))]
@@ -266,10 +291,9 @@ final class TodoStore {
             let t: TaskItem = try await api.post("/tasks", JSONValue.object(body))
             selectedId = t.id
             changed()
-            return true
+            return nil
         } catch {
-            self.error = error.localizedDescription
-            return false
+            return "Couldn’t add the task. Try again in a moment. (\(error.localizedDescription))"
         }
     }
 
@@ -277,7 +301,9 @@ final class TodoStore {
 
     func addSubtasks(_ task: TaskItem, _ titles: [String]) {
         guard let api, !titles.isEmpty else { return }
-        run { let _: TaskItem = try await api.post("/tasks/\(task.id)/subtasks", ["titles": titles]) }
+        run(titles.count == 1 ? "add the step" : "add the steps") {
+            let _: TaskItem = try await api.post("/tasks/\(task.id)/subtasks", ["titles": titles])
+        }
     }
 
     func setSubtask(_ task: TaskItem, _ sub: Subtask, done: Bool? = nil, title: String? = nil) {
@@ -285,7 +311,7 @@ final class TodoStore {
         var body: [String: JSONValue] = [:]
         if let done { body["done"] = .bool(done) }
         if let title { body["title"] = .string(title) }
-        run {
+        run("update the step “\(sub.title)”") {
             let t: TaskItem = try await api.patch("/tasks/\(task.id)/subtasks/\(sub.id)", JSONValue.object(body))
             if done == true, t.isDone, !task.isDone {
                 self.toast = UndoToastData(message: "All steps done — “\(t.title)” completed") { [weak self] in
@@ -297,7 +323,7 @@ final class TodoStore {
 
     func deleteSubtask(_ task: TaskItem, _ sub: Subtask) {
         guard let api else { return }
-        run { let _: TaskItem = try await api.deleting("/tasks/\(task.id)/subtasks/\(sub.id)") }
+        run("delete the step “\(sub.title)”") { let _: TaskItem = try await api.deleting("/tasks/\(task.id)/subtasks/\(sub.id)") }
     }
 
     // MARK: Projects
@@ -314,18 +340,20 @@ final class TodoStore {
             }
             changed()
             return nil
-        } catch { return error.localizedDescription }
+        } catch { return "Couldn’t save the project. Check the name, then try again. (\(error.localizedDescription))" }
     }
 
     func deleteProject(_ p: TodoProject, deleteTasks: Bool) {
         guard let api else { return }
         if place == .project(p.id) { place = .inbox }
-        run {
+        run("delete the project “\(p.name)”") {
             let r: ProjectDeleteResult = try await api.deleting("/tasks/projects/\(p.id)",
                                                                 query: ["delete_tasks": deleteTasks ? "true" : "false"])
-            self.toast = UndoToastData(message: "Deleted project “\(p.name)”" + (r.tasks > 0
-                ? (deleteTasks ? " and its \(r.tasks) task\(r.tasks == 1 ? "" : "s")" : " — \(r.tasks) task\(r.tasks == 1 ? "" : "s") moved to Inbox") : ""),
-                icon: "trash", undo: nil)
+            let message: String.LocalizationValue = r.tasks == 0 ? "Deleted project “\(p.name)”"
+                : deleteTasks ? "Deleted project “\(p.name)” and its ^[\(r.tasks) task](inflect: true)"
+                : "Deleted project “\(p.name)” — ^[\(r.tasks) task](inflect: true) moved to Inbox"
+            self.toast = UndoToastData(message: String(AttributedString(localized: message).characters),
+                                       icon: "trash", undo: nil)
         }
     }
 }

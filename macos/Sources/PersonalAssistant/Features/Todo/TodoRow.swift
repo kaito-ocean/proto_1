@@ -37,12 +37,26 @@ struct TodoRow: View {
         .background(selected ? Theme.selected : hovering ? Theme.hover : .clear,
                     in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
         .onHover { hovering = $0 }
-        .accessibilityElement(children: .combine)
-        .pressable { store.selectedId = selected ? nil : task.id; store.detached = nil }
-        .opacity(store.justCompleted.contains(task.id) && !task.isDone ? 0.7 : 1)
+        .pressable(spokenSummary) { store.selectedId = selected ? nil : task.id; store.detached = nil }
         .contextMenu { TodoTaskMenu(task: task, store: store) }
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityAction(named: ticked ? "Reopen" : "Complete") { store.toggle(task) }
+    }
+
+    /// What VoiceOver reads for the row: everything the colours and icons show (done, overdue, priority, repeat…).
+    private var spokenSummary: String {
+        var parts = [task.title]
+        if ticked { parts.append("done") }
+        if task.priority.rank >= Priority.high.rank && !ticked { parts.append("\(task.priority.label) priority") }
+        if let due = task.dueLabel { parts.append(task.isOverdue && !ticked ? "overdue, due \(due)" : "due \(due)") }
+        if let r = RepeatRule.label(task.repeat, every: task.repeatEvery) { parts.append(r) }
+        if task.remindMinutes != nil, !ticked { parts.append("reminder \(ReminderChoice.label(task.remindMinutes))") }
+        if !task.steps.isEmpty { parts.append("\(task.stepsDone) of \(task.steps.count) steps done") }
+        if !(task.description ?? "").isEmpty { parts.append("has notes") }
+        if store.place.projectId == nil, let p = task.project { parts.append(p.name) }
+        parts += (task.tags ?? []).map { "tag \($0)" }
+        if task.isRunning { parts.append("timer running") }
+        return parts.joined(separator: ", ")
     }
 
     @ViewBuilder private var meta: some View {
@@ -89,6 +103,8 @@ struct TodoCheckbox: View {
     let done: Bool
     let priority: Priority
     var size: CGFloat = 18
+    /// What is ticked, for VoiceOver ("Complete “Buy milk”") when the checkbox stands on its own.
+    var name: String? = nil
     let action: () -> Void
 
     var body: some View {
@@ -111,7 +127,7 @@ struct TodoCheckbox: View {
         }
         .buttonStyle(.plain)
         .help(done ? "Reopen" : "Complete")
-        .accessibilityLabel(done ? "Reopen" : "Complete")
+        .accessibilityLabel(name.map { done ? "Reopen “\($0)”" : "Complete “\($0)”" } ?? (done ? "Reopen" : "Complete"))
     }
 
     private var ring: Color { priority.rank >= Priority.high.rank ? priority.tint : Theme.textMuted }

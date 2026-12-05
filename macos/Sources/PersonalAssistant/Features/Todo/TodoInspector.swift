@@ -14,7 +14,8 @@ struct TodoInspector: View {
     @State private var suggestingSteps = false
     @State private var prioritySuggestion: PrioritySuggestion?
     @State private var suggestingPriority = false
-    @State private var aiError: String?
+    @State private var stepsError: String?
+    @State private var priorityError: String?
     @FocusState private var focus: Field?
     enum Field: Hashable { case title, notes, step, tag, sub(Int) }
 
@@ -43,7 +44,7 @@ struct TodoInspector: View {
 
     private var header: some View {
         HStack(alignment: .top, spacing: Space.sm) {
-            TodoCheckbox(done: task.isDone, priority: task.priority, size: 20) { store.toggle(task) }
+            TodoCheckbox(done: task.isDone, priority: task.priority, size: 20, name: task.title) { store.toggle(task) }
                 .padding(.top, Space.xs)
             TextField("Title", text: $title, axis: .vertical)
                 .textFieldStyle(.plain)
@@ -52,7 +53,8 @@ struct TodoInspector: View {
                 .focused($focus, equals: .title)
                 .onSubmit { commit(.title) }
             Menu { TodoTaskMenu(task: task, store: store) } label: { Image(systemName: "ellipsis.circle") }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("More")
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .help("More actions").accessibilityLabel("More actions")
             IconButton(icon: "xmark", help: "Close details") { store.selectedId = nil; store.detached = nil }
         }
         .padding(.horizontal, Layout.cardPadding).padding(.vertical, Space.md)
@@ -79,37 +81,42 @@ struct TodoInspector: View {
                 }
                 GridRow {
                     label("Priority", "flag")
-                    HStack(spacing: Space.xs) {
-                        Picker("Priority", selection: Binding(get: { task.priority },
-                                                              set: { store.update(task.id, ["priority": .string($0.rawValue)]) })) {
-                            ForEach(Priority.allCases.reversed()) { Text($0.label).tag($0) }
-                        }
-                        .labelsHidden().fixedSize()
-                        Button { Task { await suggestPriority() } } label: {
-                            LoadingLabel(title: "Suggest", icon: "sparkles", loading: suggestingPriority)
-                        }
-                        .tertiaryAction().controlSize(.small).disabled(suggestingPriority)
-                        .help("Ask the local AI for a priority (you decide)")
+                    // Picker and Suggest side by side, or stacked when the details panel is narrow.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Space.xs) { priorityPicker; suggestPriorityButton }
+                        VStack(alignment: .leading, spacing: Space.xs) { priorityPicker; suggestPriorityButton }
+                    }
+                }
+                if let priorityError {
+                    GridRow {
+                        ErrorBanner(message: priorityError, onDismiss: { self.priorityError = nil },
+                                    onRetry: { Task { await suggestPriority() } })
+                            .gridCellColumns(2)
                     }
                 }
                 if let s = prioritySuggestion {
                     GridRow {
-                        Color.clear.frame(width: 1, height: 1)
+                        Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
                         VStack(alignment: .leading, spacing: Space.xs) {
-                            HStack {
+                            HStack(spacing: Space.xs) {
                                 StatusBadge(text: s.label, color: s.priority.tint, icon: "flag.fill")
                                 if s.priority != task.priority {
                                     Button("Apply") { store.update(task.id, ["priority": .string(s.priority.rawValue)]); prioritySuggestion = nil }
                                         .controlSize(.small).secondaryAction()
                                 } else {
-                                    Text("Already set").font(.captionText).foregroundStyle(.secondary)
+                                    Text("Already set").font(.captionText).foregroundStyle(Theme.textSecondary)
                                 }
-                                IconButton(icon: "xmark", help: "Dismiss") { prioritySuggestion = nil }
+                                Spacer(minLength: 0)
+                                IconButton(icon: "xmark", help: "Dismiss suggestion") { prioritySuggestion = nil }
+                                    .padding(-Space.xs)
                             }
                             if !s.reason.isEmpty {
-                                Text(s.reason).font(.captionText).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                Text(s.reason).font(.captionText).foregroundStyle(Theme.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
+                        .padding(Space.sm)
+                        .tintedPanel(Theme.ai, radius: Radius.md)
                     }
                 }
                 GridRow {
@@ -118,7 +125,7 @@ struct TodoInspector: View {
                         Text("Inbox").tag(Int?.none)
                         ForEach(store.projects) { Text($0.name).tag(Int?.some($0.id)) }
                     }
-                    .labelsHidden().fixedSize()
+                    .labelsHidden()  // not fixedSize: a long project name shrinks instead of running out of the panel
                 }
                 GridRow {
                     label("Repeat", "repeat")
@@ -131,15 +138,23 @@ struct TodoInspector: View {
                     }
                     .labelsHidden().fixedSize()
                 }
-                GridRow {
+                GridRow(alignment: .top) {
                     label("Reminder", "bell")
-                    Picker("Reminder", selection: Binding(get: { task.remindMinutes },
-                                                          set: { store.update(task.id, ["remind_minutes": $0.map { .int($0) } ?? .null]) })) {
-                        ForEach(ReminderChoice.options, id: \.1) { Text($0.1).tag($0.0) }
+                    VStack(alignment: .leading, spacing: Space.xxs) {
+                        Picker("Reminder", selection: Binding(get: { task.remindMinutes },
+                                                              set: { store.update(task.id, ["remind_minutes": $0.map { .int($0) } ?? .null]) })) {
+                            ForEach(ReminderChoice.options, id: \.1) { Text($0.1).tag($0.0) }
+                        }
+                        .labelsHidden().fixedSize()
+                        .disabled(task.dueAt == nil)
+                        // Shown, not only in a tooltip (a disabled control's tooltip is easy to miss).
+                        if task.dueAt == nil {
+                            Text("Set a due date first.").font(.captionText).foregroundStyle(Theme.textMuted)
+                        } else if task.remindMinutes != nil {
+                            Text("On this Mac, and on Telegram if it’s on.").font(.captionText).foregroundStyle(Theme.textMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
-                    .labelsHidden().fixedSize()
-                    .disabled(task.dueAt == nil)
-                    .help(task.dueAt == nil ? "Set a due date first" : "A notification on the Mac (and Telegram, if on)")
                 }
                 GridRow(alignment: .top) {
                     label("Tags", "number")
@@ -150,23 +165,42 @@ struct TodoInspector: View {
     }
 
     private func label(_ text: String, _ icon: String) -> some View {
-        Label(text, systemImage: icon).font(.label).foregroundStyle(.secondary)
+        Label(text, systemImage: icon).font(.label).foregroundStyle(Theme.textSecondary)
             .frame(width: 92, alignment: .leading)
+    }
+
+    private var priorityPicker: some View {
+        Picker("Priority", selection: Binding(get: { task.priority },
+                                              set: { store.update(task.id, ["priority": .string($0.rawValue)]) })) {
+            ForEach(Priority.allCases.reversed()) { Text($0.label).tag($0) }
+        }
+        .labelsHidden().fixedSize()
+    }
+
+    private var suggestPriorityButton: some View {
+        Button { Task { await suggestPriority() } } label: {
+            LoadingLabel(title: "Suggest", icon: "sparkles", loading: suggestingPriority)
+        }
+        .tertiaryAction().controlSize(.small).disabled(suggestingPriority)
+        .accessibilityLabel("Suggest a priority")
+        .fixedSize()
     }
 
     @ViewBuilder private var dueEditor: some View {
         if let due = task.dueAt {
+            // Date and its remove button on one line, the time under it: both pickers side by side don't fit the
+            // 300 pt details panel.
             VStack(alignment: .leading, spacing: Space.xs) {
                 HStack(spacing: Space.xs) {
-                    DatePicker("Due", selection: Binding(get: { due }, set: { store.setDue(task, merge(day: $0, into: due), hasTime: !task.isDateOnly) }),
+                    DatePicker("Due date", selection: Binding(get: { due }, set: { store.setDue(task, merge(day: $0, into: due), hasTime: !task.isDateOnly) }),
                                displayedComponents: .date)
                         .labelsHidden().fixedSize()
-                    if !task.isDateOnly {
-                        DatePicker("Time", selection: Binding(get: { due }, set: { store.setDue(task, $0, hasTime: true) }),
-                                   displayedComponents: .hourAndMinute)
-                            .labelsHidden().fixedSize()
-                    }
                     IconButton(icon: "xmark.circle", help: "Remove due date") { store.setDue(task, nil, hasTime: false) }
+                }
+                if !task.isDateOnly {
+                    DatePicker("Due time", selection: Binding(get: { due }, set: { store.setDue(task, $0, hasTime: true) }),
+                               displayedComponents: .hourAndMinute)
+                        .labelsHidden().fixedSize()
                 }
                 Button(task.isDateOnly ? "Add a time" : "Remove time") {
                     let cal = AppTime.calendar
@@ -222,22 +256,22 @@ struct TodoInspector: View {
             HStack {
                 Overline("Subtasks")
                 if !task.steps.isEmpty {
-                    Text("\(task.stepsDone) of \(task.steps.count)").font(.captionText).foregroundStyle(.secondary)
+                    Text("\(task.stepsDone) of \(task.steps.count)").font(.captionText.monospacedDigit()).foregroundStyle(Theme.textSecondary)
                 }
                 Spacer()
                 Button { Task { await suggestSteps() } } label: {
                     LoadingLabel(title: "Suggest Steps", icon: "sparkles", loading: suggestingSteps)
                 }
                 .tertiaryAction().controlSize(.small).disabled(suggestingSteps)
-                .help("Ask the local AI to break this into steps (you pick which to add)")
             }
             if !task.steps.isEmpty {
                 ProgressView(value: Double(task.stepsDone), total: Double(task.steps.count))
                     .tint(task.stepsDone == task.steps.count ? Theme.success : Theme.accent)
+                    .accessibilityHidden(true)  // "2 of 5" beside the heading says the same
             }
             ForEach(task.steps) { s in SubtaskRow(task: task, sub: s, store: store) }
             HStack(spacing: Space.sm) {
-                Image(systemName: "plus").foregroundStyle(Theme.textMuted).frame(width: 15)
+                Image(systemName: "plus").foregroundStyle(Theme.textMuted).frame(width: 15).accessibilityHidden(true)
                 TextField("Add a step", text: $newStep, prompt: Text("Add a step"))
                     .textFieldStyle(.plain)
                     .focused($focus, equals: .step)
@@ -250,21 +284,23 @@ struct TodoInspector: View {
                     }
             }
             .padding(.vertical, Space.xxs)
-            if let aiError { ErrorBanner(message: aiError) { self.aiError = nil } }
+            if let stepsError {
+                ErrorBanner(message: stepsError, onDismiss: { self.stepsError = nil }, onRetry: { Task { await suggestSteps() } })
+            }
             if !suggestedSteps.isEmpty { suggestions }
         }
     }
 
     private var suggestions: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
-            Text("Suggested steps").font(.label)
+            Label("Suggested steps", systemImage: "sparkles").font(.label).foregroundStyle(Theme.ai)
             ForEach(suggestedSteps, id: \.self) { s in
                 Toggle(s, isOn: Binding(get: { pickedSteps.contains(s) },
                                         set: { if $0 { pickedSteps.insert(s) } else { pickedSteps.remove(s) } }))
                     .toggleStyle(.checkbox)
             }
             HStack {
-                Button("Add \(pickedSteps.count) Step\(pickedSteps.count == 1 ? "" : "s")") {
+                Button("Add ^[\(pickedSteps.count) Step](inflect: true)") {
                     store.addSubtasks(task, suggestedSteps.filter { pickedSteps.contains($0) })
                     suggestedSteps = []
                 }
@@ -274,7 +310,7 @@ struct TodoInspector: View {
             .padding(.top, Space.xs)
         }
         .padding(Space.sm)
-        .tintedPanel(Theme.accent, radius: Radius.md)
+        .tintedPanel(Theme.ai, radius: Radius.md)
     }
 
     // MARK: time
@@ -340,8 +376,10 @@ struct TodoInspector: View {
             let r: StepSuggestions = try await api.post("/tasks/\(task.id)/suggest-subtasks", [String: String]())
             suggestedSteps = r.steps
             pickedSteps = Set(r.steps)
-            aiError = nil
-        } catch { aiError = error.localizedDescription }
+            stepsError = r.steps.isEmpty ? "The local AI didn’t suggest any steps. Try again, or add steps yourself." : nil
+        } catch {
+            stepsError = "Couldn’t suggest steps. Check that the local AI is running, then try again. (\(error.localizedDescription))"
+        }
     }
 
     private func suggestPriority() async {
@@ -350,7 +388,10 @@ struct TodoInspector: View {
         defer { suggestingPriority = false }
         do {
             prioritySuggestion = try await api.post("/tasks/\(task.id)/suggest-priority", [String: String]())
-        } catch { aiError = error.localizedDescription }
+            priorityError = nil
+        } catch {
+            priorityError = "Couldn’t suggest a priority. Check that the local AI is running, then try again. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -365,7 +406,7 @@ struct SubtaskRow: View {
 
     var body: some View {
         HStack(spacing: Space.sm) {
-            TodoCheckbox(done: sub.done, priority: .medium, size: 15) { store.setSubtask(task, sub, done: !sub.done) }
+            TodoCheckbox(done: sub.done, priority: .medium, size: 15, name: sub.title) { store.setSubtask(task, sub, done: !sub.done) }
             TextField("Step", text: $title)
                 .textFieldStyle(.plain)
                 .strikethrough(sub.done, color: Theme.textMuted)
@@ -375,7 +416,7 @@ struct SubtaskRow: View {
                 .onChange(of: editing) { _, now in if !now { save() } }
             if hovering || editing {  // also while editing the step, so it isn't mouse-only
                 IconButton(icon: "trash", help: "Delete step", role: .destructive) { store.deleteSubtask(task, sub) }
-                    .padding(-4)
+                    .padding(-Space.xs)
             }
         }
         .padding(.vertical, 1)
@@ -404,8 +445,11 @@ struct FlowTags: View {
             ForEach(tags, id: \.self) { t in
                 HStack(spacing: Space.xxs) {
                     Text("#\(t)")
-                    Button { remove(t) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
-                        .buttonStyle(.plain).help("Remove tag")
+                    Button { remove(t) } label: {
+                        Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
+                            .padding(Space.xxs).contentShape(Rectangle())  // a little more to click than the glyph
+                    }
+                    .buttonStyle(.plain).help("Remove tag").accessibilityLabel("Remove tag \(t)")
                 }
                 .font(.badge)
                 .padding(.horizontal, Space.sm).padding(.vertical, Space.xxs)

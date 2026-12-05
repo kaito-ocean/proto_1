@@ -51,8 +51,8 @@ struct TodoView: View {
             Button("Delete Tasks Too", role: .destructive) { store.deleteProject(p, deleteTasks: true) }
             Button("Cancel", role: .cancel) {}
         } message: { p in
-            Text(p.openCount + p.doneCount == 0 ? "The project is empty."
-                 : "It has \(p.openCount + p.doneCount) task\(p.openCount + p.doneCount == 1 ? "" : "s"). Keep them in Inbox, or delete them as well.")
+            let n = p.openCount + p.doneCount
+            Text(n == 0 ? "The project is empty." : "It has ^[\(n) task](inflect: true). Keep them in Inbox, or delete them as well.")
         }
     }
 
@@ -92,7 +92,8 @@ struct TodoNavigation: View {
                 .padding(.top, Space.lg).padding(.leading, Space.sm)
                 if store.projects.isEmpty {
                     Text("Group tasks by area — University, Home, Work…")
-                        .font(.captionText).foregroundStyle(.secondary).padding(.horizontal, Space.sm)
+                        .font(.captionText).foregroundStyle(Theme.textSecondary).padding(.horizontal, Space.sm)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(store.projects) { p in
                     SidebarRow(title: p.name, icon: p.symbol, selected: store.place == .project(p.id), count: p.openCount,
@@ -128,12 +129,15 @@ struct TodoWorkspace: View {
     @State private var planning = false
     @State private var next: NextSuggestion?
     @State private var showNext = false
+    @State private var thinking = false
 
     var body: some View {
         VStack(spacing: 0) {
             actions
             VStack(alignment: .leading, spacing: Layout.gap) {
-                if let e = store.error { ErrorBanner(message: e) { store.error = nil } }
+                if let e = store.error, !store.loadFailed {
+                    ErrorBanner(message: e, onDismiss: { store.dismissError() }, onRetry: store.retry)
+                }
                 if store.place == .today, let o = store.overview { OverviewStrip(overview: o, stats: store.stats) }
                 listCard
             }
@@ -156,15 +160,18 @@ struct TodoWorkspace: View {
                 .disabled(store.place == .completed)
         } trailing: {
             if store.place == .today {
-                Button { Task { await whatNext() } } label: { Label("What Next?", systemImage: "arrow.forward.circle") }
+                Button { Task { await whatNext() } } label: {
+                    LoadingLabel(title: "What Next?", icon: "arrow.forward.circle", loading: thinking)
+                }
                     .secondaryAction()
+                    .disabled(thinking)
                     .popover(isPresented: $showNext, arrowEdge: .bottom) { nextPopover }
                 Button { planning = true } label: { Label("Plan My Day", systemImage: "sparkles") }.secondaryAction()
             }
             Button { quickAdd = true } label: { Label("New To-Do", systemImage: "plus") }
                 .primaryAction()
                 .keyboardShortcut("n", modifiers: [.command, .shift])
-                .help("Quick add (⇧⌘N). Try “Essay tomorrow 5pm !high #university”")
+                .help("New To-Do (⇧⌘N)")
                 .popover(isPresented: $quickAdd, arrowEdge: .bottom) { QuickAddPopover(store: store) }
         }
     }
@@ -199,7 +206,9 @@ struct TodoWorkspace: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Rectangle().fill(Theme.line).frame(height: 1)
-            if !store.loaded {
+            if store.loadFailed {
+                failed.frame(maxHeight: .infinity)
+            } else if !store.loaded {
                 LoadingState(text: "Loading tasks…").frame(maxHeight: .infinity)
             } else if store.visible.isEmpty {
                 empty.frame(maxHeight: .infinity)
@@ -216,10 +225,12 @@ struct TodoWorkspace: View {
             if let p = store.project(store.place.projectId) {
                 Image(systemName: p.symbol).foregroundStyle(p.tint)
             }
-            Text(store.title).font(.pageTitle)
-            Text(subtitle).font(.secondaryText).foregroundStyle(.secondary)
-            Spacer()
-            if store.loading { ProgressView().controlSize(.small) }
+            Text(store.title).font(.pageTitle).accessibilityAddTraits(.isHeader)
+            Text(subtitle).font(.secondaryText).foregroundStyle(Theme.textSecondary).lineLimit(1)
+            Spacer(minLength: 0)
+            if store.loading && store.loaded {
+                ProgressView().controlSize(.small).accessibilityLabel("Updating tasks")
+            }
         }
         .padding(.horizontal, Layout.cardPadding).padding(.vertical, Space.md)
     }
@@ -231,12 +242,24 @@ struct TodoWorkspace: View {
         return "\(n) \(word)" + (store.hasFilters || !store.search.isEmpty ? " · filtered" : "")
     }
 
+    /// Nothing has loaded: say so (never "Nothing due today"), with the reason and Try Again.
+    private var failed: some View {
+        EmptyState(icon: "exclamationmark.triangle", title: "Couldn’t load your tasks",
+                   message: store.error, actionTitle: "Try Again") { store.retry?() }
+            .onAppear { if let e = store.error { AccessibilityNotification.Announcement(e).post() } }
+    }
+
     private var empty: some View {
         Group {
-            if !store.search.isEmpty || store.hasFilters {
-                EmptyState(icon: "magnifyingglass", title: "No matching tasks",
-                           message: "Try other words, or clear the filters.",
-                           actionTitle: store.hasFilters ? "Clear Filters" : nil) { store.clearFilters() }
+            if store.hasFilters {
+                EmptyState(icon: "line.3.horizontal.decrease.circle", title: "No tasks match these filters",
+                           message: store.search.isEmpty ? "Clear the filters to see every task in \(store.title)."
+                                                         : "Nothing matches “\(store.search)” with these filters.",
+                           actionTitle: "Clear Filters") { store.clearFilters() }
+            } else if !store.search.isEmpty {
+                EmptyState(icon: "magnifyingglass", title: "No results for “\(store.search)”",
+                           message: "Try other words, or clear the search.",
+                           actionTitle: "Clear Search") { store.search = "" }
             } else {
                 switch store.place {
                 case .today:
@@ -320,18 +343,25 @@ struct TodoWorkspace: View {
 
     private func whatNext() async {
         guard let api = store.api else { return }
+        thinking = true
+        defer { thinking = false }
         do {
             next = try await api.get("/tasks/what-next")
+            store.dismissError()
             showNext = true
-        } catch { store.error = error.localizedDescription }
+        } catch {
+            store.fail("suggest what to do next", error, next: "Check that the local AI is running, then try again.") { _ in
+                Task { await whatNext() }
+            }
+        }
     }
 
     private var nextPopover: some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
+        Card(plain: true) {
             Overline("Do this next")
             if let n = next, let id = n.taskId, let title = n.title {
-                Text(title).font(.cardTitle)
-                Text(n.reason).font(.secondaryText).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.cardTitle).fixedSize(horizontal: false, vertical: true)
+                Text(n.reason).font(.secondaryText).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button("Open") { store.selectedId = id; showNext = false }.secondaryAction()
                     Button { if let t = store.tasks.first(where: { $0.id == id }) { store.timer(t, "start") }
@@ -340,11 +370,10 @@ struct TodoWorkspace: View {
                 }
                 .padding(.top, Space.xs)
             } else {
-                Text(next?.reason ?? "You're all caught up.").font(.secondaryText)
+                Text(next?.reason ?? "You’re all caught up.").font(.secondaryText).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(Layout.cardPadding)
-        .frame(width: 300, alignment: .leading)
+        .frame(width: 300)
     }
 }
 
@@ -374,9 +403,12 @@ struct TodoList: View {
                         HStack(spacing: Space.xs) {
                             Text(title).font(.overline).textCase(.uppercase)
                                 .foregroundStyle(section.tint ?? Theme.textSecondary)
-                            Text("\(section.tasks.count)").font(.captionText).foregroundStyle(Theme.textMuted)
+                            Text("\(section.tasks.count)").font(.captionText.monospacedDigit()).foregroundStyle(Theme.textMuted)
                         }
                         .padding(.top, Space.sm)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text("\(title), ^[\(section.tasks.count) task](inflect: true)"))
+                        .accessibilityAddTraits(.isHeader)
                     }
                 }
             }
@@ -405,53 +437,73 @@ struct OverviewStrip: View {
     let stats: TaskStats?
 
     var body: some View {
-        HStack(spacing: Space.lg) {
-            VStack(alignment: .leading, spacing: Space.xxs) {
-                Text(overview.greeting).font(.sectionTitle)
-                Text(sentence).font(.secondaryText).foregroundStyle(.secondary).lineLimit(2)
+        // Greeting and numbers side by side when there's room; numbers wrap under the greeting in a narrow
+        // workspace (details panel open, Reminders panel open), so nothing is squeezed or cut off.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.lg) {
+                greeting
+                Spacer(minLength: Space.md)
+                HStack(spacing: Space.lg) { chips }.fixedSize()
             }
-            Spacer(minLength: Space.md)
-            chip("\(overview.remainingToday)", "left today", icon: "circle", color: Theme.accent)
-            if overview.overdue > 0 { chip("\(overview.overdue)", "overdue", icon: "exclamationmark.circle", color: Theme.danger) }
-            chip("\(overview.doneToday)", "done today", icon: "checkmark.circle", color: Theme.success)
-            if overview.weekTotal > 0 {
-                HStack(spacing: Space.xs) {
-                    ZStack {
-                        Circle().stroke(Theme.accent.opacity(0.2), lineWidth: 3)
-                        Circle().trim(from: 0, to: max(0.001, Double(overview.weekDone) / Double(overview.weekTotal)))
-                            .stroke(Theme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
-                    }
-                    .frame(width: 18, height: 18)
-                    Text("\(overview.weekDone)/\(overview.weekTotal) this week").font(.captionText).foregroundStyle(.secondary)
-                }
-                .help("Tasks finished this week out of those due this week")
-            }
-            if let s = stats, s.trackedSeconds > 0 {
-                chip(DurationText.text(seconds: s.trackedSeconds), "tracked", icon: "timer", color: Theme.info)
+            VStack(alignment: .leading, spacing: Space.sm) {
+                greeting
+                FlowLayout(spacing: Space.lg) { chips }
             }
         }
         .padding(.horizontal, Layout.cardPadding).padding(.vertical, Space.md)
         .cardBackground()
     }
 
-    private var sentence: String {
-        var parts: [String] = []
-        let n = overview.remainingToday
-        parts.append(n == 0 ? "Nothing left for today." : "\(n) task\(n == 1 ? "" : "s") for today")
-        if overview.highPriorityToday > 0 && n > 0 {
-            parts[0] += ", \(overview.highPriorityToday) high priority."
-        } else if n > 0 { parts[0] += "." }
-        if let d = overview.nextDeadline, let t = overview.nextDeadlineTitle {
-            parts.append("Next: \(t) at \(AppTime.time(d)).")
+    private var greeting: some View {
+        VStack(alignment: .leading, spacing: Space.xxs) {
+            Text(overview.greeting).font(.sectionTitle)
+            Text(sentence).font(.secondaryText).foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        return parts.joined(separator: " ")
+    }
+
+    @ViewBuilder private var chips: some View {
+        chip("\(overview.remainingToday)", "left today", icon: "circle", color: Theme.accent)
+        if overview.overdue > 0 { chip("\(overview.overdue)", "overdue", icon: "exclamationmark.circle", color: Theme.danger) }
+        chip("\(overview.doneToday)", "done today", icon: "checkmark.circle", color: Theme.success)
+        if overview.weekTotal > 0 {
+            HStack(spacing: Space.xs) {
+                ZStack {
+                    Circle().stroke(Theme.accent.opacity(0.2), lineWidth: 3)
+                    Circle().trim(from: 0, to: max(0.001, Double(overview.weekDone) / Double(overview.weekTotal)))
+                        .stroke(Theme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+                }
+                .frame(width: 18, height: 18)
+                Text("\(overview.weekDone) of \(overview.weekTotal) done this week").font(.captionText)
+                    .foregroundStyle(Theme.textSecondary)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(overview.weekDone) of \(overview.weekTotal) tasks due this week done")
+        }
+        if let s = stats, s.trackedSeconds > 0 {
+            chip(DurationText.text(seconds: s.trackedSeconds), "tracked", icon: "timer", color: Theme.info)
+        }
+    }
+
+    private var sentence: String {
+        let n = overview.remainingToday
+        var text = n == 0 ? "Nothing left for today."
+            : overview.highPriorityToday > 0
+                ? String(AttributedString(localized: "^[\(n) task](inflect: true) for today, \(overview.highPriorityToday) high priority.").characters)
+                : String(AttributedString(localized: "^[\(n) task](inflect: true) for today.").characters)
+        if let d = overview.nextDeadline, let t = overview.nextDeadlineTitle {
+            text += " Next: \(t) at \(AppTime.time(d))."
+        }
+        return text
     }
 
     private func chip(_ value: String, _ label: String, icon: String, color: Color) -> some View {
         HStack(spacing: Space.xs) {
             Image(systemName: icon).font(.system(size: IconSize.small, weight: .semibold)).foregroundStyle(color)
+                .accessibilityHidden(true)
             Text(value).font(.metricSmall)
-            Text(label).font(.captionText).foregroundStyle(.secondary)
+            Text(label).font(.captionText).foregroundStyle(Theme.textSecondary)
         }
+        .accessibilityElement(children: .combine)
     }
 }

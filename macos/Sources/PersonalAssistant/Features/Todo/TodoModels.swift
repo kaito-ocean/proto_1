@@ -190,6 +190,15 @@ enum ProjectIcons {
     static let all = ["list.bullet", "folder", "briefcase", "graduationcap", "book", "house", "cart", "heart",
                       "dumbbell", "airplane", "dollarsign.circle", "paintbrush", "laptopcomputer", "leaf", "music.note",
                       "person.2", "star", "flag", "lightbulb", "wrench.and.screwdriver"]
+
+    /// A readable name for VoiceOver and the tooltip (not the SF Symbol identifier).
+    static func name(_ icon: String) -> String {
+        ["list.bullet": "List", "folder": "Folder", "briefcase": "Briefcase", "graduationcap": "Graduation cap",
+         "book": "Book", "house": "House", "cart": "Cart", "heart": "Heart", "dumbbell": "Dumbbell",
+         "airplane": "Airplane", "dollarsign.circle": "Money", "paintbrush": "Paintbrush", "laptopcomputer": "Laptop",
+         "leaf": "Leaf", "music.note": "Music", "person.2": "People", "star": "Star", "flag": "Flag",
+         "lightbulb": "Light bulb", "wrench.and.screwdriver": "Tools"][icon] ?? icon
+    }
 }
 
 extension TaskItem {

@@ -14,12 +14,13 @@ struct QuickAddPopover: View {
     @State private var priority: Priority?
     @State private var projectId: Int??
     @State private var saving = false
+    @State private var error: String?
     @FocusState private var focus: Field?
     enum Field { case title, notes }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
-            Text("New To-Do").font(.cardTitle)
+            Text("New To-Do").font(.cardTitle).accessibilityAddTraits(.isHeader)
             TextField("Task", text: $text, prompt: Text("e.g. Essay draft tomorrow 5pm !high #university"))
                 .textFieldStyle(.roundedBorder)
                 .focused($focus, equals: .title)
@@ -36,17 +37,20 @@ struct QuickAddPopover: View {
                     Divider()
                     ForEach(Priority.allCases.reversed()) { Text($0.label).tag(Priority?.some($0)) }
                 } label: { Image(systemName: "flag") }
-                    .fixedSize().help("Priority")
+                    .fixedSize().help("Priority").accessibilityLabel("Priority")
                 Picker(selection: $projectId) {
                     Text(defaultProjectName).tag(Int??.none)
                     Divider()
                     Text("Inbox").tag(Int??.some(nil))
                     ForEach(store.projects) { Text($0.name).tag(Int??.some($0.id)) }
                 } label: { Image(systemName: "folder") }
-                    .fixedSize().help("Project")
+                    .fixedSize().help("Project").accessibilityLabel("Project")
                 Spacer(minLength: 0)
             }
             .controlSize(.small)
+            if let error {
+                ErrorBanner(message: error, onDismiss: { self.error = nil }, onRetry: { Task { await add() } })
+            }
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).fixedSize()
@@ -58,7 +62,7 @@ struct QuickAddPopover: View {
                 .font(.captionText).foregroundStyle(Theme.textMuted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(Layout.cardPadding)
-        .frame(width: 480)
+        .frame(width: SheetWidth.form)
         .onAppear {
             // the popover window becomes key a moment after it appears; focus the field once it has
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { focus = .title }
@@ -75,20 +79,35 @@ struct QuickAddPopover: View {
 
     @ViewBuilder private var understood: some View {
         if let p = parsed, p.title != text.trimmingCharacters(in: .whitespaces) || p.dueAt != nil {
-            HStack(spacing: Space.xs) {
-                Image(systemName: "sparkles").foregroundStyle(Theme.accent).font(.caption)
+            // Wraps onto more lines instead of running past the popover's edge when a lot was understood.
+            // Neutral chips (the icons say what each is); only the priority keeps its colour.
+            FlowLayout(spacing: Space.xs) {
+                Image(systemName: "sparkles").foregroundStyle(Theme.textSecondary).font(.captionText)
                 StatusBadge(text: p.title.isEmpty ? "Untitled" : p.title, color: Theme.textSecondary)
                 if let d = p.dueAt {
                     StatusBadge(text: p.dueHasTime == false ? AppTime.date(d, weekday: true) : d.relativeDue,
-                                color: Theme.info, icon: "calendar")
+                                color: Theme.textSecondary, icon: "calendar")
                 }
-                if let pr = p.priority { StatusBadge(text: pr.label, color: pr.tint, icon: "flag.fill") }
-                if let proj = p.project { StatusBadge(text: proj, color: Theme.accent, icon: "folder") }
+                if let pr = p.priority { StatusBadge(text: "\(pr.label) priority", color: pr.tint, icon: "flag.fill") }
+                if let proj = p.project { StatusBadge(text: proj, color: Theme.textSecondary, icon: "folder") }
                 ForEach(p.tags, id: \.self) { StatusBadge(text: "#\($0)", color: Theme.textSecondary) }
-                if let r = RepeatRule.label(p.repeat, every: p.repeatEvery) { StatusBadge(text: r, color: Theme.info, icon: "repeat") }
+                if let r = RepeatRule.label(p.repeat, every: p.repeatEvery) {
+                    StatusBadge(text: r, color: Theme.textSecondary, icon: "repeat")
+                }
             }
-            .lineLimit(1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Understood: ") + Text(understoodSummary(p)))
         }
+    }
+
+    private func understoodSummary(_ p: ParsedTask) -> String {
+        var parts = [p.title.isEmpty ? "Untitled" : p.title]
+        if let d = p.dueAt { parts.append(p.dueHasTime == false ? AppTime.date(d, weekday: true) : d.relativeDue) }
+        if let pr = p.priority { parts.append("\(pr.label) priority") }
+        if let proj = p.project { parts.append("project \(proj)") }
+        parts += p.tags.map { "tag \($0)" }
+        if let r = RepeatRule.label(p.repeat, every: p.repeatEvery) { parts.append(r) }
+        return parts.joined(separator: ", ")
     }
 
     private var dateMenu: some View {
@@ -133,9 +152,9 @@ struct QuickAddPopover: View {
         guard !t.isEmpty, !saving else { return }
         saving = true
         defer { saving = false }
-        if await store.create(text: t, notes: notes, due: due, dueHasTime: dueHasTime, priority: priority,
-                              projectId: projectId) {
-            dismiss()
-        }
+        // The error shows here: the page's banner is hidden behind the popover.
+        error = await store.create(text: t, notes: notes, due: due, dueHasTime: dueHasTime, priority: priority,
+                                   projectId: projectId)
+        if error == nil { dismiss() }
     }
 }

@@ -22,7 +22,8 @@ struct TaskRow: View {
                     .foregroundStyle(task.status == .completed ? Theme.accent : .secondary)
             }
             .buttonStyle(.plain)
-            .help(task.status == .completed ? "Reopen" : "Mark done")
+            .help(task.status == .completed ? "Reopen" : "Complete")
+            .accessibilityLabel(task.status == .completed ? "Reopen “\(task.title)”" : "Complete “\(task.title)”")
 
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text(task.title)
@@ -37,6 +38,7 @@ struct TaskRow: View {
                         Label(DurationText.text(seconds: mins * 60), systemImage: "hourglass")
                             .foregroundStyle(.secondary)
                             .help("Estimated time")
+                            .accessibilityLabel("Estimated \(DurationText.text(seconds: mins * 60))")
                     }
                     if task.status == .completed, task.hasTrackedTime {
                         TimeComparison(task: task, compact: true)
@@ -49,13 +51,13 @@ struct TaskRow: View {
                         .foregroundStyle(.secondary)
                     }
                 }
-                .font(.caption)
+                .font(.captionText)
             }
             Spacer()
             if let reason {
                 StatusBadge(text: reason, color: reasonColor)
             } else if task.isOverdue {
-                Text("Overdue").font(.caption2.weight(.semibold)).foregroundStyle(Theme.danger)
+                Text("Overdue").font(.badge).foregroundStyle(Theme.danger)
             }
             if showTimer && task.status != .completed { TaskTimerControl(task: task) }
             PriorityBadge(priority: task.priority)
@@ -71,27 +73,40 @@ struct TaskTimerControl: View {
     @Environment(DataEvents.self) private var events
     let task: TaskItem
     @State private var busy = false
+    @State private var failed: String?
 
     var body: some View {
         HStack(spacing: Space.sm) {
+            if let failed {
+                // Shown beside the button, so Try Again is the same click; VoiceOver reads it out.
+                Label(failed, systemImage: "exclamationmark.circle.fill").font(.captionText).foregroundStyle(Theme.warning)
+                    .lineLimit(1)
+            }
             if task.isRunning {
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    let over = over(at: ctx.date)
                     HStack(spacing: Space.xs) {
-                        Circle().fill(Theme.danger).frame(width: 6, height: 6)
+                        Circle().fill(Theme.danger).frame(width: 6, height: 6).accessibilityHidden(true)
                         Text(DurationText.clock(seconds: task.workedSeconds(at: ctx.date)))
-                            .font(.callout.monospacedDigit()).foregroundStyle(over(at: ctx.date) ? Theme.warning : .primary)
+                            .font(.secondaryText.monospacedDigit()).foregroundStyle(over ? Theme.warning : .primary)
                     }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Timer running" + (over ? ", over the estimate" : ""))
                 }
-                Button { run("pause") } label: { Image(systemName: "pause.fill") }.help("Pause")
+                Button { run("pause") } label: { Image(systemName: "pause.fill") }
+                    .help("Pause timer").accessibilityLabel("Pause timer")
             } else if task.status == .paused || task.hasTrackedTime {
-                Text(DurationText.clock(seconds: task.workedSeconds())).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                Button { run("start") } label: { Image(systemName: "play.fill") }.help("Resume")
+                Text(DurationText.clock(seconds: task.workedSeconds())).font(.secondaryText.monospacedDigit()).foregroundStyle(.secondary)
+                Button { run("start") } label: { Image(systemName: "play.fill") }
+                    .help("Resume timer").accessibilityLabel("Resume timer")
             } else {
-                Button { run("start") } label: { Image(systemName: "play.fill") }.help("Start task (starts the timer)")
+                Button { run("start") } label: { Image(systemName: "play.fill") }
+                    .help("Start timer").accessibilityLabel("Start timer")
             }
         }
         .buttonStyle(.borderless)
         .disabled(busy)
+        .onChange(of: failed) { _, v in if let v { AccessibilityNotification.Announcement(v).post() } }
     }
 
     private func over(at date: Date) -> Bool {
@@ -103,8 +118,14 @@ struct TaskTimerControl: View {
         busy = true
         Task {
             defer { busy = false }
-            let _: TaskItem? = try? await api?.post("/tasks/\(task.id)/\(action)", [String: String]())
-            events.tasksChanged()
+            guard let api else { return }
+            do {
+                let _: TaskItem = try await api.post("/tasks/\(task.id)/\(action)", [String: String]())
+                failed = nil
+                events.tasksChanged()
+            } catch {
+                failed = action == "pause" ? "Couldn’t pause. Try again." : "Couldn’t start. Try again."
+            }
         }
     }
 }
@@ -127,7 +148,7 @@ struct TimeComparison: View {
                 Label(DurationText.text(seconds: actual), systemImage: "stopwatch").foregroundStyle(.secondary)
             }
         } else {
-            Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
+            Grid(alignment: .leading, horizontalSpacing: Space.xl, verticalSpacing: Space.sm) {
                 GridRow { Text("Estimated").foregroundStyle(.secondary)
                     Text(task.estimatedMinutes.map { DurationText.text(seconds: $0 * 60) } ?? "Not set") }
                 GridRow { Text("Actual").foregroundStyle(.secondary)
@@ -145,7 +166,7 @@ struct TimeComparison: View {
                     GridRow { Text("First started").foregroundStyle(.secondary); Text(started.relativeDue) }
                 }
             }
-            .font(.callout)
+            .font(.secondaryText)
         }
     }
 }
@@ -199,7 +220,9 @@ struct TaskEditor: View {
             if let task, task.hasTrackedTime || task.estimatedMinutes != nil {
                 Section("Time") { TimeComparison(task: task) }
             }
-            if let error { ErrorBanner(message: error) }
+            if let error {
+                ErrorBanner(message: error, onDismiss: { self.error = nil }, onRetry: { Task { await save() } })
+            }
         }
         .formStyle(.grouped)
         .frame(width: SheetWidth.form)
@@ -207,7 +230,7 @@ struct TaskEditor: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button(task == nil ? "Add" : "Save") { Task { await save() } }
+                Button { Task { await save() } } label: { LoadingLabel(title: task == nil ? "Add" : "Save", loading: saving) }
                     .disabled(input.title.trimmingCharacters(in: .whitespaces).isEmpty || saving)
             }
         }
@@ -239,7 +262,7 @@ struct TaskEditor: View {
             onSaved()
             dismiss()
         } catch {
-            self.error = error.localizedDescription
+            self.error = "Couldn’t save “\(body.title)”. Check the details, then try again. (\(error.localizedDescription))"
         }
     }
 }
