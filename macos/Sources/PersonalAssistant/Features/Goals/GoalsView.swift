@@ -198,9 +198,9 @@ private struct GoalCard: View {
         guard let d = goal.targetDate.flatMap(DayString.date) else { return nil }
         let days = AppTime.calendar.dateComponents([.day], from: AppTime.calendar.startOfDay(for: .now), to: d).day ?? 0
         let date = AppTime.date(d, year: true)
-        if days < 0 { return String(localized: "^[\(-days) day](inflect: true) past \(date)") }
+        if days < 0 { return String(AttributedString(localized: "^[\(-days) day](inflect: true) past \(date)").characters) }
         if days == 0 { return "Due today" }
-        return String(localized: "^[\(days) day](inflect: true) left · \(date)")
+        return String(AttributedString(localized: "^[\(days) day](inflect: true) left · \(date)").characters)
     }
 
     private var paceLabel: String {

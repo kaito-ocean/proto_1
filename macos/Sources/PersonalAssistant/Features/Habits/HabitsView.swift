@@ -250,8 +250,8 @@ struct HabitCheckRow: View {
     }
 
     private func streakText(_ s: HabitStats) -> String {
-        s.streakUnit == "weeks" ? String(localized: "Current streak: ^[\(s.currentStreak) week](inflect: true)")
-                                : String(localized: "Current streak: ^[\(s.currentStreak) day](inflect: true)")
+        s.streakUnit == "weeks" ? String(AttributedString(localized: "Current streak: ^[\(s.currentStreak) week](inflect: true)").characters)
+                                : String(AttributedString(localized: "Current streak: ^[\(s.currentStreak) day](inflect: true)").characters)
     }
 
     private var detail: String {
@@ -334,7 +334,7 @@ private struct HabitCard: View {
                 }
             }
             if let ss = habit.sessionStats, ss.sessions > 0 {
-                let text = String(localized: "^[\(ss.sessions) session](inflect: true) · \(SessionTime.short(ss.totalSeconds))")
+                let text = String(AttributedString(localized: "^[\(ss.sessions) session](inflect: true) · \(SessionTime.short(ss.totalSeconds))").characters)
                     + (ss.totalProgress > 0 ? " · \(fmtAmount(ss.totalProgress)) \(habit.unit ?? "")" : "")
                     + (ss.weekSeconds > 0 ? " · \(SessionTime.short(ss.weekSeconds)) this week" : "")
                 Label(text, systemImage: "timer")
@@ -407,8 +407,8 @@ private struct HabitCard: View {
     }
 }
 
-/// GitHub-style grid of the last few weeks. Each state has its own shape, not only its own colour:
-/// ✓ done, half-filled = logged below target, empty = not logged. Today is labelled for VoiceOver.
+/// GitHub-style grid of the last few weeks. Green = done, faint = logged below target. Each day's state is in its
+/// tooltip and VoiceOver label.
 struct HabitCalendar: View {
     static let weeks = 12
     let logs: [String: HabitLog]
@@ -419,20 +419,15 @@ struct HabitCalendar: View {
         let today = cal.startOfDay(for: .now)
         let thisWeek = cal.dateInterval(of: .weekOfYear, for: today)!.start
         let first = cal.date(byAdding: .weekOfYear, value: -(Self.weeks - 1), to: thisWeek)!
-        VStack(alignment: .leading, spacing: Space.xs) {
-            HStack(spacing: Space.xs) {
-                ForEach(0..<Self.weeks, id: \.self) { w in
-                    VStack(spacing: Space.xs) {
-                        ForEach(0..<7, id: \.self) { d in
-                            let day = cal.date(byAdding: .day, value: w * 7 + d, to: first)!
-                            dayCell(day, today: today, isToday: cal.isDateInToday(day))
-                        }
+        HStack(spacing: Space.xs) {
+            ForEach(0..<Self.weeks, id: \.self) { w in
+                VStack(spacing: Space.xs) {
+                    ForEach(0..<7, id: \.self) { d in
+                        let day = cal.date(byAdding: .day, value: w * 7 + d, to: first)!
+                        dayCell(day, today: today, isToday: cal.isDateInToday(day))
                     }
                 }
             }
-            Text("✓ done · ◧ below target · □ not logged. Click a day to change it.")
-                .font(.smallText).foregroundStyle(Theme.textMuted)
-                .accessibilityHidden(true)  // each day already says its state
         }
     }
 
@@ -441,13 +436,13 @@ struct HabitCalendar: View {
         let log = logs[key]
         let state = log == nil ? "not logged" : log!.done ? "done" : "below target"
         let label = "\(isToday ? "Today, " : "")\(AppTime.date(day, year: true, weekday: true)), \(state)"
-        let symbol = log == nil ? "square" : log!.done ? "checkmark.square.fill" : "square.lefthalf.filled"
-        let cell = Image(systemName: symbol)
-            .font(.system(size: IconSize.small + 2))
-            .foregroundStyle(log != nil ? Theme.success : isToday ? Theme.textSecondary : Theme.textMuted)
+        let cell = RoundedRectangle(cornerRadius: Radius.xs, style: .continuous)
+            .fill(day > today ? Color.clear : log == nil ? Color.secondary.opacity(0.15)
+                  : (log!.done ? Theme.success : Theme.success.opacity(0.35)))
             .frame(width: 13, height: 13)
+            .overlay(isToday ? RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).strokeBorder(.primary.opacity(0.6)) : nil)
         if day > today {
-            Color.clear.frame(width: 13, height: 13).accessibilityHidden(true)
+            cell.accessibilityHidden(true)
         } else {
             cell.help(label)
                 .pressable(label) { onToggle(key) }

@@ -416,7 +416,7 @@ struct HabitProgressLog: View {
     private func totals(_ h: Habit) -> some View {
         let s = h.sessionStats
         let unit = h.unit ?? ""
-        var parts = [String(localized: "^[\(s?.sessions ?? 0) session](inflect: true)"),
+        var parts = [String(AttributedString(localized: "^[\(s?.sessions ?? 0) session](inflect: true)").characters),
                      SessionTime.short(s?.totalSeconds ?? 0) + " in total"]
         if let p = s?.totalProgress, p > 0 { parts.append("\(fmtAmount(p)) \(unit)".trimmingCharacters(in: .whitespaces)) }
         if let a = s?.averageSeconds { parts.append("average \(SessionTime.short(a))") }

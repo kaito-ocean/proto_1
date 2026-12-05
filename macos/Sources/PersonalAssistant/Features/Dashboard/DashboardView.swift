@@ -542,7 +542,7 @@ struct DashboardView: View {
                         }
                         ProgressBar(value: Double(g.percent) / 100, tint: EventColor.indigo)
                         if let left = g.daysLeft {
-                            Text(left < 0 ? "Target date passed" : left == 0 ? "Due today" : "^[\(left) day](inflect: true) left")
+                            Text(left < 0 ? LocalizedStringKey("Target date passed") : left == 0 ? "Due today" : "^[\(left) day](inflect: true) left")
                                 .font(.smallText).foregroundStyle(left < 0 ? Theme.danger : Theme.textMuted)
                         }
                     }

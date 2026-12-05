@@ -52,7 +52,7 @@ struct TodoView: View {
             Button("Cancel", role: .cancel) {}
         } message: { p in
             let n = p.openCount + p.doneCount
-            Text(n == 0 ? "The project is empty." : "It has ^[\(n) task](inflect: true). Keep them in Inbox, or delete them as well.")
+            Text(n == 0 ? LocalizedStringKey("The project is empty.") : "It has ^[\(n) task](inflect: true). Keep them in Inbox, or delete them as well.")
         }
     }
 
