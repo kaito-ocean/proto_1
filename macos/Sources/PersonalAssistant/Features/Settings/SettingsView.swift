@@ -39,7 +39,7 @@ struct SettingsView: View {
     var body: some View {
         HSplitView {
             ScrollView {  // the app's own rows, so the selection follows the theme
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Space.xxs) {
                     ForEach(Page.groups, id: \.0) { title, pages in
                         Text(title)
                             .font(.caption.weight(.semibold)).foregroundStyle(Theme.textMuted)
@@ -52,7 +52,7 @@ struct SettingsView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 10).padding(.vertical, Space.sm)
+                .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
                 .focusable()  // Tab to the list, then ↑/↓ moves between pages
                 .onMoveCommand { direction in
                     let all = Page.groups.flatMap(\.1)
@@ -275,7 +275,7 @@ private struct AISettingsSection: View {
 
     @ViewBuilder private var connectionStatus: some View {
         if let s = status {
-            HStack(spacing: 6) {
+            HStack(spacing: Space.sm) {
                 StatusDot(ok: s.reachable && s.modelAvailable)
                 Text(s.reachable ? (s.modelAvailable ? "Connected · Ollama \(s.version ?? "")" : (s.error ?? "")) : (s.error ?? "Not reachable"))
                     .font(.caption).lineLimit(3)

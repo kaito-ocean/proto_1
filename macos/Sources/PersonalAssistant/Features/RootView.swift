@@ -12,7 +12,7 @@ struct RootView: View {
                 MainView().environment(\.api, api)
             }
         case .idle, .starting:
-            VStack(spacing: 14) {
+            VStack(spacing: Space.lg) {
                 ProgressView().controlSize(.large)
                 Text(startingMessage).foregroundStyle(.secondary)
             }
@@ -118,7 +118,7 @@ struct MainView: View {
             // The app's own rows (not a system List), so selection and icons follow the theme and groups never fold.
             // A plain stack (no scroll view: macOS adds a toolbar-sized gap to sidebar scroll views; 11 rows always fit).
             VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Space.xxs) {
                     ForEach(SidebarItem.groups, id: \.0) { title, items in
                         Text(title)
                             .font(.caption.weight(.semibold)).foregroundStyle(Theme.textMuted)
@@ -132,7 +132,7 @@ struct MainView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, Space.md)
                 .padding(.vertical, Space.xs)
                 // Like a system sidebar: Tab to it, then ↑/↓ moves between pages.
                 .focusable()
@@ -141,7 +141,7 @@ struct MainView: View {
             }
             .frame(maxHeight: .infinity, alignment: .top)
             .background(Theme.sidebar)
-            .topLine(spacing: 8)  // grey line under the window controls, and room above "Dashboard"
+            .topLine(spacing: Space.sm)  // grey line under the window controls, and room above "Dashboard"
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 // Pinned below the list so it always sits at the bottom of the sidebar.
                 BottomBarButton(title: SidebarItem.settings.title, icon: SidebarItem.settings.icon,
@@ -160,11 +160,11 @@ struct MainView: View {
                 .toolbar {
                     ToolbarItem(placement: .principal) {
                         Button { showQuickAdd = true } label: {
-                            HStack(spacing: 6) {
+                            HStack(spacing: Space.sm) {
                                 Text("Create new")
                                 Image(systemName: "plus")
                             }
-                            .padding(.horizontal, 6)
+                            .padding(.horizontal, Space.sm)
                         }
                         .buttonStyle(.bordered)
                         .help("Create a task, event, note or habit (⌘N)")  // shortcut: File › Create New

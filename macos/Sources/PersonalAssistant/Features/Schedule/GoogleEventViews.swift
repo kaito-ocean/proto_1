@@ -52,7 +52,7 @@ struct MonthGrid: View {
         let end = cal.date(byAdding: .day, value: 1, to: start)!
         let dayItems = items.filter { $0.startAt < end && $0.endAt > start }
             .sorted { ($0.isAllDay ? 0 : 1, $0.startAt) < ($1.isAllDay ? 0 : 1, $1.startAt) }
-        return VStack(alignment: .leading, spacing: 2) {
+        return VStack(alignment: .leading, spacing: Space.xxs) {
             Text(AppTime.format(day, .dateTime.day()))
                 .font(.callout.weight(cal.isDateInToday(day) ? .bold : .regular))
                 .foregroundStyle(cal.isDateInToday(day) ? Theme.onAccent : inMonth ? .primary : .secondary)
@@ -104,7 +104,7 @@ struct GoogleEventDetailView: View {
                 LabeledContent("When", value: whenText)
                 if let r = detail.recurrenceText { LabeledContent("Repeats", value: r) }
                 LabeledContent("Calendar") {
-                    HStack(spacing: 6) {
+                    HStack(spacing: Space.sm) {
                         Circle().fill(Color(hex: detail.color)).frame(width: 8, height: 8)
                         Text(detail.calendarName ?? detail.calendarId)
                     }

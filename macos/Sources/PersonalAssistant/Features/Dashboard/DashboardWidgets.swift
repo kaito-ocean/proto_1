@@ -51,7 +51,7 @@ struct DayTimeline: View {
 
     private func segment(_ a: Date, _ b: Date, _ w: CGFloat) -> some Shape {
         let x0 = x(a, w), x1 = x(b, w)
-        return RoundedRectangle(cornerRadius: 4).path(in: CGRect(x: x0, y: 0, width: max(2, x1 - x0), height: 22))
+        return RoundedRectangle(cornerRadius: Radius.xs).path(in: CGRect(x: x0, y: 0, width: max(2, x1 - x0), height: 22))
     }
 
     private func color(_ item: ScheduleItem) -> Color {
@@ -74,7 +74,7 @@ struct DonutChart: View {
     var showLegend = true
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Space.lg) {
             ZStack {
                 Chart(slices) { s in
                     SectorMark(angle: .value("Value", s.value), innerRadius: .ratio(0.62), angularInset: 1.5)
@@ -94,9 +94,9 @@ struct DonutChart: View {
 
     private var legend: some View {
         Group {
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 ForEach(slices) { s in
-                    HStack(spacing: 6) {
+                    HStack(spacing: Space.sm) {
                         Circle().fill(s.color).frame(width: 8, height: 8)
                         Text(s.label).font(.caption).lineLimit(1)
                         Spacer(minLength: 4)
@@ -140,9 +140,9 @@ struct HabitHeatmap: View {
                     ForEach(0..<7, id: \.self) { d in
                         let day = cal.date(byAdding: .day, value: d, to: start)!
                         let c = byDay[DayString.from(day)]
-                        RoundedRectangle(cornerRadius: 3)
+                        RoundedRectangle(cornerRadius: Radius.xs)
                             .fill(day > today ? Color.clear : fill(c))
-                            .overlay(cal.isDateInToday(day) ? RoundedRectangle(cornerRadius: 3).strokeBorder(.primary.opacity(0.6)) : nil)
+                            .overlay(cal.isDateInToday(day) ? RoundedRectangle(cornerRadius: Radius.xs).strokeBorder(.primary.opacity(0.6)) : nil)
                             .frame(width: cell, height: cell)
                             .help(day > today ? "" : "\(AppTime.date(day, year: false, weekday: true)): \(c?.completed ?? 0) of \(c?.total ?? 0) habits")
                     }
@@ -151,12 +151,12 @@ struct HabitHeatmap: View {
             if showLegend { HStack(spacing: Space.xs) {
                 Text("Less").font(.caption2).foregroundStyle(.secondary)
                 ForEach([0.0, 0.34, 0.67, 1.0], id: \.self) { v in
-                    RoundedRectangle(cornerRadius: 2).fill(v == 0 ? Color.secondary.opacity(0.15) : Theme.success.opacity(0.25 + v * 0.75))
+                    RoundedRectangle(cornerRadius: Radius.xs).fill(v == 0 ? Color.secondary.opacity(0.15) : Theme.success.opacity(0.25 + v * 0.75))
                         .frame(width: 10, height: 10)
                 }
                 Text("More").font(.caption2).foregroundStyle(.secondary)
             }
-            .padding(.top, 2) }
+            .padding(.top, Space.xxs) }
         }
         .frame(maxWidth: .infinity)
     }

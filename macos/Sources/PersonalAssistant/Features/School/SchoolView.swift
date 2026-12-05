@@ -25,7 +25,7 @@ struct ClassesTab: View {
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     Picker("Term", selection: $term) {
                         Text("All terms").tag(String?.none)
                         ForEach(terms, id: \.self) { Text($0.label).tag(Optional($0.label)) }
@@ -33,7 +33,7 @@ struct ClassesTab: View {
                     .labelsHidden()
                     IconButton(icon: "plus", help: "New class") { creating = true }
                 }
-                .padding(.horizontal, 10).padding(.vertical, Space.sm)
+                .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
                 List {
                     if visible.isEmpty {
                         Text(courses.isEmpty ? "No classes yet." : "No classes in this term.").foregroundStyle(.secondary)
@@ -49,7 +49,7 @@ struct ClassesTab: View {
                     VStack(spacing: 0) {
                         ThemeLine()
                         Toggle("Show archived classes", isOn: $showArchived).toggleStyle(.trailingSwitch).controlSize(.small)
-                            .padding(.horizontal, 18)
+                            .padding(.horizontal, Space.lg)
                             .frame(maxWidth: .infinity, minHeight: BottomBar.height - 1, maxHeight: BottomBar.height - 1,
                                    alignment: .leading)
                     }
@@ -84,7 +84,7 @@ struct ClassesTab: View {
 
     private func row(_ c: Course) -> some View {
         HStack(spacing: Space.sm) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(GradesChart.shortName(c.name)).lineLimit(1)
                 Text([c.professor, term == nil ? Term(c.semester).label : nil].compactMap { $0 }.filter { !$0.isEmpty && $0 != "No term" }
                     .joined(separator: " · "))
@@ -186,7 +186,7 @@ struct ClassPage: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: Space.lg) {
                 header
                 Picker("", selection: $section) { ForEach(Section.allCases) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented).labelsHidden()
@@ -233,17 +233,17 @@ struct ClassPage: View {
                 Button { editingCourse = true } label: { Label("Edit", systemImage: "pencil") }
                     .help("Edit class: name, professor, term, class times")
             }
-            HStack(spacing: 28) {
+            HStack(spacing: Space.xxl) {
                 stat("\(open.count)", "open")
                 stat("\(assignments.count - open.count)", "completed")
                 stat("\(overdue)", "overdue", color: overdue > 0 ? Theme.danger : .primary)
                 stat(next.map { $0.relativeDue } ?? "—", "next due")
                 Spacer()
                 if let meetings = course.schedule, !meetings.isEmpty {
-                    HStack(spacing: 6) {
+                    HStack(spacing: Space.sm) {
                         ForEach(meetings) {
                             Label($0.label, systemImage: "clock").font(.caption)
-                                .padding(.horizontal, Space.sm).padding(.vertical, 3)
+                                .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
                                 .background(Color.secondary.opacity(0.12), in: Capsule())
                         }
                     }
@@ -322,7 +322,7 @@ struct AssignmentRow: View {
     var showCourse: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.md) {
             Button {
                 Task {
                     let _: Assignment? = try? await api?.patch("/assignments/\(assignment.id)", ["completed": !assignment.completed])
@@ -334,8 +334,8 @@ struct AssignmentRow: View {
             }
             .buttonStyle(.plain)
             Image(systemName: icon).foregroundStyle(assignment.kind == "exam" ? Theme.danger : .secondary)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                HStack(spacing: Space.sm) {
                     Text(assignment.title).strikethrough(assignment.completed)
                     if assignment.canvasAssignmentId != nil { CanvasBadge() }
                 }
@@ -356,7 +356,7 @@ struct AssignmentRow: View {
             }
             PriorityBadge(priority: assignment.priority)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, Space.xxs)
     }
 
     private var icon: String {
@@ -552,7 +552,7 @@ struct CanvasBadge: View {
         let selected = prominence == .increased
         Text("Canvas")
             .font(.caption2.weight(.semibold))
-            .padding(.horizontal, 5).padding(.vertical, 1)
+            .padding(.horizontal, Space.xs).padding(.vertical, 1)
             // A source label, not a warning: neutral, not red.
             .background(selected ? Theme.onAccent.opacity(0.2) : Theme.surfaceSecondary, in: Capsule())
             .foregroundStyle(selected ? Theme.onAccent : Theme.textSecondary)

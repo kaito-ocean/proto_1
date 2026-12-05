@@ -63,7 +63,7 @@ struct WeatherCard: View {
                 hours(r, perRow: 6)
             }
         }
-        HStack(spacing: 14) {
+        HStack(spacing: Space.lg) {
             fact("thermometer.high", c.high.map { "High \($0)°" })
             fact("thermometer.low", c.low.map { "Low \($0)°" })
             fact("drop", c.precipProb.map { "Rain \($0)%" })
@@ -137,7 +137,7 @@ struct WeatherCard: View {
             }
             if expanded {
                 if let segs = a.segments, !segs.isEmpty {
-                    HStack(spacing: 10) {
+                    HStack(spacing: Space.md) {
                         ForEach(segs, id: \.self) { s in
                             VStack(spacing: Space.xs) {
                                 Text(s.name).font(.caption).foregroundStyle(.secondary)
@@ -150,7 +150,7 @@ struct WeatherCard: View {
                         }
                     }
                 }
-                HStack(spacing: 10) {
+                HStack(spacing: Space.md) {
                     ForEach(r.daily ?? [], id: \.self) { d in
                         HStack(spacing: Space.sm) {
                             Image(systemName: d.symbol).symbolRenderingMode(.multicolor)
@@ -191,7 +191,7 @@ struct WeatherCard: View {
     private func now(_ c: WeatherReport.Current) -> some View {
         HStack(alignment: .center, spacing: Space.md) {
             Image(systemName: c.symbol).symbolRenderingMode(.multicolor).font(.system(size: 46))
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
                 Text("\(c.temp)°").font(.system(size: 42, weight: .semibold)).monospacedDigit()
                 Text("Feels \(c.feels)° · \(c.condition)").font(.callout).foregroundStyle(.secondary)
             }
@@ -218,7 +218,7 @@ struct WeatherCard: View {
                     Text(hourLabel(h.time)).font(.caption2).foregroundStyle(.secondary)
                     Image(systemName: h.symbol).symbolRenderingMode(.multicolor).font(.title3).frame(height: 22)
                     Text("\(h.temp)°").font(.callout.monospacedDigit())
-                    HStack(spacing: 2) {
+                    HStack(spacing: Space.xxs) {
                         if h.precipProb >= 10 { Text("\(h.precipProb)%").foregroundStyle(Theme.info) }
                         if h.windy { Image(systemName: "wind").foregroundStyle(.secondary) }
                     }
@@ -238,7 +238,7 @@ struct WeatherCard: View {
     private func panel<C: View>(_ title: String, icon: String, @ViewBuilder content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             Label(title, systemImage: icon).font(.subheadline.weight(.semibold))
-            VStack(alignment: .leading, spacing: 6) { content() }.font(.callout)
+            VStack(alignment: .leading, spacing: Space.sm) { content() }.font(.callout)
         }
         .padding(Space.md)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -303,10 +303,10 @@ struct WeatherCard: View {
 private struct FlowChips: View {
     let items: [String]
     var body: some View {
-        FlowLayout(spacing: 6) {
+        FlowLayout(spacing: Space.sm) {
             ForEach(items, id: \.self) { b in
                 Text(b).font(.caption.weight(.medium))
-                    .padding(.horizontal, Space.sm).padding(.vertical, 3)
+                    .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
                     .background(Theme.accent.opacity(0.18), in: Capsule())
             }
         }

@@ -20,7 +20,7 @@ struct NotionSettingsSection: View {
     var body: some View {
         Section {
             LabeledContent("Status") {
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     StatusDot(ok: status?.connected == true)
                     Text(statusText).lineLimit(2)
                 }
@@ -65,7 +65,7 @@ struct NotionSettingsSection: View {
                     Spacer()
                 }
                 ForEach(results) { r in
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Space.xxs) {
                         Text("\(r.entity.capitalized): \(r.summary)").font(.caption)
                         ForEach(r.failed ?? [], id: \.self) { f in
                             Text("• \(f.title): \(f.error)").font(.caption2).foregroundStyle(Theme.warning)
@@ -91,7 +91,7 @@ struct NotionSettingsSection: View {
     private func mappingRow(_ entity: NotionEntity) -> some View {
         let m = mappings.first { $0.entity == entity.rawValue }
         return HStack {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(entity.label)
                 Text(m.map { "→ \($0.dataSourceName ?? "Notion database") · \($0.syncedCount) synced\($0.enabled ? "" : " · paused")" }
                      ?? "Not linked")
@@ -341,7 +341,7 @@ struct NotionImportSheet: View {
                 ScrollView {
                     if loading { ProgressView().padding() }
                     else if let page {
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: Space.md) {
                             Text(page.title).font(.title2.weight(.semibold))
                             if page.truncated { Text("Long page: only the first 500 blocks are shown and imported.").font(.caption).foregroundStyle(Theme.warning) }
                             MarkdownView(text: page.markdown)

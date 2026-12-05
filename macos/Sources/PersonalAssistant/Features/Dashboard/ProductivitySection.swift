@@ -150,7 +150,7 @@ struct ProductivitySection: View {
                                center: hours(t.freeMinutes / max(1, data?.days ?? 1)), centerLabel: "free a day",
                                format: { hours(Int($0)) }, showLegend: false)
                         .frame(width: 140)
-                    VStack(alignment: .leading, spacing: 7) {
+                    VStack(alignment: .leading, spacing: Space.sm) {
                         ForEach(shown, id: \.label) { sl in
                             let share = Double(sl.minutes) / Double(max(1, t.totalMinutes))
                             HStack(spacing: Space.sm) {

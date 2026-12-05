@@ -17,7 +17,7 @@ struct CanvasSettingsSection: View {
     var body: some View {
         Section {
             LabeledContent("Status") {
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     StatusDot(ok: status?.configured == true && status?.error == nil)
                     Text(statusText).lineLimit(3).multilineTextAlignment(.trailing)
                 }

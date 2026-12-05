@@ -18,7 +18,7 @@ struct TelegramSettingsSection: View {
     var body: some View {
         Section {
             LabeledContent("Status") {
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     StatusDot(ok: status?.running == true && status?.error == nil)
                     Text(statusText).lineLimit(2)
                 }
@@ -61,12 +61,12 @@ struct TelegramSettingsSection: View {
                     Toggle("Also answer schedule questions in group chats", isOn: Binding(
                         get: { sharing?.scheduleInGroups == true },
                         set: { on in Task { await setSharing(true, inGroups: on) } }))
-                        .padding(.leading, 20)
+                        .padding(.leading, Space.xl)
                         .help("Everyone in the group sees the answer, including event details. Off: groups only get free/busy times.")
                     Toggle("Also people I haven't approved", isOn: Binding(
                         get: { sharing?.scheduleEveryone == true },
                         set: { on in Task { await setSharing(true, everyone: on) } }))
-                        .padding(.leading, 20)
+                        .padding(.leading, Space.xl)
                         .help("Anyone who messages the bot (except blocked people) can ask about your schedule, without your approval. They get nothing else.")
                 }
                 Toggle("Pause for everyone except me", isOn: Binding(
@@ -96,7 +96,7 @@ struct TelegramSettingsSection: View {
                 if status?.ownerTelegramId == nil && !candidates.isEmpty {
                     ForEach(candidates) { u in
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: Space.xxs) {
                                 Text(u.name)
                                 Text("Telegram id \(String(u.telegramUserId))").font(.caption).foregroundStyle(.secondary)
                             }

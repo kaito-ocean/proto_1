@@ -126,14 +126,14 @@ private struct UserDetail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header.padding(20)
+            header.padding(Space.xl)
             Divider()
             Picker("", selection: $tab) {
                 Text("Access").tag(0)
                 Text("Conversation").tag(1)
                 Text("Activity").tag(2)
             }
-            .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 20).padding(.vertical, 10)
+            .pickerStyle(.segmented).labelsHidden().padding(.horizontal, Space.xl).padding(.vertical, Space.md)
             ScrollView {
                 Group {
                     switch tab {
@@ -142,7 +142,7 @@ private struct UserDetail: View {
                     default: AccessLogList(entries: log, showUser: nil)
                     }
                 }
-                .padding(20)
+                .padding(Space.xl)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -159,7 +159,7 @@ private struct UserDetail: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: Space.lg) {
             Image(systemName: RoleStyle.icon(user)).font(.system(size: 30)).foregroundStyle(RoleStyle.color(user))
                 .frame(width: 40)
             VStack(alignment: .leading, spacing: Space.xs) {
@@ -202,7 +202,7 @@ private struct UserDetail: View {
             Text("You have full access to everything, from the app and from Telegram. The owner is set in Settings → Telegram and can't be changed from Telegram.")
                 .foregroundStyle(.secondary)
         } else {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.md) {
                 Text("What can \(user.name) ask about?").font(.headline)
                 ForEach(categories) { c in
                     let shared = scheduleShared && Self.scheduleKeys.contains(c.key) && user.categories.contains("general_ai")
@@ -216,7 +216,7 @@ private struct UserDetail: View {
                 Text(user.role == "read_only"
                      ? "Everything is read-only: nobody but you can create, change or delete anything, or run programs. \"General AI chat\" lets them talk to the assistant at all; turn it off to pause just this person."
                      : "Approve them first; then choose what they can see.")
-                    .font(.caption).foregroundStyle(.secondary).padding(.top, 6)
+                    .font(.caption).foregroundStyle(.secondary).padding(.top, Space.sm)
             }
         }
     }
@@ -225,12 +225,12 @@ private struct UserDetail: View {
         if messages.isEmpty {
             Text("No messages yet.").foregroundStyle(.secondary)
         } else {
-            LazyVStack(alignment: .leading, spacing: 10) {
+            LazyVStack(alignment: .leading, spacing: Space.md) {
                 ForEach(Array(messages.enumerated()), id: \.offset) { _, m in
-                    VStack(alignment: m.role == "user" ? .leading : .trailing, spacing: 2) {
+                    VStack(alignment: m.role == "user" ? .leading : .trailing, spacing: Space.xxs) {
                         Text(m.role == "user" ? user.name : "Assistant").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         Text(m.content).textSelection(.enabled)
-                            .padding(10)
+                            .padding(Space.md)
                             .background(m.role == "user" ? Color.secondary.opacity(0.12) : Theme.accent.opacity(0.15),
                                         in: RoundedRectangle(cornerRadius: Radius.md))
                         Text(m.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(.tertiary)
@@ -273,13 +273,13 @@ struct AccessLogList: View {
         if entries.isEmpty {
             Text("Nothing recorded yet.").foregroundStyle(.secondary)
         } else {
-            LazyVStack(alignment: .leading, spacing: 6) {
+            LazyVStack(alignment: .leading, spacing: Space.sm) {
                 ForEach(Array(entries.enumerated()), id: \.offset) { _, e in
                     HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                         Image(systemName: e.allowed ? "checkmark.circle.fill" : "xmark.octagon.fill")
                             .foregroundStyle(e.allowed ? Theme.success : Theme.danger)
                         VStack(alignment: .leading, spacing: 1) {
-                            HStack(spacing: 6) {
+                            HStack(spacing: Space.sm) {
                                 if let showUser {
                                     Text(e.telegramUserId.flatMap { showUser[$0] } ?? (e.telegramUserId.map { String($0) } ?? "This Mac"))
                                         .fontWeight(.semibold)

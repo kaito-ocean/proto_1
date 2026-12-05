@@ -47,7 +47,7 @@ struct DashboardView: View {
                 statusStrip
             }
             .padding(Layout.page)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .pageWidth()
         }
         .navigationTitle("Dashboard")
         .sheet(item: $editingHabit) { HabitEditor(habit: $0) { events.dataChanged() } }
@@ -463,7 +463,7 @@ struct DashboardView: View {
     /// This week for one habit: seven dots (done / missed / today / not yet), "1/5", timer time, trend arrow.
     private func weekColumns(_ w: HabitWeek) -> some View {
         HStack(spacing: Space.sm) {
-            HStack(spacing: 3) {
+            HStack(spacing: Space.xs) {
                 ForEach(Array(w.weekDays.enumerated()), id: \.offset) { _, m in
                     Circle()
                         .fill(m == "done" ? Theme.success : m == "missed" ? Theme.textMuted.opacity(0.35) : .clear)
@@ -615,8 +615,8 @@ struct DashboardView: View {
 
     /// One event in the Today list: colour bar, title, time and length; "Now" or the countdown on the right.
     private func eventRow(_ item: ScheduleItem, next: Bool) -> some View {
-        HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 2).fill(itemColor(item)).frame(width: 4, height: 30)
+        HStack(spacing: Space.md) {
+            RoundedRectangle(cornerRadius: Radius.xs).fill(itemColor(item)).frame(width: 4, height: 30)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title).lineLimit(1)
                 Text("\(AppTime.time(item.startAt)) – \(AppTime.time(item.endAt))"

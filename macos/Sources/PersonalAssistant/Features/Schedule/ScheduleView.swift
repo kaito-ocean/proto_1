@@ -29,12 +29,12 @@ struct ScheduleView: View {
             header
             if let error { ErrorBanner(message: error) { self.error = nil }.padding(.horizontal) }
             if let e = status?.error, status?.connected == true || status?.needsReauth == true {
-                ErrorBanner(message: "Google Calendar: \(e)").padding(.horizontal).padding(.bottom, 6)
+                ErrorBanner(message: "Google Calendar: \(e)").padding(.horizontal).padding(.bottom, Space.sm)
             }
             if conflictCount > 0 && mode != .month {
                 Label("\(conflictCount) overlapping item\(conflictCount == 1 ? "" : "s") in this view — shown with an orange outline.",
                       systemImage: "exclamationmark.triangle")
-                    .font(.callout).foregroundStyle(Theme.warning).padding(.horizontal).padding(.bottom, 6)
+                    .font(.callout).foregroundStyle(Theme.warning).padding(.horizontal).padding(.bottom, Space.sm)
             }
             if mode == .month {
                 MonthGrid(month: anchor, items: items, onSelectDay: { anchor = $0; mode = .day }, onSelect: open)
@@ -256,7 +256,7 @@ struct TimelineGrid: View {
             HStack(spacing: 0) {
                 Color.clear.frame(width: gutter, height: 1)
                 ForEach(days, id: \.self) { day in
-                    VStack(spacing: 2) {
+                    VStack(spacing: Space.xxs) {
                         Text(AppTime.format(day, .dateTime.weekday(.abbreviated))).font(.caption).foregroundStyle(.secondary)
                         Text(AppTime.format(day, .dateTime.day()))
                             .font(.headline)
@@ -267,8 +267,8 @@ struct TimelineGrid: View {
                     .frame(maxWidth: .infinity)
                 }
             }
-            .padding(.bottom, 6).padding(.trailing, 10)
-            if items.contains(where: \.isAllDay) { allDayRow.padding(.trailing, 10) }
+            .padding(.bottom, Space.sm).padding(.trailing, Space.md)
+            if items.contains(where: \.isAllDay) { allDayRow.padding(.trailing, Space.md) }
             Divider()
             // Opens around 8 AM with a default anchor. The scroll view is pinned to the height it's offered: on its
             // own it reported a minimum taller than the window, which made the whole split view overflow and pushed
@@ -280,7 +280,7 @@ struct TimelineGrid: View {
                 }
                 .frame(height: CGFloat(endHour - startHour) * hourHeight)
                 .padding(.top, Space.sm)        // room for the first hour's label
-                .padding(.trailing, 10)  // the last day's events don't touch the window edge
+                .padding(.trailing, Space.md)  // the last day's events don't touch the window edge
             }
             .defaultScrollAnchor(UnitPoint(x: 0, y: CGFloat(8 - startHour) / CGFloat(endHour - startHour)))
             .frame(minHeight: 0, maxHeight: .infinity)
@@ -290,22 +290,22 @@ struct TimelineGrid: View {
     private var allDayRow: some View {
         HStack(alignment: .top, spacing: 0) {
             Text("all-day").font(.caption2).foregroundStyle(.secondary).frame(width: gutter - 6, alignment: .trailing)
-                .padding(.trailing, 6)
+                .padding(.trailing, Space.sm)
             ForEach(days, id: \.self) { day in
-                VStack(spacing: 2) {
+                VStack(spacing: Space.xxs) {
                     ForEach(items.filter { $0.isAllDay && covers($0, day) }) { item in
                         Text(item.title).font(.caption2.weight(.medium)).lineLimit(1)
-                            .padding(.horizontal, Space.xs).padding(.vertical, 2)
+                            .padding(.horizontal, Space.xs).padding(.vertical, Space.xxs)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(EventColor.of(item).opacity(0.34), in: RoundedRectangle(cornerRadius: 4))
+                            .background(EventColor.of(item).opacity(0.34), in: RoundedRectangle(cornerRadius: Radius.xs))
                             .pressable("\(item.title), all day") { onSelect(item) }
                     }
                 }
-                .padding(.horizontal, 2)
+                .padding(.horizontal, Space.xxs)
                 .frame(maxWidth: .infinity)
             }
         }
-        .padding(.bottom, 6)
+        .padding(.bottom, Space.sm)
     }
 
     private func covers(_ item: ScheduleItem, _ day: Date) -> Bool {
@@ -372,7 +372,7 @@ struct TimelineGrid: View {
                 (Text(item.title).font(.caption.weight(.semibold)).strikethrough(item.completed)
                  + Text("  " + AppTime.time(item.startAt)).font(.caption2).foregroundStyle(.primary.opacity(0.75)))
                     .lineLimit(1)
-                    .padding(.leading, 6).padding(.trailing, Space.xs)
+                    .padding(.leading, Space.sm).padding(.trailing, Space.xs)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: height < 24 ? .leading : .topLeading)
                     .padding(.top, height < 24 ? 0 : 3)
             } else {
@@ -380,13 +380,13 @@ struct TimelineGrid: View {
                     Text(item.title).font(.caption.weight(.semibold)).lineLimit(height < 52 ? 1 : 2).strikethrough(item.completed)
                     Text(time).font(.caption2).foregroundStyle(.primary.opacity(0.75)).lineLimit(1)
                 }
-                .padding(.leading, 6).padding([.top, .trailing, .bottom], Space.xs)
+                .padding(.leading, Space.sm).padding([.top, .trailing, .bottom], Space.xs)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
         .clipped()
         .background(color.opacity(item.completed ? 0.12 : 0.34), in: RoundedRectangle(cornerRadius: Radius.sm))
-        .overlay(alignment: .leading) { Rectangle().fill(color).frame(width: 3).clipShape(RoundedRectangle(cornerRadius: 2)) }
+        .overlay(alignment: .leading) { Rectangle().fill(color).frame(width: 3).clipShape(RoundedRectangle(cornerRadius: Radius.xs)) }
         .overlay(RoundedRectangle(cornerRadius: Radius.sm).strokeBorder(item.conflictsWith.isEmpty ? .clear : Theme.warning, lineWidth: 1.5))
         .pressable(spoken(item)) { onSelect(item) }
         .help(item.isClass ? "\(item.title) (class — edit its times in Academics → Classes)"

@@ -14,7 +14,7 @@ struct TodoRow: View {
         HStack(alignment: .top, spacing: Space.md) {
             TodoCheckbox(done: ticked, priority: task.priority) { store.toggle(task) }
                 .padding(.top, 1)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 Text(task.title)
                     .font(.rowTitle)
                     .strikethrough(ticked, color: Theme.textMuted)

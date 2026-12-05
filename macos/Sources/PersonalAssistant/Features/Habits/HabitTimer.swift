@@ -114,7 +114,7 @@ struct HabitTimerBanner: View {
                     .font(.title3).foregroundStyle(tint)
                     .symbolEffect(.pulse, options: .repeating, isActive: session.isRunning && !reduceMotion)
             }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(session.habitName ?? "Habit").font(.headline)
                 Text(stateText).font(.caption).foregroundStyle(.secondary)
             }
@@ -180,7 +180,7 @@ struct HabitTimerPill: View {
     var body: some View {
         if let s = timer.session {
             Button(action: open) {
-                HStack(spacing: 5) {
+                HStack(spacing: Space.xs) {
                     Image(systemName: s.isRunning ? "timer" : s.status == "paused" ? "pause.fill" : "stop.fill")
                         .foregroundStyle(s.isRunning ? Theme.accent : Theme.warning)
                     Text(s.habitName ?? "Habit").lineLimit(1)
@@ -254,7 +254,7 @@ struct RecordSessionSheet: View {
                 if !editing, let t = h?.targetValue {
                     let before = h?.stats?.todayValue ?? 0
                     Toggle(isOn: $addToToday) {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: Space.xxs) {
                             Text("Add to today's count")
                             Text("\(fmtAmount(before)) → \(fmtAmount(before + (progress ?? 0))) of \(fmtAmount(t)) \(unit). The habit is checked off only when the target is reached.")
                                 .font(.caption).foregroundStyle(.secondary)
@@ -297,7 +297,7 @@ struct RecordSessionSheet: View {
     }
 
     private func field(_ v: Binding<Int>, _ label: String, _ range: ClosedRange<Int>) -> some View {
-        HStack(spacing: 2) {
+        HStack(spacing: Space.xxs) {
             TextField(label, value: v, format: .number)
                 .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 44).multilineTextAlignment(.trailing)
                 .onChange(of: v.wrappedValue) { v.wrappedValue = min(max(v.wrappedValue, range.lowerBound), range.upperBound) }
@@ -396,7 +396,7 @@ struct HabitProgressLog: View {
     @ViewBuilder private func list(_ h: Habit) -> some View {
         if entries.isEmpty {
             Text("No sessions yet. Press ▶ next to \(h.name) to start a timer; when you stop, record what you did.")
-                .font(.callout).foregroundStyle(.secondary).padding(.vertical, 6)
+                .font(.callout).foregroundStyle(.secondary).padding(.vertical, Space.sm)
         } else {
             VStack(spacing: 0) {
                 ForEach(entries) { e in
@@ -412,8 +412,8 @@ struct HabitProgressLog: View {
 
     private func row(_ e: HabitSession) -> some View {
         HStack(alignment: .top, spacing: Space.md) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                HStack(spacing: Space.sm) {
                     Text(AppTime.date(e.startedAt, year: true, weekday: true)).font(.subheadline.weight(.semibold))
                     Text(AppTime.time(e.startedAt)).font(.subheadline).foregroundStyle(.secondary)
                     Text("·").foregroundStyle(.tertiary)

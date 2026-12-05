@@ -38,6 +38,7 @@ struct VideoLibraryView: View {
                 IconButton(icon: "folder.badge.gearshape", help: "Manage topics") { managing = true }
                 Button { adding = true } label: { Label("Add Video", systemImage: "plus") }.primaryAction()
             }
+            .pageWidth()
             PageScroll {
                 if let error { ErrorBanner(message: error) { self.error = nil } }
                 if let message { Banner(message: message, icon: "checkmark.circle.fill", color: Theme.success) { self.message = nil } }

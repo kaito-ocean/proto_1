@@ -54,7 +54,7 @@ struct DataSettingsSection: View {
 
         Section {
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Space.xxs) {
                     Text("Export your data")
                     Text("Tasks, events, classes, assignments, notes, habits, goals, chats and more as one JSON file.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -63,7 +63,7 @@ struct DataSettingsSection: View {
                 Button(working == "export" ? "Exporting…" : "Export…") { Task { await export() } }.disabled(working != nil)
             }
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Space.xxs) {
                     Text("Back up the database")
                     Text("A complete copy you can restore later. The last 10 are kept in the backups folder.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -88,7 +88,7 @@ struct DataSettingsSection: View {
                 .buttonStyle(.link)
             }
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Space.xxs) {
                     Text("Restore from a backup")
                     Text(info?.restorePending == true
                          ? "A backup is ready. Quit and reopen sudoAI to finish restoring."

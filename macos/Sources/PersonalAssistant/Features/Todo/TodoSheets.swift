@@ -90,7 +90,7 @@ struct PlanDaySheet: View {
                                     .toggleStyle(.checkbox).labelsHidden()
                                 Text("\(AppTime.time(b.startAt))–\(AppTime.time(b.endAt))")
                                     .font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 130, alignment: .leading)
-                                RoundedRectangle(cornerRadius: 2).fill(EventColor.series(plan.blocks.firstIndex(of: b) ?? 0))
+                                RoundedRectangle(cornerRadius: Radius.xs).fill(EventColor.series(plan.blocks.firstIndex(of: b) ?? 0))
                                     .frame(width: 4, height: 24)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(b.title).font(.rowTitle).lineLimit(1)

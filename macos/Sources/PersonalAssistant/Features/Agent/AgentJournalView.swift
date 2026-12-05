@@ -25,7 +25,7 @@ struct AgentJournalTab: View {
     var body: some View {
         VStack(spacing: 0) {
         VStack(alignment: .leading, spacing: Space.sm) {
-            HStack(spacing: 10) {
+            HStack(spacing: Space.md) {
                 Picker("", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                 if mode == .timeline {
@@ -40,7 +40,7 @@ struct AgentJournalTab: View {
                 }
                 Spacer()
             }
-            HStack(spacing: 10) {
+            HStack(spacing: Space.md) {
                 Picker("Category", selection: $category) {
                     Text("All categories").tag("")
                     ForEach(categories, id: \.self) { Text($0.capitalized).tag($0) }
@@ -65,7 +65,7 @@ struct AgentJournalTab: View {
                 Text("\(entries.count) entries").font(.caption).foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, Layout.page).padding(.top, 10)
+        .padding(.horizontal, Layout.page).padding(.top, Space.md)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if entries.isEmpty {
@@ -101,7 +101,7 @@ struct AgentJournalTab: View {
     private func row(_ e: JournalEntry, last: Bool) -> some View {
         HStack(alignment: .top, spacing: Space.md) {
             Text(AppTime.time(e.at)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                .frame(width: 64, alignment: .trailing).padding(.top, 3)
+                .frame(width: 64, alignment: .trailing).padding(.top, Space.xs)
             VStack(spacing: 0) {
                 ZStack {
                     Circle().fill(AgentUI.statusColor(e.status).opacity(0.2)).frame(width: 22, height: 22)
@@ -114,7 +114,7 @@ struct AgentJournalTab: View {
                 Button {
                     if expanded.contains(e.id) { expanded.remove(e.id) } else { expanded.insert(e.id) }
                 } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                         Text(e.action).font(.callout.weight(.medium)).multilineTextAlignment(.leading)
                         StatusPill(status: e.status)
                         Spacer(minLength: 0)
@@ -124,7 +124,7 @@ struct AgentJournalTab: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     Text(e.category.capitalized)
                     if let t = e.taskTitle { Text("·"); Text(t).lineLimit(1) }
                 }
@@ -134,7 +134,7 @@ struct AgentJournalTab: View {
                 }
                 if expanded.contains(e.id) { details(e) }
             }
-            .padding(.bottom, 14)
+            .padding(.bottom, Space.lg)
         }
         .contextMenu {
             if let tid = e.taskId { Button("Open Task") { openTask(tid) } }
@@ -143,7 +143,7 @@ struct AgentJournalTab: View {
     }
 
     private func details(_ e: JournalEntry) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.sm) {
             Text("\(AppTime.longDate(e.at)) at \(AppTime.time(e.at))").font(.caption).foregroundStyle(.secondary)
             field("Purpose", e.purpose)
             field("Outcome", e.outcome)
@@ -154,7 +154,7 @@ struct AgentJournalTab: View {
             }
             if let tid = e.taskId { Button("Open task") { openTask(tid) }.buttonStyle(.link).font(.caption) }
         }
-        .padding(10)
+        .padding(Space.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Layout.smallRadius).fill(Theme.surfaceSecondary))
     }

@@ -44,7 +44,7 @@ struct TodoInspector: View {
     private var header: some View {
         HStack(alignment: .top, spacing: Space.sm) {
             TodoCheckbox(done: task.isDone, priority: task.priority, size: 20) { store.toggle(task) }
-                .padding(.top, 3)
+                .padding(.top, Space.xs)
             TextField("Title", text: $title, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.sectionTitle)
@@ -249,7 +249,7 @@ struct TodoInspector: View {
                         focus = .step
                     }
             }
-            .padding(.vertical, 2)
+            .padding(.vertical, Space.xxs)
             if let aiError { ErrorBanner(message: aiError) { self.aiError = nil } }
             if !suggestedSteps.isEmpty { suggestions }
         }
@@ -402,13 +402,13 @@ struct FlowTags: View {
     var body: some View {
         FlowLayout(spacing: Space.xs) {
             ForEach(tags, id: \.self) { t in
-                HStack(spacing: 2) {
+                HStack(spacing: Space.xxs) {
                     Text("#\(t)")
                     Button { remove(t) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
                         .buttonStyle(.plain).help("Remove tag")
                 }
                 .font(.badge)
-                .padding(.horizontal, 7).padding(.vertical, 2)
+                .padding(.horizontal, Space.sm).padding(.vertical, Space.xxs)
                 .foregroundStyle(Theme.textSecondary)
                 .background(Theme.surfaceSecondary, in: Capsule())
             }

@@ -19,6 +19,7 @@ struct GoalsView: View {
             } trailing: {
                 Button { creating = true } label: { Label("New Goal", systemImage: "plus") }.primaryAction()
             }
+            .pageWidth()
             PageScroll {
                 if !goals.isEmpty { summary }
                 if let error { ErrorBanner(message: error) { self.error = nil } }
@@ -54,12 +55,12 @@ struct GoalsView: View {
                                     Spacer()
                                     IconButton(icon: "pencil", help: "Edit goal") { editing = g }
                                 }
-                                .padding(.vertical, 6)
+                                .padding(.vertical, Space.sm)
                                 .contextMenu { Button("Delete…", role: .destructive) { deleting = g } }
                                 if g.id != done.last?.id { Divider() }
                             }
                         }
-                        .padding(.top, 6)
+                        .padding(.top, Space.sm)
                     } label: {
                         Text("Completed · \(done.count)").font(.cardTitle)
                     }
@@ -106,7 +107,7 @@ private struct GoalCard: View {
 
     var body: some View {
         Card(fillHeight: true) {
-            HStack(alignment: .top, spacing: 14) {
+            HStack(alignment: .top, spacing: Space.lg) {
                 ZStack {
                     Circle().stroke(paceColor.opacity(0.18), lineWidth: 6)
                     Circle().trim(from: 0, to: max(0.001, progress))
@@ -117,9 +118,9 @@ private struct GoalCard: View {
                 .frame(width: 58, height: 58)
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text(goal.title).font(.headline).lineLimit(2)
-                    HStack(spacing: 6) {
+                    HStack(spacing: Space.sm) {
                         Text(paceLabel).font(.caption.weight(.semibold))
-                            .padding(.horizontal, 7).padding(.vertical, 2)
+                            .padding(.horizontal, Space.sm).padding(.vertical, Space.xxs)
                             .background(paceColor.opacity(0.15), in: Capsule())
                             .foregroundStyle(paceColor)
                         if let due = dueText { Text(due).font(.caption).foregroundStyle(.secondary) }

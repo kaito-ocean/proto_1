@@ -33,18 +33,18 @@ struct NotesView: View {
                 .padding(.horizontal, Space.md).padding(.top, Space.md).padding(.bottom, Space.xs)
                 List {
                     ForEach(notes) { n in
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: Space.xs) {
                             Text(n.title).font(.rowTitle).lineLimit(1)
                             Text(n.preview.isEmpty ? "Empty note" : n.preview)
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                            HStack(spacing: 6) {
+                            HStack(spacing: Space.sm) {
                                 Text(n.updatedAt.relativeDue)
                                 if let c = n.courseName { Text("· \(c)") }
                                 if let l = n.lecture, !l.isEmpty { Text("· \(l)") }
                             }
                             .font(.caption2).foregroundStyle(.tertiary)
                         }
-                        .padding(.vertical, 2)
+                        .padding(.vertical, Space.xxs)
                         .selectableRow(selected == n.id) { selected = n.id }
                         .contextMenu {
                             Button("Delete…", role: .destructive) { deletingNote = n }

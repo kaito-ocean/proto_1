@@ -16,7 +16,7 @@ struct GoogleSettingsSection: View {
     var body: some View {
         Section {
             LabeledContent("Status") {
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     StatusDot(ok: status?.connected == true)
                     Text(statusText).lineLimit(3).multilineTextAlignment(.trailing)
                 }

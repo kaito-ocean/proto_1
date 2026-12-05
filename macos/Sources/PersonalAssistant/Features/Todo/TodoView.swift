@@ -77,7 +77,7 @@ struct TodoNavigation: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
                 ForEach(TodoPlace.smart, id: \.self) { p in
                     SidebarRow(title: p.title, icon: p.icon, selected: store.place == p, count: store.count(p),
                                iconColor: p == .today ? EventColor.amber : nil) { select(p) }

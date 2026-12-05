@@ -82,7 +82,7 @@ struct MaterialsList: View {
     @State private var opening: AcadDocument?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.md) {
             HStack(spacing: Space.sm) {
                 if courseId == nil { CoursePicker(courses: courses, selection: $filter, noneLabel: "All classes") }
                 Spacer()
@@ -116,9 +116,9 @@ struct MaterialsList: View {
     }
 
     private func row(_ d: AcadDocument) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.md) {
             Image(systemName: icon(d)).foregroundStyle(d.category == "syllabus" ? Theme.accent : .secondary).frame(width: 20)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
                 (Text(d.title) + Text(d.version.map { $0 > 1 ? "  v\($0)" : "" } ?? "").foregroundColor(.secondary)).lineLimit(1)
                 Text([courseId == nil ? (d.course ?? "No class") : nil, d.category.replacingOccurrences(of: "_", with: " ").capitalized,
                       d.pages.map { "\($0) pages" }].compactMap { $0 }.joined(separator: " · "))
@@ -205,7 +205,7 @@ struct LecturesList: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.md) {
             HStack(spacing: Space.sm) {
                 if courseId == nil { CoursePicker(courses: courses, selection: $filter, noneLabel: "All classes") }
                 Spacer()
@@ -238,9 +238,9 @@ struct LecturesList: View {
     }
 
     private func row(_ l: AcadLecture) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.md) {
             Image(systemName: "waveform").foregroundStyle(Theme.accent).frame(width: 20)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(l.title).lineLimit(1)
                 Text([courseId == nil ? courses.first { $0.id == l.courseId }?.name : nil, l.recordedOn, l.length]
                     .compactMap { $0 }.joined(separator: " · "))
@@ -328,12 +328,12 @@ struct LectureDetail: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: Space.md) {
                 TextField("Title", text: $title).textFieldStyle(.plain).font(.title3.weight(.semibold))
                 Spacer()
                 CoursePicker(courses: courses, selection: $courseId)
             }
-            .padding(.horizontal, Space.lg).padding(.top, 14).padding(.bottom, Space.sm)
+            .padding(.horizontal, Space.lg).padding(.top, Space.lg).padding(.bottom, Space.sm)
             if let player {
                 AudioPlayerView(player: player).frame(height: 44).padding(.horizontal, Space.lg)
             } else if lecture.hasAudio == false {
@@ -466,7 +466,7 @@ struct ClassNotesList: View {
     @State private var creating = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.md) {
             HStack {
                 Spacer()
                 Button { Task { await create() } } label: { Label(creating ? "Creating…" : "New note", systemImage: "plus") }
@@ -482,7 +482,7 @@ struct ClassNotesList: View {
                         Button { openNote(n.id) } label: {
                             HStack {
                                 Image(systemName: "note.text").foregroundStyle(.secondary).frame(width: 20)
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: Space.xxs) {
                                     Text(n.title).foregroundStyle(.primary)
                                     Text(n.preview).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 }

@@ -160,7 +160,7 @@ struct AgentSettingsSection: View {
                 Text("Daily at 18:00").tag("daily")
                 Text("Weekly on Sunday").tag("weekly")
             }
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.sm) {
                 Text("Interests")
                 InterestChips(items: s.discovery.interests) { removed in
                     setInterests(s.discovery.interests.filter { $0 != removed })
@@ -402,14 +402,14 @@ private struct InterestChips: View {
     let items: [String]
     var remove: (String) -> Void
     var body: some View {
-        FlowLayout(spacing: 6) {
+        FlowLayout(spacing: Space.sm) {
             ForEach(items, id: \.self) { i in
                 HStack(spacing: Space.xs) {
                     Text(i).font(.caption)
                     Button { remove(i) } label: { Image(systemName: "xmark").font(.caption2) }.buttonStyle(.borderless)
                         .help("Remove \(i)").accessibilityLabel("Remove \(i)")
                 }
-                .padding(.horizontal, Space.sm).padding(.vertical, 3)
+                .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
                 .background(Capsule().fill(Theme.accent.opacity(0.14)))
             }
         }
@@ -551,7 +551,7 @@ private struct AgentSchedulesSection: View {
         Section {
             ForEach(items) { sc in
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Space.xxs) {
                         Text(sc.name)
                         Text("\(sc.when)" + (sc.nextRunAt.map { " · next \(AgentUI.when($0))" } ?? "")
                              + (sc.lastStatus.map { " · last: \($0)" } ?? ""))

@@ -92,7 +92,7 @@ struct WeekOverviewSheet: View {
                     if d.suggestions.isEmpty { Text("Nothing due needs time blocked this week.").foregroundStyle(.secondary) }
                     ForEach(d.suggestions) { s in
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: Space.xxs) {
                                 Text(s.for)
                                 Text(s.suggestedSlot.map { "\($0) · due \(s.due)" } ?? (s.note ?? "")).font(.caption).foregroundStyle(.secondary)
                             }

@@ -25,7 +25,7 @@ struct MemorySettingsSection: View {
                         Button("Save") { Task { await save(m) } }
                         Button("Cancel") { editing = nil }
                     } else {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: Space.xxs) {
                             Text(m.content)
                             Text(m.category).font(.caption2).foregroundStyle(.secondary)
                         }

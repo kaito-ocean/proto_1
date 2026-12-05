@@ -53,16 +53,16 @@ struct AssistantSettingsSection: View {
                 }
                 ForEach(Self.frequencies, id: \.0) { Text($0.1).tag($0.0) }
             }
-            .padding(.leading, 20)
+            .padding(.leading, Space.xl)
             HStack {
                 Text("Between")
                 TimeField(label: "Check-ins from", value: bind(\.checkinStart))
                 Text("and")
                 TimeField(label: "Check-ins until", value: bind(\.checkinEnd))
             }
-            .padding(.leading, 20)
+            .padding(.leading, Space.xl)
             let times = checkinTimes(s)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(times.isEmpty ? "No check-ins fit between those times — widen the window or check in more often."
                      : "\(times.count) a day, at " + times.joined(separator: ", "))
                     .foregroundStyle(times.isEmpty ? Theme.warning : .secondary)
@@ -72,14 +72,14 @@ struct AssistantSettingsSection: View {
                 }
             }
             .font(.caption)
-            .padding(.leading, 20)
+            .padding(.leading, Space.xl)
         }
 
         // Suggestions
         Toggle("Suggest study time when a deadline is close and nothing is planned", isOn: bind(\.nudgeStudy))
         if s.nudgeStudy {
             Stepper("Look \(s.deadlineHours) hours ahead", value: bind(\.deadlineHours), in: 6...168, step: 6)
-                .padding(.leading, 20)
+                .padding(.leading, Space.xl)
         }
         Toggle("Tell me about Canvas changes (new work, moved deadlines, grades)", isOn: bind(\.nudgeCanvas))
         Toggle("Warn me about schedule clashes today and tomorrow", isOn: bind(\.nudgeConflict))

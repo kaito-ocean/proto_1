@@ -28,9 +28,9 @@ struct AIAssistantCard: View {
                              : "Start the AI once to see your installed models.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: Space.sm) {
                     Text(running ? "Model" : "Model to launch").font(.caption).foregroundStyle(.secondary)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: Space.sm)], spacing: Space.sm) {
                         ForEach(chatModels) { tile($0) }
                     }
                 }
@@ -100,8 +100,8 @@ struct AIAssistantCard: View {
         let isSelected = m.name == selected
         let inMemory = status?.loaded?.contains(m.name) == true
         return Button { Task { await choose(m.name) } } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                HStack(spacing: Space.sm) {
                     Image(systemName: Self.isLight(m) ? "leaf" : "brain")
                         .foregroundStyle(isSelected ? Theme.accent : .secondary)
                     Text(Self.title(m)).font(.subheadline.weight(.semibold))
@@ -111,7 +111,7 @@ struct AIAssistantCard: View {
                 }
                 Text(Self.isLight(m) ? "Faster, keeps the Mac cooler" : "Best for harder questions")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     if let bytes = m.sizeBytes {
                         Text(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
                     }
@@ -121,7 +121,7 @@ struct AIAssistantCard: View {
                 }
                 .font(.caption2).foregroundStyle(.tertiary)
             }
-            .padding(10)
+            .padding(Space.md)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: Radius.md)
                 .fill(isSelected ? Theme.accent.opacity(0.12) : Theme.surfaceSecondary))
@@ -163,7 +163,7 @@ struct AIAssistantCard: View {
     }
 
     private var helpText: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.sm) {
             Text("How the AI runs").font(.headline)
             Text("sudoAI's AI runs in **Ollama**, a separate app on your Mac. **Start** opens it in the background and loads the model you picked; **Stop AI** quits it and frees the memory.")
             Text("**Light** models answer faster and keep the Mac cooler. **Full** models are better at long or tricky questions.")

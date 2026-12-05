@@ -54,7 +54,7 @@ struct FindTimeSheet: View {
                     if r.slots.isEmpty { Text(r.note ?? "No free time found.").foregroundStyle(.secondary) }
                     ForEach(r.slots) { s in
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: Space.xxs) {
                                 Text("\(AppTime.date(s.start, weekday: true)), \(AppTime.time(s.start))–\(AppTime.time(s.end))")
                                 Text(s.reasons.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                             }

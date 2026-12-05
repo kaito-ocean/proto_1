@@ -19,6 +19,7 @@ struct HabitsView: View {
             } trailing: {
                 Button { sheet = .new } label: { Label("New Habit", systemImage: "plus") }.primaryAction()
             }
+            .pageWidth()
             PageScroll {
                 if let error { ErrorBanner(message: error) { self.error = nil } }
                 if let e = timer.error { ErrorBanner(message: e) { timer.error = nil } }
@@ -62,7 +63,7 @@ struct HabitsView: View {
         let done = active.filter { $0.stats?.doneToday == true }.count
         return Card(title: "Today · \(done) of \(active.count) done", icon: "checklist", fillHeight: true) {
             ProgressView(value: Double(done), total: Double(max(active.count, 1)))
-            VStack(spacing: 6) {
+            VStack(spacing: Space.sm) {
                 ForEach(active) { h in HabitCheckRow(habit: h, onEdit: { sheet = .edit(h) }) }
             }
         }
@@ -145,7 +146,7 @@ struct HabitCheckRow: View {
     private var done: Bool { habit.stats?.doneToday == true }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.md) {
             Button(action: tap) {
                 Image(systemName: done ? "checkmark.circle.fill" : "circle")
                     .font(.title3).foregroundStyle(done ? Theme.success : .secondary)
@@ -235,7 +236,7 @@ private struct HabitCard: View {
         Card(fillHeight: true) {
             HStack(alignment: .top) {
                 Button(action: onEdit) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Space.xxs) {
                         Text(habit.name).font(.headline).foregroundStyle(.primary)
                         Text(subtitle).font(.caption).foregroundStyle(.secondary)
                     }
@@ -326,20 +327,20 @@ struct HabitCalendar: View {
         let today = cal.startOfDay(for: .now)
         let thisWeek = cal.dateInterval(of: .weekOfYear, for: today)!.start
         let first = cal.date(byAdding: .weekOfYear, value: -(Self.weeks - 1), to: thisWeek)!
-        HStack(spacing: 3) {
+        HStack(spacing: Space.xs) {
             ForEach(0..<Self.weeks, id: \.self) { w in
-                VStack(spacing: 3) {
+                VStack(spacing: Space.xs) {
                     ForEach(0..<7, id: \.self) { d in
                         let day = cal.date(byAdding: .day, value: w * 7 + d, to: first)!
                         let key = DayString.from(day)
                         let log = logs[key]
                         let state = log == nil ? "not logged" : log!.done ? "done" : "partly done"
                         let label = "\(AppTime.date(day, year: true, weekday: true)), \(state)"
-                        let cell = RoundedRectangle(cornerRadius: 2)
+                        let cell = RoundedRectangle(cornerRadius: Radius.xs)
                             .fill(day > today ? Color.clear : log == nil ? Color.secondary.opacity(0.15)
                                   : (log!.done ? Theme.success : Theme.success.opacity(0.35)))
                             .frame(width: 13, height: 13)
-                            .overlay(cal.isDateInToday(day) ? RoundedRectangle(cornerRadius: 2).strokeBorder(.primary.opacity(0.6)) : nil)
+                            .overlay(cal.isDateInToday(day) ? RoundedRectangle(cornerRadius: Radius.xs).strokeBorder(.primary.opacity(0.6)) : nil)
                             .help(label)
                         if day <= today {
                             cell.pressable(label) { onToggle(key) }

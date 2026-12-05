@@ -70,10 +70,13 @@ given to an activity automatically; other activities and classes use teal, amber
 The page title itself lives in the window toolbar (`.navigationTitle`).
 
 ## Spacing, radius, icons
-- `Space`: `xxs 2 · xs 4 · sm 8 · md 12 · lg 16 · xl 24 · xxl 32`. No other numbers for padding or gaps.
+- `Space`: `xxs 2 · xs 4 · sm 8 · md 12 · lg 16 · xl 24 · xxl 32`. No other numbers for padding or gaps
+  (0 and 1 pt hairlines are fine). A value between two steps takes the larger one.
 - `Layout.page` 24 (page margins), `Layout.gap` 16 (between cards), `Layout.cardPadding` 16,
-  `Layout.listColumn` 300 (list in list + detail pages), `Layout.actionsHeight` 52.
-- `Radius`: `sm 6` (chips, small tiles) · `md 8` (rows, inputs, banners) · `lg 12` (cards; `Layout.radius`).
+  `Layout.listColumn` 300 (list in list + detail pages), `Layout.actionsHeight` 52,
+  `Layout.maxContent` 1280: overview pages (`PageScroll`, Dashboard) stop there and sit centred on wide windows;
+  give their `PageActions` `.pageWidth()` too so the buttons line up. List + detail pages and the calendar use the full width.
+- `Radius`: `xs 2` (tiny marks: bars, heatmap cells) · `sm 6` (chips, small tiles) · `md 8` (rows, inputs, banners) · `lg 12` (cards; `Layout.radius`).
 - `IconSize`: `small 11` · `regular 14` · `large 20` · `empty 30`; icon-only buttons are 26 × 26.
 - `SheetWidth`: `form 480` (standard editors) · `wide 560` (long text).
 

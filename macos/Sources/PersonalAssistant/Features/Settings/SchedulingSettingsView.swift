@@ -122,7 +122,7 @@ struct SchedulingSettingsSection: View {
         if let b = Binding($prefs) {
             Section {
                 ForEach(b.blocked.indices, id: \.self) { i in
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: Space.sm) {
                         HStack {
                             TextField("Label", text: b.blocked[i].label, prompt: Text("e.g. Commute, Family time"))
                                 .labelsHidden().textFieldStyle(.roundedBorder)

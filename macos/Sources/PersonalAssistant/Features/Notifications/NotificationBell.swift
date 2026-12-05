@@ -14,7 +14,7 @@ struct NotificationBell: View {
                 .overlay(alignment: .topTrailing) {
                     if unread > 0 {
                         Text("\(min(unread, 99))").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-                            .padding(.horizontal, 3).background(Theme.danger, in: Capsule()).offset(x: 8, y: -6)
+                            .padding(.horizontal, Space.xs).background(Theme.danger, in: Capsule()).offset(x: 8, y: -6)
                     }
                 }
         }
@@ -75,7 +75,7 @@ struct ReminderPanel: View {
             if isOpen {
                 ToolbarItem {
                     // One item sized to the panel: filter on the left edge, More and Close on the right edge.
-                    HStack(spacing: 10) {
+                    HStack(spacing: Space.md) {
                         Picker("Show", selection: $unreadOnly) {
                             Text("All").tag(false)
                             Text(events.unreadReminders > 0 ? "Unread (\(events.unreadReminders))" : "Unread").tag(true)
@@ -146,11 +146,11 @@ private struct ReminderRow: View {
     @State private var hovering = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: Space.md) {
             Image(systemName: icon).font(.title3)
                 .foregroundStyle(n.read ? Color.secondary : color)
                 .frame(width: 22)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 Text(n.title)
                     .fontWeight(n.read ? .regular : .semibold)
                     .foregroundStyle(n.read ? .secondary : .primary)
@@ -158,7 +158,7 @@ private struct ReminderRow: View {
                 if let b = n.body, !b.isEmpty {
                     Text(b).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     Text(AppTime.time(n.createdAt))
                     if n.link != nil { Text("· Click to open") }
                 }

@@ -20,7 +20,7 @@ struct ModelSwitcher: View {
     private var chatModels: [OllamaModel] { models.filter { $0.chat != false } }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.sm) {
             if showsLabel { Text("Model") }
             if showsLabel { Spacer() }
             if saving { ProgressView().controlSize(.small) }

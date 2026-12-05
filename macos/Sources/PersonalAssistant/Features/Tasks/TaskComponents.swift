@@ -15,7 +15,7 @@ struct TaskRow: View {
     var reasonColor: Color = Theme.textSecondary
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.md) {
             Button(action: onToggle) {
                 Image(systemName: task.status == .completed ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
@@ -24,7 +24,7 @@ struct TaskRow: View {
             .buttonStyle(.plain)
             .help(task.status == .completed ? "Reopen" : "Mark done")
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 Text(task.title)
                     .strikethrough(task.status == .completed)
                     .foregroundStyle(task.status == .completed ? .secondary : .primary)
@@ -60,7 +60,7 @@ struct TaskRow: View {
             if showTimer && task.status != .completed { TaskTimerControl(task: task) }
             PriorityBadge(priority: task.priority)
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, Space.xs)
     }
 }
 
@@ -73,7 +73,7 @@ struct TaskTimerControl: View {
     @State private var busy = false
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Space.sm) {
             if task.isRunning {
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     HStack(spacing: Space.xs) {

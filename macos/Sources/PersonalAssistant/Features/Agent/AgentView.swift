@@ -143,7 +143,7 @@ struct StatusPill: View {
 struct SourceLinks: View {
     let sources: [SourceLink]
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: Space.xs) {
             ForEach(Array(sources.enumerated()), id: \.offset) { _, s in
                 if let u = s.url, let url = URL(string: u) {
                     HStack(spacing: Space.xs) {
@@ -228,7 +228,7 @@ private struct AgentOverviewTab: View {
                     Card(title: "Recently discovered", icon: "sparkle.magnifyingglass", actionTitle: "All",
                          action: { showTab(.discoveries) }) {
                         ForEach(discoveries.prefix(3)) { d in
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: Space.xxs) {
                                 Text(d.topic).font(.subheadline.weight(.semibold))
                                 Text(d.description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                             }
@@ -260,19 +260,19 @@ private struct AgentOverviewTab: View {
 
     private var statusCard: some View {
         Card {
-            HStack(spacing: 14) {
+            HStack(spacing: Space.lg) {
                 ZStack {
                     Circle().fill(stateColor.opacity(0.15)).frame(width: 46, height: 46)
                     Image(systemName: stateIcon).font(.title3).foregroundStyle(stateColor)
                         .symbolEffect(.pulse, options: .repeating, isActive: status?.state == "working" && !reduceMotion)
                 }
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     Text(stateTitle).font(.headline)
                     Text(stateDetail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
                 Spacer()
                 if let s = status {
-                    VStack(alignment: .trailing, spacing: 3) {
+                    VStack(alignment: .trailing, spacing: Space.xs) {
                         Text("\(s.mode.capitalized) mode").font(.subheadline.weight(.medium))
                         Text("\(s.actionsToday) actions today").font(.caption).foregroundStyle(.secondary)
                     }
@@ -358,10 +358,10 @@ struct ApprovalRow: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.sm) {
             HStack(alignment: .top) {
                 Image(systemName: "hand.raised.fill").foregroundStyle(Theme.warning)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Space.xxs) {
                     Text(approval.summary).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
                     Text("\(approval.categoryLabel) · \(approval.taskTitle ?? "Agent task") · \(AgentUI.when(approval.createdAt))")
                         .font(.caption).foregroundStyle(.secondary)
@@ -372,7 +372,7 @@ struct ApprovalRow: View {
             }
             if let error { ErrorBanner(message: error) { self.error = nil } }
         }
-        .padding(10)
+        .padding(Space.md)
         .background(RoundedRectangle(cornerRadius: Layout.smallRadius).fill(Theme.warning.opacity(0.08)))
     }
 
@@ -394,7 +394,7 @@ struct ActiveTaskRow: View {
     var changed: () async -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.sm) {
             HStack(alignment: .firstTextBaseline) {
                 StatusPill(status: task.status)
                 Button(action: open) { Text(task.title).font(.headline).lineLimit(1) }.buttonStyle(.plain)
@@ -410,7 +410,7 @@ struct ActiveTaskRow: View {
             if let err = task.error, task.status == "paused" {
                 Label(err, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.warning)
             }
-            HStack(spacing: 14) {
+            HStack(spacing: Space.lg) {
                 if let l = task.limits {
                     meter("Tool calls", task.toolCalls, l.maxToolCalls)
                     meter("Pages", task.pagesRead, l.maxPages)
@@ -430,7 +430,7 @@ struct ActiveTaskRow: View {
 
     /// Real counters against the task's limits (not a guess of "percent done").
     private func meter(_ label: String, _ used: Int, _ max: Int) -> some View {
-        HStack(spacing: 5) {
+        HStack(spacing: Space.xs) {
             ProgressView(value: Double(min(used, max)), total: Double(Swift.max(max, 1))).frame(width: 50)
             Text("\(label) \(used)/\(max)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         }
@@ -438,7 +438,7 @@ struct ActiveTaskRow: View {
     }
 
     @ViewBuilder private var controls: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Space.sm) {
             if task.status == "paused" {
                 Button { Task { await act("resume") } } label: { Image(systemName: "play.fill") }.help("Resume")
             } else if ["running", "queued", "waiting_approval"].contains(task.status) {
@@ -468,7 +468,7 @@ private struct AgentTasksTab: View {
     @State private var tasks: [AgentTask] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.md) {
             HStack {
                 Picker("", selection: $filter) { ForEach(Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
@@ -479,18 +479,18 @@ private struct AgentTasksTab: View {
                 .fixedSize()
                 Spacer()
             }
-            .padding(.horizontal, Layout.page).padding(.top, 10)
+            .padding(.horizontal, Layout.page).padding(.top, Space.md)
             List(tasks) { t in
                 Button { openTask(t) } label: {
-                    HStack(alignment: .top, spacing: 10) {
+                    HStack(alignment: .top, spacing: Space.md) {
                         StatusPill(status: t.status).frame(width: 110, alignment: .leading)
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: Space.xxs) {
                             Text(t.title).font(.body.weight(.medium)).lineLimit(1)
                             Text(t.currentAction ?? t.result ?? t.error ?? t.objective).font(.caption)
                                 .foregroundStyle(.secondary).lineLimit(2)
                         }
                         Spacer()
-                        VStack(alignment: .trailing, spacing: 2) {
+                        VStack(alignment: .trailing, spacing: Space.xxs) {
                             Text(AgentUI.kindLabel(t.kind)).font(.caption)
                             Text(AgentUI.when(t.createdAt)).font(.caption).foregroundStyle(.secondary)
                             Text("\(t.toolCalls) tools · \(t.pagesRead) pages").font(.caption2).foregroundStyle(.tertiary)
@@ -569,7 +569,7 @@ struct AgentTaskDetail: View {
         VStack(alignment: .leading, spacing: Space.lg) {
             if let error { ErrorBanner(message: error) { self.error = nil } }
             section("Objective") { Text(t.objective).textSelection(.enabled) }
-            HStack(spacing: 18) {
+            HStack(spacing: Space.lg) {
                 fact("Kind", AgentUI.kindLabel(t.kind))
                 fact("From", t.origin == "user" ? "You" : t.origin.capitalized)
                 fact("Started", t.startedAt.map(AgentUI.when) ?? "–")
@@ -646,7 +646,7 @@ struct AgentTaskDetail: View {
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.sm) {
             Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
             c()
         }

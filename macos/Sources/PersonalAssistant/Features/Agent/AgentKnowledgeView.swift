@@ -19,7 +19,7 @@ struct AgentNotesTab: View {
 
     var body: some View {
         HSplitView {
-            VStack(spacing: 6) {
+            VStack(spacing: Space.sm) {
                 HStack(spacing: Space.xs) {
                     SearchField(prompt: "Search notes", text: $query)
                     IconButton(icon: "square.and.pencil", help: "New note") { creating = true }
@@ -30,7 +30,7 @@ struct AgentNotesTab: View {
                 }
                 .labelsHidden()
                 List(notes) { n in
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Space.xxs) {
                         Text(n.title).font(.body.weight(.medium)).lineLimit(2)
                         Text([n.topic, n.category].compactMap { $0 }.joined(separator: " · ") + " · " + AppTime.date(n.updatedAt))
                             .font(.caption).foregroundStyle(.secondary)
@@ -69,7 +69,7 @@ struct AgentNotesTab: View {
 
     private func detail(_ n: AgentNote) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Space.lg) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: Space.xs) {
                         Text(n.title).font(.title2.weight(.semibold)).textSelection(.enabled)
@@ -85,7 +85,7 @@ struct AgentNotesTab: View {
                     Button("Edit") { editing = true }
                     IconButton(icon: "trash", help: "Delete note", role: .destructive) { deleting = n }
                 }
-                HStack(spacing: 6) {
+                HStack(spacing: Space.sm) {
                     if let t = n.topic { chip(t, "tag") }
                     if let c = n.category { chip(c, "folder") }
                     if let p = n.project { chip(p, "briefcase") }
@@ -118,10 +118,10 @@ struct AgentNotesTab: View {
 
     private var history: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.md) {
                 Text("Earlier versions").font(.headline)
                 ForEach(revisions) { r in
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: Space.xs) {
                         Text("\(AgentUI.when(r.at)) · changed by \(r.by == "user" ? "you" : "the agent")").font(.caption.weight(.semibold))
                         Text((r.snapshot["summary"]?.text ?? "") + "\n" + ReplyParts.plainText(r.snapshot["findings"]?.text ?? "").prefix(600))
                             .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
@@ -135,7 +135,7 @@ struct AgentNotesTab: View {
     }
 
     private func chip(_ t: String, _ icon: String) -> some View {
-        Label(t, systemImage: icon).font(.caption).padding(.horizontal, Space.sm).padding(.vertical, 3)
+        Label(t, systemImage: icon).font(.caption).padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
             .background(Capsule().fill(Theme.surfaceSecondary))
     }
 
@@ -237,7 +237,7 @@ struct AgentReportsTab: View {
 
     var body: some View {
         HSplitView {
-            VStack(spacing: 6) {
+            VStack(spacing: Space.sm) {
                 Picker("", selection: $kind) {
                     Text("All reports").tag("")
                     Text("Task reports").tag("task")
@@ -246,7 +246,7 @@ struct AgentReportsTab: View {
                 }
                 .labelsHidden()
                 List(reports) { r in
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Space.xxs) {
                         Text(r.title).font(.body.weight(.medium)).lineLimit(2)
                         Text(AgentUI.when(r.createdAt) + (r.outcome.map { " · \($0.prefix(60))" } ?? ""))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -279,9 +279,9 @@ struct AgentReportsTab: View {
 
     private func detail(_ r: AgentReport) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Space.lg) {
                 HStack {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: Space.xs) {
                         Text(r.title).font(.title2.weight(.semibold)).textSelection(.enabled)
                         Text(AgentUI.when(r.createdAt)).font(.caption).foregroundStyle(.secondary)
                     }
@@ -299,7 +299,7 @@ struct AgentReportsTab: View {
                 if let a = r.actions, !a.isEmpty {
                     sectionTitle("3. Actions performed (from the recorded steps)")
                     ForEach(Array(a.enumerated()), id: \.offset) { _, x in
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                             StatusPill(status: x.status ?? "ok")
                             Text(x.tool ?? "").font(.caption.monospaced())
                             Text(x.purpose ?? x.summary ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -375,7 +375,7 @@ struct AgentDiscoveriesTab: View {
                 if let error { ErrorBanner(message: error) { self.error = nil } }
                 if items.isEmpty {
                     EmptyState(icon: "sparkle.magnifyingglass", title: "No discoveries yet", message: "The agent explores your interests on its schedule (needs the AI running).")
-                        .padding(.top, 30)
+                        .padding(.top, Space.xxl)
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 380), spacing: Layout.gap, alignment: .top)], spacing: Layout.gap) {
                     ForEach(items) { d in card(d) }
@@ -391,7 +391,7 @@ struct AgentDiscoveriesTab: View {
     private func card(_ d: AgentDiscovery) -> some View {
         Card(fillHeight: true) {
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     Text(d.topic).font(.headline)
                     Text([d.interest, AppTime.date(d.createdAt, year: true)].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(.secondary)
@@ -463,12 +463,12 @@ struct AgentMemoryTab: View {
                 Spacer()
                 Button { adding = true } label: { Label("Add Memory", systemImage: "plus") }
             }
-            .padding(.horizontal, Layout.page).padding(.top, 10)
+            .padding(.horizontal, Layout.page).padding(.top, Space.md)
             List {
                 ForEach(list?.items ?? []) { m in
-                    HStack(alignment: .top, spacing: 10) {
+                    HStack(alignment: .top, spacing: Space.md) {
                         Text(label(m.category)).font(.caption).foregroundStyle(.secondary).frame(width: 120, alignment: .leading)
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: Space.xxs) {
                             Text(m.content).textSelection(.enabled)
                             Text([m.source.map { "from \($0)" }, "used \(m.useCount)×",
                                   "updated \(AppTime.date(m.updatedAt))"].compactMap { $0 }.joined(separator: " · "))
@@ -485,7 +485,7 @@ struct AgentMemoryTab: View {
                         IconButton(icon: "pencil", help: "Edit memory") { editing = m }
                         IconButton(icon: "trash", help: "Delete memory", role: .destructive) { deleting = m }
                     }
-                    .padding(.vertical, 3)
+                    .padding(.vertical, Space.xs)
                 }
             }
             .themedScroll()

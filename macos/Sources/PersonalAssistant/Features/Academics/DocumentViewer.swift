@@ -17,7 +17,7 @@ struct DocumentViewer: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: Space.md) {
                 Image(systemName: document.isPDF ? "doc.richtext" : "doc.text").foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(document.title).font(.headline).lineLimit(1)

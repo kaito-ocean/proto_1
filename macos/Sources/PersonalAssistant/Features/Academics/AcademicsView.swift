@@ -70,12 +70,12 @@ private struct AcademicOverviewTab: View {
                     Card(title: "Priorities", icon: "list.number") {
                         if d.priorities.isEmpty { Text("Nothing open. 🎉").foregroundStyle(.secondary) }
                         ForEach(Array(d.priorities.enumerated()), id: \.element.id) { i, p in
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: Space.xxs) {
                                 HStack {
                                     Text("\(i + 1). \(p.title)").fontWeight(.medium)
                                     if let c = p.course { Text(c).foregroundStyle(.secondary) }
                                     Spacer()
-                                    Text(p.group).font(.caption).padding(.horizontal, 6).padding(.vertical, 2)
+                                    Text(p.group).font(.caption).padding(.horizontal, Space.sm).padding(.vertical, Space.xxs)
                                         .background(.quaternary, in: Capsule())
                                     Text(String(format: "%.0f", p.score)).monospacedDigit().foregroundStyle(.secondary)
                                 }
@@ -86,7 +86,7 @@ private struct AcademicOverviewTab: View {
                     Card(title: "Risks · \(d.risks.fallingBehind)", icon: "exclamationmark.triangle") {
                         if d.risks.risks.isEmpty { Text("No signs of falling behind.").foregroundStyle(.secondary) }
                         ForEach(d.risks.risks, id: \.self) { r in
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: Space.xxs) {
                                 Label(r.risk, systemImage: r.severity == "high" ? "exclamationmark.octagon" : "exclamationmark.circle")
                                     .foregroundStyle(r.severity == "high" ? Theme.danger : Theme.warning)
                                 Text(r.evidence.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
@@ -132,7 +132,7 @@ private struct StudyPlanTab: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Space.lg) {
                 HStack {
                     Stepper("Plan the next \(days) day\(days == 1 ? "" : "s")", value: $days, in: 1...14)
                         .fixedSize()
@@ -153,7 +153,7 @@ private struct StudyPlanTab: View {
                     } else {
                         Card(title: "Proposed · \(p.window)", icon: "calendar.badge.plus") {
                             ForEach(p.sessions) { s in
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: Space.xxs) {
                                     Text("\(s.when)  \(s.title)")
                                     if let why = s.why { Text(why).font(.caption).foregroundStyle(.secondary) }
                                 }
@@ -277,7 +277,7 @@ private struct GradesTab: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Space.lg) {
                 if let error { ErrorBanner(message: error) { self.error = nil } }
                 GradeHistoryCard()
                 if let d = data {

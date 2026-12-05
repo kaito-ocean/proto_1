@@ -18,6 +18,7 @@ enum Space {
 
 /// Corner radii.
 enum Radius {
+    static var xs: CGFloat { AppStyle.isTerminal ? 1 : 2 }                          // tiny marks: bars, heatmap cells
     static var sm: CGFloat { AppStyle.isTerminal ? 2 : AppStyle.isOrbit ? 8 : 6 }     // chips, small buttons, tiles
     static var md: CGFloat { AppStyle.isTerminal ? 2 : AppStyle.isOrbit ? 10 : 8 }    // banners, inputs, rows
     static var lg: CGFloat { AppStyle.isTerminal ? 3 : AppStyle.isOrbit ? 16 : 12 }   // cards (Terminal square, Orbit round)
@@ -135,7 +136,7 @@ struct PageScroll<Content: View>: View {
                 .padding(.horizontal, Layout.page)
                 .padding(.top, Space.xs)
                 .padding(.bottom, Layout.page)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .pageWidth()
         }
     }
 }
@@ -333,7 +334,7 @@ struct MetricChip: View {
                             .stroke(tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                     }
-                    .padding(3)
+                    .padding(Space.xs)
                 } else if let icon {
                     Image(systemName: icon).font(.system(size: IconSize.small + 1, weight: .semibold)).foregroundStyle(tint)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -412,13 +413,13 @@ struct StatusBadge: View {
     var icon: String? = nil
 
     var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: Space.xs) {
             if let icon { Image(systemName: icon).font(.system(size: 9, weight: .bold)) }
             Text(text)
         }
         .font(.badge)
         .lineLimit(1)
-        .padding(.horizontal, 7).padding(.vertical, 2)
+        .padding(.horizontal, Space.sm).padding(.vertical, Space.xxs)
         .foregroundStyle(color)
         .background(color.opacity(0.15), in: Capsule())
     }
@@ -465,7 +466,7 @@ struct LinkButton: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 2) {
+            HStack(spacing: Space.xxs) {
                 Text(title)
                 Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
             }
@@ -502,6 +503,13 @@ struct IconButton: View {
 }
 
 extension View {
+    /// Overview pages: on a very wide window the content stops at `Layout.maxContent` and sits in the middle, so
+    /// cards and lines of text don't stretch across the screen. `PageScroll` does this; give the page's
+    /// `PageActions` the same so the buttons line up with the content.
+    func pageWidth() -> some View {
+        frame(maxWidth: Layout.maxContent, alignment: .leading).frame(maxWidth: .infinity)
+    }
+
     /// Primary action of a page or sheet (one per area): filled accent button.
     func primaryAction() -> some View { buttonStyle(.borderedProminent) }
     /// Secondary actions: standard bordered button.
@@ -516,7 +524,7 @@ struct LoadingLabel: View {
     var icon: String? = nil
     let loading: Bool
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Space.sm) {
             if loading { ProgressView().controlSize(.small) } else if let icon { Image(systemName: icon) }
             Text(title)
         }
@@ -612,7 +620,7 @@ struct SearchField: View {
     var onSubmit: (() -> Void)? = nil
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Space.sm) {
             Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
             TextField(prompt, text: $text, prompt: Text(prompt)).textFieldStyle(.plain).labelsHidden()
                 .onSubmit { onSubmit?() }
@@ -621,7 +629,7 @@ struct SearchField: View {
                     .buttonStyle(.plain).help("Clear")
             }
         }
-        .padding(.horizontal, Space.sm).padding(.vertical, 5)
+        .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
         .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: Radius.md))
         .overlay(RoundedRectangle(cornerRadius: Radius.md).strokeBorder(Theme.border))
     }
@@ -754,12 +762,12 @@ struct SidebarRow: View {
                 }
                 if badge > 0 {
                     Text("\(badge)").font(.badge)
-                        .padding(.horizontal, 6).padding(.vertical, 1)
+                        .padding(.horizontal, Space.sm).padding(.vertical, 1)
                         .foregroundStyle(selected ? Theme.accent : Theme.onAccent)
                         .background(selected ? Theme.onAccent : Theme.warning, in: Capsule())
                 }
             }
-            .padding(.horizontal, Space.sm).padding(.vertical, 5)
+            .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(selected ? Theme.accent : hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Radius.sm))
             .contentShape(Rectangle())
@@ -789,7 +797,7 @@ struct BottomBarButton: View {
                 Label(title, systemImage: icon)
                     .foregroundStyle(selected ? Theme.onAccent : Theme.textPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Space.sm).padding(.vertical, 6)
+                    .padding(.horizontal, Space.sm).padding(.vertical, Space.sm)
                     .background(selected ? Theme.accent : hovering ? Theme.hover : .clear,
                                 in: RoundedRectangle(cornerRadius: Radius.sm))
                     .contentShape(Rectangle())
@@ -798,7 +806,7 @@ struct BottomBarButton: View {
             .onHover { hovering = $0 }
             .keyboardShortcut(shortcut)
             .help(help ?? title)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, Space.md)
             .frame(height: BottomBar.height - 1)  // minus the divider
         }
         .background(background)
@@ -827,7 +835,7 @@ private struct SheetTitle: ViewModifier {
             if !hidden {
                 Text(title).font(.title3.weight(.semibold))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Space.xl - 4).padding(.top, 18).padding(.bottom, Space.xxs)
+                    .padding(.horizontal, Space.xl - 4).padding(.top, Space.lg).padding(.bottom, Space.xxs)
             }
         }
     }

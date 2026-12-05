@@ -9,7 +9,7 @@ struct MarkdownView: View, Equatable {
     let text: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.sm) {
             ForEach(Array(MarkdownBlock.parse(text).enumerated()), id: \.offset) { _, block in
                 blockView(block)
             }
@@ -21,13 +21,13 @@ struct MarkdownView: View, Equatable {
         switch block {
         case .heading(let level, let s):
             Text(inline(s)).font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline)
-                .padding(.top, 4)
+                .padding(.top, Space.xs)
         case .paragraph(let s):
             Text(inline(s)).fixedSize(horizontal: false, vertical: true)
         case .list(let items):
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                         Text(item.marker).foregroundStyle(.secondary).monospacedDigit()
                         Text(inline(item.text)).fixedSize(horizontal: false, vertical: true)
                     }
@@ -36,7 +36,7 @@ struct MarkdownView: View, Equatable {
             }
         case .quote(let s):
             Text(inline(s)).foregroundStyle(.secondary)
-                .padding(.leading, 10)
+                .padding(.leading, Space.md)
                 .overlay(alignment: .leading) { Rectangle().fill(.tertiary).frame(width: 3) }
         case .code(let lang, let code):
             CodeBlock(language: lang, code: code)
@@ -71,10 +71,10 @@ private struct CodeBlock: View {
                 }
                 .buttonStyle(.borderless).font(.caption)
             }
-            .padding(.horizontal, 10).padding(.vertical, 6)
+            .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
             Divider()
             ScrollView(.horizontal) {
-                Text(code).font(.callout.monospaced()).padding(10)
+                Text(code).font(.callout.monospaced()).padding(Space.md)
             }
         }
         .background(.black.opacity(0.18), in: RoundedRectangle(cornerRadius: Radius.md))
@@ -233,6 +233,6 @@ private struct TableView: View {
         Text(inline(s))
             .frame(minWidth: 40, maxWidth: 260, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 10).padding(.vertical, 7)
+            .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
     }
 }

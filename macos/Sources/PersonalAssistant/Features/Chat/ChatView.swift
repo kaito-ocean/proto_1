@@ -289,7 +289,7 @@ struct ChatView: View {
     private var conversationList: some View {
         VStack(spacing: 0) {
             SearchField(prompt: "Search chats", text: $search)
-                .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, Space.xs)
+                .padding(.horizontal, Space.md).padding(.top, Space.md).padding(.bottom, Space.xs)
             List {
                 if filtered.isEmpty {
                     Text(search.isEmpty ? "No chats yet." : "No matching chats.").foregroundStyle(.secondary)
@@ -297,8 +297,8 @@ struct ChatView: View {
                 ForEach(groups, id: \.0) { title, convs in
                     Section(title) {
                         ForEach(convs) { conv in
-                            HStack(spacing: 6) {
-                                VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: Space.sm) {
+                                VStack(alignment: .leading, spacing: Space.xxs) {
                                     Text(conv.title).lineLimit(1)
                                     Text(AppTime.time(conv.updatedAt)).font(.caption).foregroundStyle(.secondary)
                                 }
@@ -343,7 +343,7 @@ private struct ChatPane: View {
                 Spacer()
                 ModelSwitcher { _ in Task { await model.checkAI() } }
             }
-            .padding(.horizontal, 14).padding(.top, Space.sm)
+            .padding(.horizontal, Space.lg).padding(.top, Space.sm)
             if let status = model.aiStatus, status.idle == true {
                 // Idle mode: not a problem. It starts by itself when you send a message.
                 Label("The local AI is idle. It starts by itself when you send a message (the first reply takes a few seconds longer).",
@@ -359,13 +359,13 @@ private struct ChatPane: View {
                 ScrollView {
                     // Lazy, so a long chat only builds the messages on screen. The finished messages and the reply
                     // still arriving are separate views: a new word redraws only the live reply.
-                    LazyVStack(alignment: .leading, spacing: 22) {
+                    LazyVStack(alignment: .leading, spacing: Space.xl) {
                         if model.messages.isEmpty && !model.isStreaming { emptyState }
                         Transcript(model: model)
                         LiveReply(model: model, proxy: proxy)
                         Color.clear.frame(height: 1).id("bottom")
                     }
-                    .padding(.horizontal, 28).padding(.vertical, Space.xl)
+                    .padding(.horizontal, Space.xxl).padding(.vertical, Space.xl)
                     .frame(maxWidth: 860)
                     .frame(maxWidth: .infinity)
                 }
@@ -381,15 +381,15 @@ private struct ChatPane: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: Space.lg) {
             Image(systemName: "sparkles").font(.system(size: 34)).foregroundStyle(Theme.accent)
                 .frame(width: 64, height: 64).background(Theme.accent.opacity(0.12), in: Circle())
-            VStack(spacing: 6) {
+            VStack(spacing: Space.sm) {
                 Text("How can I help?").font(.title2.weight(.semibold))
                 Text("I can look up your tasks, calendar, courses, notes and habits, and propose changes. Nothing changes until you press Confirm.")
                     .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
             }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.md), GridItem(.flexible(), spacing: Space.md)], spacing: Space.md) {
                 suggestion("What's on my plate today?", "sun.max")
                 suggestion("When am I free this week for 2 hours?", "clock")
                 suggestion("I went to the gym and studied for two hours", "flame")
@@ -403,7 +403,7 @@ private struct ChatPane: View {
 
     private func suggestion(_ text: String, _ icon: String) -> some View {
         Button { model.send(text) } label: {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: Space.md) {
                 Image(systemName: icon).foregroundStyle(Theme.accent).frame(width: 18)
                 Text(text).multilineTextAlignment(.leading).foregroundStyle(.primary)
                 Spacer(minLength: 0)
@@ -421,7 +421,7 @@ private struct ChatPane: View {
         VStack(spacing: 0) {
             ThemeLine()
             inputRow
-                .padding(.horizontal, 14)
+                .padding(.horizontal, Space.lg)
                 .padding(.vertical, (BottomBar.height - 1 - inputHeight) / 2)  // one-line box: same height as the other bars
                 .frame(maxWidth: 860)
                 .frame(maxWidth: .infinity, minHeight: BottomBar.height - 1)
@@ -430,13 +430,13 @@ private struct ChatPane: View {
     }
 
     private var inputRow: some View {
-        HStack(alignment: .bottom, spacing: 6) {
+        HStack(alignment: .bottom, spacing: Space.sm) {
             TextField("Message sudoAI…", text: $draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .lineLimit(1...8)
                 .focused($inputFocused)
                 .onSubmit(send)
-                .padding(.leading, 14).padding(.vertical, 10)
+                .padding(.leading, Space.lg).padding(.vertical, Space.md)
                 .frame(minHeight: inputHeight)
             if model.isStreaming {
                 Button { model.stop() } label: { sendIcon("stop.circle.fill") }
@@ -448,8 +448,8 @@ private struct ChatPane: View {
                     .help("Send (⏎) · new line: ⌥⏎")
             }
         }
-        .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 19))
-        .overlay(RoundedRectangle(cornerRadius: 19).strokeBorder(inputFocused ? Theme.accent.opacity(0.6) : Theme.line))
+        .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: Radius.lg))
+        .overlay(RoundedRectangle(cornerRadius: Radius.lg).strokeBorder(inputFocused ? Theme.accent.opacity(0.6) : Theme.line))
     }
 
     private func sendIcon(_ name: String) -> some View {
@@ -529,16 +529,16 @@ private struct UserBubble: View {
     var date: Date? = nil
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 3) {
+        VStack(alignment: .trailing, spacing: Space.xs) {
             HStack {
                 Spacer(minLength: 120)
                 Text(text)
                     .textSelection(.enabled)
                     .foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .padding(.horizontal, Space.lg).padding(.vertical, Space.sm)
                     .background(Theme.accent, in: RoundedRectangle(cornerRadius: Layout.radius, style: .continuous))
             }
-            if let date { Text(ChatTime.text(date)).font(.caption2).foregroundStyle(.tertiary).padding(.trailing, 6) }
+            if let date { Text(ChatTime.text(date)).font(.caption2).foregroundStyle(.tertiary).padding(.trailing, Space.sm) }
         }
     }
 }
@@ -556,7 +556,7 @@ private struct AssistantBlock: View {
     var body: some View {
         HStack(alignment: .top, spacing: Space.md) {
             AssistantAvatar()
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.md) {
                 if let date {
                     Text(ChatTime.text(date)).font(.caption2).foregroundStyle(.tertiary)
                         .help(date.formatted(date: .complete, time: .shortened))
@@ -601,7 +601,7 @@ private struct FlowChips: View {
                 Label(it.0, systemImage: it.1 ? "checkmark.circle" : "exclamationmark.circle")
                     .font(.caption)
                     .foregroundStyle(it.1 ? Color.secondary : Theme.warning)
-                    .padding(.horizontal, Space.sm).padding(.vertical, 3)
+                    .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
                     .background(Color.secondary.opacity(0.1), in: Capsule())
             }
         }
@@ -639,7 +639,7 @@ private struct ActionCard: View {
             HStack(alignment: .center, spacing: Space.md) {
                 Image(systemName: icon(action)).font(.title3).foregroundStyle(color(action))
                     .contentTransition(.symbolEffect(.replace))
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     Text(action.summary).fixedSize(horizontal: false, vertical: true)
                         .strikethrough(action.status == "rejected", color: .secondary)
                     switch action.status {
