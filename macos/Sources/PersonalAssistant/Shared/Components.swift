@@ -868,13 +868,15 @@ extension View {
     /// Title at the top of an editor sheet ("New Habit", "Edit Task"…).
     func sheetTitle(_ title: String) -> some View { modifier(SheetTitle(title: title)) }
 
-    /// Ask before deleting. `item` non-nil shows the dialog; the title names the thing being deleted.
+    /// Ask before deleting. `item` non-nil shows the dialog; the title names the thing being deleted. `action` is the
+    /// destructive button's verb: keep the one the menu used ("Remove" for "Remove from Library…").
     func confirmDelete<T>(_ item: Binding<T?>, title: @escaping (T) -> String,
-                          message: String = "This can’t be undone.", perform: @escaping (T) -> Void) -> some View {
+                          message: String = "This can’t be undone.", action: String = "Delete",
+                          perform: @escaping (T) -> Void) -> some View {
         confirmationDialog(item.wrappedValue.map(title) ?? "Delete?",
                            isPresented: Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } }),
                            titleVisibility: .visible, presenting: item.wrappedValue) { value in
-            Button("Delete", role: .destructive) { perform(value) }
+            Button(action, role: .destructive) { perform(value) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in Text(message) }
     }

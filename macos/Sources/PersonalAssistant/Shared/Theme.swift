@@ -88,6 +88,9 @@ enum Theme {
     static var onAccent: Color { v(.white, hex(0x0E0B06), hex(0x041022)) }
     /// Text on a warning fill (the Agent approvals badge): dark on orange in Dark mode, white on dark orange in Light.
     static var onWarning: Color { v(_onWarning, hex(0x0E0B06), hex(0x041022)) }
+    /// Text on a danger fill (the unread-reminders count): dark on light red in Dark mode, white on dark red in Light
+    /// (≥5.7:1 in every theme). Same values as `onWarning`, kept separate so each can change with its own fill.
+    static var onDanger: Color { v(_onDanger, hex(0x0E0B06), hex(0x041022)) }
     // Meaning colours come from the data palette (one colour system): green, orange, red, blue. In Light mode
     // (Default theme) they are darker shades of the same hues, so they stay readable as text on white (≥4.5:1); in
     // Dark mode danger and info are lighter than the palette so they're readable as text on the dark cards (≥4.5:1).
@@ -125,6 +128,7 @@ enum Theme {
     private static let _success = dynamic("sudoSuccess", dark: rgb(0x34, 0xA8, 0x53), light: rgb(0x1E, 0x7E, 0x34))
     private static let _warning = dynamic("sudoWarning", dark: rgb(0xFF, 0x7A, 0x24), light: rgb(0x9A, 0x3F, 0x00))
     private static let _onWarning = dynamic("sudoOnWarning", dark: rgb(0x1E, 0x22, 0x2A), light: .white)
+    private static let _onDanger = dynamic("sudoOnDanger", dark: rgb(0x1E, 0x22, 0x2A), light: .white)
     private static let _danger = dynamic("sudoDanger", dark: rgb(0xFF, 0x6B, 0x76), light: rgb(0xC8, 0x10, 0x2E))
     private static let _info = dynamic("sudoInfo", dark: rgb(0x6F, 0xA8, 0xFF), light: rgb(0x1F, 0x5F, 0xCC))
     private static let _ai = dynamic("sudoAI", dark: rgb(0xC0, 0x84, 0xFC), light: rgb(0x7E, 0x22, 0xCE))

@@ -48,7 +48,7 @@ brighter phosphor versions of the same hues (Orbit uses cool, slightly brighter 
 (set `chartForegroundStyleScale` so Swift Charts doesn't pick its own colours). The meaning colours come from the same
 set: success = green, warning = orange, danger = red, info = blue, ai = purple (in Light mode, darker shades of those
 hues, and in Dark mode lighter danger, info and ai, so all of them stay readable as text, ≥ 4.5:1). Text on a warning
-fill is `onWarning`. Readable text uses `textPrimary`, `textSecondary` or `textMuted` only: never `.tertiary` and
+fill is `onWarning`; text on a danger fill (the unread-reminders count on the bell) is `onDanger`, never white. Readable text uses `textPrimary`, `textSecondary` or `textMuted` only: never `.tertiary` and
 never a lowered opacity (a past event is shown in `textSecondary` with a checkmark, not dimmed). Text on an `accent` fill is always `onAccent`, never white (the accent is light amber or blue
 in Terminal and Orbit). Meaning colours are for meanings only: a source label or a neutral count stays neutral.
 Reserved in calendar/schedule blocks: **green = free time**, **blue = sleep** (`EventColor.isSleep`), and red is never
@@ -111,7 +111,7 @@ The Dashboard is the one page with an in-page heading (greeting + date) instead 
 | `EmptyState`, `CardEmpty`, `LoadingState` | Empty and loading areas (pages, lists, cards) |
 | `SearchField` | Every in-page search box |
 | `ListColumn` | Optional wrapper for list columns |
-| `.sheetTitle()`, `.confirmDelete()` | Sheet titles; delete confirmations |
+| `.sheetTitle()`, `.confirmDelete()` | Sheet titles; delete confirmations (`action:` sets the button's verb when the menu said something else, e.g. "Remove" for "Remove from Library…") |
 | `BottomBarButton` | Rows pinned to the bottom of a column |
 | `SidebarRow` | Navigation rows (main sidebar, a page's navigation column): `count:` plain muted number, `badge:` attention pill, `iconColor:` (e.g. a project's colour) |
 | `UndoToast` / `.undoToast($toast)` | Bottom message with Undo after completing, deleting or moving something; hides itself after 10 s |

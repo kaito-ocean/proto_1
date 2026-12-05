@@ -7,18 +7,23 @@ struct NotificationBell: View {
 
     var body: some View {
         let unread = events.unreadReminders
+        let count = String(AttributedString(localized: "^[\(unread) unread reminder](inflect: true)").characters)
         Button { panelOpen.toggle() } label: {
-            Image(systemName: unread > 0 ? "bell.badge.fill" : "bell")
-                .symbolRenderingMode(unread > 0 ? .palette : .monochrome)
-                .foregroundStyle(unread > 0 ? Theme.danger : Color.primary, Color.primary)
+            // Filled bell while something is unread (filled = active), plus the count; never colour alone.
+            Image(systemName: unread > 0 ? "bell.fill" : "bell")
                 .overlay(alignment: .topTrailing) {
                     if unread > 0 {
-                        Text("\(min(unread, 99))").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-                            .padding(.horizontal, Space.xs).background(Theme.danger, in: Capsule()).offset(x: 8, y: -6)
+                        Text(unread > 99 ? "99+" : "\(unread)").font(.badge).monospacedDigit()
+                            .foregroundStyle(Theme.onDanger)
+                            .padding(.horizontal, Space.xs).background(Theme.danger, in: Capsule())
+                            .fixedSize()
+                            .offset(x: Space.sm, y: -Space.sm)
                     }
                 }
         }
-        .help(panelOpen ? "Hide reminders (⌥⌘R)" : unread > 0 ? "\(unread) unread reminders (⌥⌘R)" : "Reminders (⌥⌘R)")
+        .help(panelOpen ? "Hide reminders (⌥⌘R)" : unread > 0 ? "\(count) (⌥⌘R)" : "Reminders (⌥⌘R)")
+        .accessibilityLabel(panelOpen ? "Hide reminders" : "Reminders")
+        .accessibilityValue(unread > 0 ? count : "")
     }
 }
 
@@ -34,11 +39,26 @@ struct ReminderPanel: View {
     @State private var items: [AppNotification] = []
     @State private var panelWidth: CGFloat = 340
     @State private var loaded = false
+    @State private var error: String?
+    @State private var retry: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
+            if loaded, let error {
+                ErrorBanner(message: error, onDismiss: { self.error = nil; retry = nil }, onRetry: retry)
+                    .padding(Space.md)
+            }
             if !loaded {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                Group {
+                    if let error {
+                        EmptyState(icon: "exclamationmark.triangle", title: "Couldn’t load reminders",
+                                   message: error, actionTitle: "Try Again") { Task { await load() } }
+                    } else {
+                        LoadingState(text: "Loading reminders…")
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(.top, Space.xl)
             } else if shown.isEmpty {
                 EmptyState(icon: unreadOnly ? "checkmark.circle" : "bell", title: unreadOnly ? "All caught up" : "No reminders yet", message: unreadOnly
                                            ? "Nothing unread. Switch to All to see earlier reminders."
@@ -84,14 +104,14 @@ struct ReminderPanel: View {
                         .help("Show all reminders or only unread ones")
                         Spacer(minLength: 0)
                         Menu {
-                            Button("Mark all as read") { Task { await markAll() } }.disabled(events.unreadReminders == 0)
-                            Button("Check for new reminders now") { Task { await scanNow() } }
+                            Button("Mark All as Read") { Task { await markAll() } }.disabled(events.unreadReminders == 0)
+                            Button("Check for New Reminders Now") { Task { await scanNow() } }
                         } label: { Image(systemName: "ellipsis.circle") }
                         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                        .help("More")
-                        IconButton(icon: "xmark", help: "Close (⌥⌘R)", action: close)
+                        .help("More reminder actions").accessibilityLabel("More reminder actions")
+                        IconButton(icon: "xmark", help: "Close reminders (⌥⌘R)", action: close)
                     }
-                    .frame(width: max(panelWidth - 32, 200))
+                    .frame(width: max(panelWidth - Space.xxl, 200))
                 }
             }
         }
@@ -109,12 +129,26 @@ struct ReminderPanel: View {
     }
 
     private func load() async {
-        items = (try? await api?.get("/notifications", query: ["limit": "100"])) ?? items
-        loaded = true
+        guard let api else { return }
+        do {
+            items = try await api.get("/notifications", query: ["limit": "100"])
+            if !loaded || retry != nil { error = nil; retry = nil }
+            loaded = true
+        } catch is CancellationError {
+        } catch {
+            fail(loaded ? "Couldn’t refresh reminders. Try again in a moment." : "Check that sudoAI’s backend is running, then try again.",
+                 error) { Task { await load() } }
+        }
+    }
+
+    /// Shows what failed and what to do next, with the system detail in brackets and a Try Again.
+    private func fail(_ what: String, _ error: Error, retry: @escaping () -> Void) {
+        self.error = "\(what) (\(error.localizedDescription))"
+        self.retry = retry
     }
 
     private func tap(_ n: AppNotification) async {
-        if !n.read { let _: AppNotification? = try? await api?.post("/notifications/\(n.id)/read", [String: String]()) }
+        if !n.read { _ = await markRead(n) }  // still opens the page if marking fails
         await events.refreshUnread(api)
         if let link = n.link, let item = SidebarItem(rawValue: link) { open(item) }
     }
@@ -122,20 +156,37 @@ struct ReminderPanel: View {
     private func toggleRead(_ n: AppNotification) async {
         // The API only marks as read; "unread" isn't needed for reminders, so this is mark-read only.
         guard !n.read else { return }
-        let _: AppNotification? = try? await api?.post("/notifications/\(n.id)/read", [String: String]())
-        await events.refreshUnread(api)
+        if await markRead(n) { await events.refreshUnread(api) }
+    }
+
+    private func markRead(_ n: AppNotification) async -> Bool {
+        do {
+            let _: AppNotification? = try await api?.post("/notifications/\(n.id)/read", [String: String]())
+            return true
+        } catch {
+            fail("Couldn’t mark “\(n.title)” as read. Try again in a moment.", error) { Task { await toggleRead(n) } }
+            return false
+        }
     }
 
     private func markAll() async {
         struct OK: Decodable { let ok: Bool }
-        let _: OK? = try? await api?.post("/notifications/read_all", [String: String]())
-        await events.refreshUnread(api)
+        do {
+            let _: OK? = try await api?.post("/notifications/read_all", [String: String]())
+            await events.refreshUnread(api)
+        } catch {
+            fail("Couldn’t mark all reminders as read. Try again in a moment.", error) { Task { await markAll() } }
+        }
     }
 
     private func scanNow() async {
         struct Created: Decodable { let created: Int }
-        let _: Created? = try? await api?.post("/notifications/scan", [String: String]())
-        await events.refreshUnread(api)
+        do {
+            let _: Created? = try await api?.post("/notifications/scan", [String: String]())
+            await events.refreshUnread(api)
+        } catch {
+            fail("Couldn’t check for new reminders. Try again in a moment.", error) { Task { await scanNow() } }
+        }
     }
 }
 
@@ -147,41 +198,48 @@ private struct ReminderRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.md) {
-            Image(systemName: icon).font(.title3)
-                .foregroundStyle(n.read ? Color.secondary : color)
-                .frame(width: 22)
+            Image(systemName: icon).font(.system(size: IconSize.large))
+                .foregroundStyle(n.read ? Theme.textMuted : color)
+                .frame(width: IconSize.button)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text(n.title)
+                    .font(.bodyText)
                     .fontWeight(n.read ? .regular : .semibold)
-                    .foregroundStyle(n.read ? .secondary : .primary)
+                    .foregroundStyle(n.read ? Theme.textSecondary : Theme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let b = n.body, !b.isEmpty {
-                    Text(b).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(b).font(.secondaryText).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
                 }
-                HStack(spacing: Space.sm) {
-                    Text(AppTime.time(n.createdAt))
-                    if n.link != nil { Text("· Click to open") }
-                }
-                .font(.caption).foregroundStyle(.tertiary)
+                Text(n.link != nil ? "\(AppTime.time(n.createdAt)) · Click to open" : AppTime.time(n.createdAt))
+                    .font(.captionText).foregroundStyle(Theme.textMuted)
             }
             Spacer(minLength: 0)
             if !n.read {
                 Button(action: onToggleRead) {
                     Image(systemName: hovering ? "checkmark.circle" : "circle.fill")
-                        .font(hovering ? .body : .system(size: 8))
+                        .font(hovering ? .bodyText : .smallText)
                         .foregroundStyle(Theme.accent)
-                        .frame(width: 20, height: 20)
+                        .frame(width: IconSize.button, height: IconSize.button)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help("Mark as read")
+                .buttonStyle(.plain).help("Mark as read").accessibilityLabel("Mark “\(n.title)” as read")
             }
         }
         .padding(.vertical, Space.xs)
-        .pressable(action: onOpen)
+        .pressable(spoken, action: onOpen)
+        .accessibilityAction(named: "Mark as Read") { if !n.read { onToggleRead() } }
         .onHover { hovering = $0 }
         .contextMenu {
             if n.link != nil { Button("Open", action: onOpen) }
-            if !n.read { Button("Mark as read", action: onToggleRead) }
+            if !n.read { Button("Mark as Read", action: onToggleRead) }
         }
+    }
+
+    /// The row as one VoiceOver element: unread first (it's otherwise only shown by weight and a dot).
+    private var spoken: String {
+        [n.read ? nil : "Unread", n.title, n.body.flatMap { $0.isEmpty ? nil : $0 }, AppTime.time(n.createdAt)]
+            .compactMap { $0 }.joined(separator: ", ")
     }
 
     private var icon: String {
@@ -197,13 +255,8 @@ private struct ReminderRow: View {
     }
 
     private var color: Color {
-        switch n.kind {
-        case "task_overdue": Theme.warning
-        case "task_reminder": Theme.info
-        case "assignment_due": EventColor.purple
-        case "habit": Theme.success
-        default: .accentColor
-        }
+        // Red only for overdue (a meaning); every other kind is told apart by its icon, in the accent.
+        n.kind == "task_overdue" ? Theme.danger : Theme.accent
     }
 }
 
@@ -212,35 +265,58 @@ struct NotificationSettingsSection: View {
     @Environment(\.api) private var api
     @State private var s: NotificationSettings?
     @State private var error: String?
+    @State private var retry: (() -> Void)?
 
     var body: some View {
         Section("Reminders") {
             if let b = Binding($s) {
                 Toggle("Assignments and exams due soon", isOn: b.assignments)
                 if b.wrappedValue.assignments {
-                    Stepper("Remind \(b.wrappedValue.assignmentHoursBefore) hours before", value: b.assignmentHoursBefore, in: 1...168)
+                    Stepper("Remind ^[\(b.wrappedValue.assignmentHoursBefore) hour](inflect: true) before", value: b.assignmentHoursBefore, in: 1...168)
                 }
                 Toggle("Overdue tasks", isOn: b.overdueTasks)
                 Toggle("Upcoming events and classes", isOn: b.events)
                 if b.wrappedValue.events {
-                    Stepper("Remind \(b.wrappedValue.eventMinutesBefore) minutes before", value: b.eventMinutesBefore, in: 1...240, step: 5)
+                    Stepper("Remind ^[\(b.wrappedValue.eventMinutesBefore) minute](inflect: true) before", value: b.eventMinutesBefore, in: 1...240, step: 5)
                 }
                 Toggle("Habits not done yet", isOn: b.habits)
                 if b.wrappedValue.habits { timeRow("Habit reminder at", b.habitReminderTime) }
                 Toggle("Daily planning reminder", isOn: b.dailyPlan)
                 if b.wrappedValue.dailyPlan { timeRow("Planning reminder at", b.dailyPlanTime) }
                 Text("Reminders appear under the bell in the toolbar. Mac notifications, Telegram delivery and quiet hours are in Settings → Daily Assistant.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.captionText).foregroundStyle(Theme.textSecondary)
+            } else if error == nil {
+                LoadingState(text: "Loading reminder settings…")
             }
-            if let error { ErrorBanner(message: error) { self.error = nil } }
+            if let error { ErrorBanner(message: error, onDismiss: { self.error = nil; retry = nil }, onRetry: retry) }
         }
-        .task { s = try? await api?.get("/notifications/settings") }
+        .task { await load() }
         .onChange(of: s) { old, new in
             guard old != nil, let new else { return }
-            Task {
-                do { let _: NotificationSettings = try await api!.patch("/notifications/settings", new) }
-                catch { self.error = error.localizedDescription }
-            }
+            Task { await save(new) }
+        }
+    }
+
+    private func load() async {
+        guard let api else { return }
+        do {
+            s = try await api.get("/notifications/settings")
+            error = nil; retry = nil
+        } catch is CancellationError {
+        } catch {
+            self.error = "Couldn’t load reminder settings. Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+            retry = { Task { await load() } }
+        }
+    }
+
+    private func save(_ new: NotificationSettings) async {
+        guard let api else { return }
+        do {
+            let _: NotificationSettings = try await api.patch("/notifications/settings", new)
+            error = nil; retry = nil
+        } catch {
+            self.error = "Couldn’t save reminder settings. Try again in a moment. (\(error.localizedDescription))"
+            retry = { Task { await save(new) } }
         }
     }
 

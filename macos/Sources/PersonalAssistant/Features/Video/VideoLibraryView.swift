@@ -25,6 +25,7 @@ struct VideoLibraryView: View {
     @State private var removing: SavedVideo?
     @State private var message: String?
     @State private var error: String?
+    @State private var retry: (() -> Void)?
 
     private var filtering: Bool { !search.isEmpty || topicId != nil || show == .watched }
     private var selectedTopic: VideoTopic? { topics.first { $0.id == topicId } }
@@ -40,17 +41,25 @@ struct VideoLibraryView: View {
             }
             .pageWidth()
             PageScroll {
-                if let error { ErrorBanner(message: error) { self.error = nil } }
+                if loaded, let error {
+                    ErrorBanner(message: error, onDismiss: { self.error = nil; retry = nil }, onRetry: retry)
+                }
                 if let message { Banner(message: message, icon: "checkmark.circle.fill", color: Theme.success) { self.message = nil } }
-                topicBar
                 if !loaded {
-                    LoadingState()
+                    if let error {
+                        EmptyState(icon: "exclamationmark.triangle", title: "Couldn’t load your videos",
+                                   message: error, actionTitle: "Try Again") { Task { await load() } }
+                            .cardBackground()
+                    } else {
+                        LoadingState(text: "Loading videos…")
+                    }
                 } else if videos.isEmpty && !filtering && show == .all {
                     EmptyState(icon: "play.rectangle", title: "No videos yet",
                                message: "In the AI Assistant chat (or Telegram) say “Save this video for later:” with a YouTube link, or add one here. The AI sorts each video into a topic.",
                                actionTitle: "Add Video") { adding = true }
                         .cardBackground()
                 } else {
+                    topicBar
                     if !filtering, show != .watched, videos.count > 4 {
                         let recent = Array(videos.filter { !$0.watched }.prefix(6))
                         if !recent.isEmpty {
@@ -63,11 +72,9 @@ struct VideoLibraryView: View {
                             }
                         }
                     }
-                    SectionHeader(heading, subtitle: "\(videos.count) video\(videos.count == 1 ? "" : "s")")
+                    SectionHeader(heading, subtitle: String(AttributedString(localized: "^[\(videos.count) video](inflect: true)").characters))
                     if videos.isEmpty {
-                        EmptyState(icon: "magnifyingglass", title: "Nothing here",
-                                   message: search.isEmpty ? "No videos match these filters." : "No titles or channels match “\(search)”.")
-                            .cardBackground()
+                        noMatches.cardBackground()
                     } else {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: Layout.gap, alignment: .top)],
                                   alignment: .leading, spacing: Layout.gap) {
@@ -91,8 +98,23 @@ struct VideoLibraryView: View {
         .sheet(item: $recategorizing) { v in ChangeTopicSheet(video: v, topics: topics) { events.dataChanged() } }
         .sheet(isPresented: $managing) { ManageTopicsSheet(topics: topics) { events.dataChanged() } }
         .confirmDelete($removing, title: { "Remove “\($0.title)” from your library?" },
-                       message: "Only the saved entry is removed; the video itself isn't affected.") { v in
+                       message: "Only the saved entry is removed; the video on YouTube isn’t affected.",
+                       action: "Remove") { v in
             Task { await remove(v) }
+        }
+    }
+
+    /// The filters left nothing: say why, and offer the way back to every video.
+    @ViewBuilder private var noMatches: some View {
+        if !search.isEmpty {
+            EmptyState(icon: "magnifyingglass", title: "No videos match “\(search)”",
+                       message: "Titles and channels are searched.", actionTitle: "Clear Search") { search = "" }
+        } else if show == .unwatched && topicId == nil {
+            EmptyState(icon: "checkmark.circle", title: "Nothing left to watch",
+                       message: "Every saved video is marked as watched.", actionTitle: "Show All") { show = .all }
+        } else {
+            EmptyState(icon: "line.3.horizontal.decrease.circle", title: "No videos match these filters",
+                       actionTitle: "Clear Filters") { topicId = nil; subtopicId = nil; show = .all }
         }
     }
 
@@ -106,30 +128,29 @@ struct VideoLibraryView: View {
 
     private var topicBar: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Space.xs) {
-                    chip("All", count: nil, selected: topicId == nil) { topicId = nil; subtopicId = nil }
-                    ForEach(topics.filter { $0.count > 0 }) { t in
-                        chip(t.name, count: t.count, selected: topicId == t.id) {
-                            topicId = topicId == t.id ? nil : t.id
-                            subtopicId = nil
-                        }
+            // Wraps instead of scrolling sideways, so no topic is hidden past the edge.
+            FlowLayout(spacing: Space.xs) {
+                chip("All", count: nil, selected: topicId == nil) { topicId = nil; subtopicId = nil }
+                ForEach(topics.filter { $0.count > 0 }) { t in
+                    chip(t.name, count: t.count, selected: topicId == t.id) {
+                        topicId = topicId == t.id ? nil : t.id
+                        subtopicId = nil
                     }
                 }
             }
             if let t = selectedTopic, !t.subtopics.filter({ $0.count > 0 }).isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Space.xs) {
-                        chip("All \(t.name)", count: nil, selected: subtopicId == nil, small: true) { subtopicId = nil }
-                        ForEach(t.subtopics.filter { $0.count > 0 }) { s in
-                            chip(s.name, count: s.count, selected: subtopicId == s.id, small: true) {
-                                subtopicId = subtopicId == s.id ? nil : s.id
-                            }
+                FlowLayout(spacing: Space.xs) {
+                    chip("All \(t.name)", count: nil, selected: subtopicId == nil, small: true) { subtopicId = nil }
+                    ForEach(t.subtopics.filter { $0.count > 0 }) { s in
+                        chip(s.name, count: s.count, selected: subtopicId == s.id, small: true) {
+                            subtopicId = subtopicId == s.id ? nil : s.id
                         }
                     }
                 }
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Topics")
     }
 
     private func chip(_ title: String, count: Int?, selected: Bool, small: Bool = false,
@@ -137,22 +158,28 @@ struct VideoLibraryView: View {
         Button(action: action) {
             HStack(spacing: Space.xs) {
                 Text(title)
-                if let count { Text("\(count)").foregroundStyle(selected ? Theme.onAccent.opacity(0.8) : Theme.textMuted) }
+                if let count { Text("\(count)").monospacedDigit().foregroundStyle(selected ? Theme.onAccent : Theme.textMuted) }
             }
-            .font(small ? .caption : .callout)
-            .padding(.horizontal, small ? Space.sm : Space.md).padding(.vertical, small ? 3 : 5)
+            .font(small ? .captionText : .secondaryText)
+            .lineLimit(1)
+            .padding(.horizontal, small ? Space.sm : Space.md).padding(.vertical, small ? Space.xxs : Space.xs)
             .foregroundStyle(selected ? Theme.onAccent : Theme.textPrimary)
             .background(selected ? Theme.accent : Theme.surfaceSecondary, in: Capsule())
             .overlay(Capsule().strokeBorder(selected ? .clear : Theme.border))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(count.map { String(AttributedString(localized: "\(title), ^[\($0) video](inflect: true)").characters) } ?? title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: Cards
 
     private func card(_ v: SavedVideo) -> some View {
         VideoCard(video: v, open: { open(v) }, toggleWatched: { Task { await setWatched(v, !v.watched) } })
+            .accessibilityAction(named: v.watched ? "Mark as Unwatched" : "Mark as Watched") { Task { await setWatched(v, !v.watched) } }
+            .accessibilityAction(named: "Change Topic") { recategorizing = v }
+            .accessibilityAction(named: "Remove from Library") { removing = v }
             .contextMenu {
                 Button("Open in Browser") { open(v) }
                 Button(v.watched ? "Mark as Unwatched" : "Mark as Watched") { Task { await setWatched(v, !v.watched) } }
@@ -184,17 +211,30 @@ struct VideoLibraryView: View {
             async let c: [VideoTopic] = api.get("/videos/categories")
             (videos, topics) = try await (v, c)
             if let t = topicId, !topics.contains(where: { $0.id == t }) { topicId = nil; subtopicId = nil }
-            error = nil
+            if !loaded || retry != nil { error = nil; retry = nil }
+            loaded = true
         } catch is CancellationError {
-        } catch { self.error = error.localizedDescription }
-        loaded = true
+        } catch {
+            fail(loaded ? "Couldn’t refresh your videos. Try again in a moment." : "Check that sudoAI’s backend is running, then try again.",
+                 error) { Task { await load() } }
+        }
+    }
+
+    /// Shows what failed and what to do next, with the system detail in brackets and a Try Again.
+    private func fail(_ what: String, _ error: Error, retry: @escaping () -> Void) {
+        self.error = "\(what) (\(error.localizedDescription))"
+        self.retry = retry
     }
 
     private func setWatched(_ v: SavedVideo, _ on: Bool) async {
         do {
             let _: SavedVideo = try await api!.patch("/videos/\(v.id)", ["watched": on])
             events.dataChanged()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            fail("Couldn’t mark “\(v.title)” as \(on ? "watched" : "unwatched"). Try again in a moment.", error) {
+                Task { await setWatched(v, on) }
+            }
+        }
     }
 
     private func classify(_ v: SavedVideo) async {
@@ -203,23 +243,31 @@ struct VideoLibraryView: View {
             let o: Out = try await api!.post("/videos/\(v.id)/classify", [String: String]())
             message = "“\(v.title)” is now in \(o.label)."
             events.dataChanged()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            fail("Couldn’t sort “\(v.title)” with AI. Check that the local AI model is running, then try again.", error) {
+                Task { await classify(v) }
+            }
+        }
     }
 
     private func refresh(_ v: SavedVideo) async {
         do {
             let r: SavedVideo = try await api!.post("/videos/\(v.id)/refresh", [String: String]())
             VideoThumbnail.forget(v.id)
-            message = r.metadataStatus == "ok" ? "Updated “\(r.title)”." : "YouTube still doesn't return this video's details."
+            message = r.metadataStatus == "ok" ? "Updated “\(r.title)”." : "YouTube still doesn’t return this video’s details."
             events.dataChanged()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            fail("Couldn’t refresh the details of “\(v.title)”. Try again in a moment.", error) { Task { await refresh(v) } }
+        }
     }
 
     private func remove(_ v: SavedVideo) async {
         do {
             try await api?.delete("/videos/\(v.id)")
             events.dataChanged()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            fail("Couldn’t remove “\(v.title)”. Try again in a moment.", error) { Task { await remove(v) } }
+        }
     }
 }
 
@@ -241,20 +289,22 @@ private struct VideoCard: View {
                         .background(Theme.surface.opacity(0.8), in: Capsule())
                         .padding(Space.sm)
                 }
-                if hovering {
+                if hovering {  // a pointer cue only; the card itself says what it does to VoiceOver
                     Image(systemName: "play.fill")
-                        .font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: 50, height: 50).background(.black.opacity(0.55), in: Circle())
+                        .font(.system(size: IconSize.large, weight: .semibold)).foregroundStyle(Theme.onAccent)
+                        .frame(width: Space.xxl + Space.lg, height: Space.xxl + Space.lg)
+                        .background(Theme.accent, in: Circle())
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityHidden(true)
                 }
             }
             VStack(alignment: .leading, spacing: Space.xs) {
-                Text(video.title).font(.rowTitle).lineLimit(2).multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, minHeight: 38, alignment: .topLeading)
+                Text(video.title).font(.rowTitle).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                 StatusBadge(text: video.topicLabel, color: Theme.accent)
                 HStack(spacing: Space.xs) {
-                    Text([video.channel, AppTime.date(video.addedAt)].compactMap { $0 }.joined(separator: " · "))
-                        .font(.captionText).foregroundStyle(.secondary).lineLimit(1)
+                    Text(details)
+                        .font(.captionText).foregroundStyle(Theme.textSecondary).lineLimit(1)
                     Spacer(minLength: 0)
                     IconButton(icon: video.watched ? "arrow.uturn.backward.circle" : "checkmark.circle",
                                help: video.watched ? "Mark as unwatched" : "Mark as watched", action: toggleWatched)
@@ -264,9 +314,17 @@ private struct VideoCard: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: Layout.radius, style: .continuous))
         .cardBackground()
-        .pressable(action: open)
+        .pressable(spoken, action: open)
         .onHover { hovering = $0 }
-        .help("Open \(video.url)")
+        .help(video.title)
+    }
+
+    private var details: String { [video.channel, AppTime.date(video.addedAt)].compactMap { $0 }.joined(separator: " · ") }
+
+    /// What VoiceOver reads for the whole card (the watched button is offered as an action on it).
+    private var spoken: String {
+        [video.title, video.topicLabel, details, video.watched ? "Watched" : nil, "Opens in your browser"]
+            .compactMap { $0 }.joined(separator: ", ")
     }
 }
 
@@ -315,9 +373,9 @@ private struct AddVideoSheet: View {
     var body: some View {
         Form {
             TextField("YouTube link", text: $url, prompt: Text("https://www.youtube.com/watch?v=…"))
-                .onSubmit { Task { await save() } }
+                .onSubmit { if canSave { Task { await save() } } }
             Text("The title, channel and thumbnail are read from YouTube, and the AI picks a topic (you can change it).")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(Theme.textSecondary)
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
@@ -327,13 +385,15 @@ private struct AddVideoSheet: View {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button { Task { await save() } } label: { LoadingLabel(title: "Save", loading: saving) }
-                    .disabled(saving || url.trimmingCharacters(in: .whitespaces).count < 8)
+                    .disabled(!canSave)
             }
         }
         .onAppear {  // paste a YouTube link from the clipboard if there is one
             if let s = NSPasteboard.general.string(forType: .string), s.contains("youtu") { url = s }
         }
     }
+
+    private var canSave: Bool { !saving && url.trimmingCharacters(in: .whitespaces).count >= 8 }
 
     private func save() async {
         guard let api else { return }
@@ -344,7 +404,9 @@ private struct AddVideoSheet: View {
             let r: SaveVideoResult = try await api.post("/videos", Body(url: url.trimmingCharacters(in: .whitespaces)))
             saved(r)
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t save this video. Check that the link is a YouTube video, then try again. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -370,9 +432,11 @@ private struct ChangeTopicSheet: View {
             TextField("Or a new topic", text: $topic, prompt: Text("Type a new topic name"))
             TextField("Subtopic (optional)", text: $subtopic, prompt: Text(subs.isEmpty ? "e.g. Roman Empire" : subs.map(\.name).prefix(3).joined(separator: ", ")))
             if !subs.isEmpty {
-                HStack {
-                    ForEach(subs.prefix(6)) { s in
-                        Button(s.name) { subtopic = s.name }.buttonStyle(.bordered).controlSize(.small)
+                LabeledContent("Existing subtopics") {
+                    FlowLayout(spacing: Space.xs) {
+                        ForEach(subs.prefix(6)) { s in
+                            Button(s.name) { subtopic = s.name }.secondaryAction().controlSize(.small)
+                        }
                     }
                 }
             }
@@ -398,7 +462,9 @@ private struct ChangeTopicSheet: View {
                                                                                  subtopic: s.isEmpty ? nil : s))
             changed()
             dismiss()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = "Couldn’t change the topic. Try again in a moment. (\(error.localizedDescription))"
+        }
     }
 }
 
@@ -415,27 +481,33 @@ private struct ManageTopicsSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             List {
+                if topics.isEmpty {
+                    EmptyState(icon: "folder", title: "No topics yet",
+                               message: "The AI creates topics as it sorts your videos.")
+                        .listRowSeparator(.hidden)
+                }
                 ForEach(topics) { t in
                     VStack(alignment: .leading, spacing: Space.xxs) {
                         HStack {
                             Text(t.name).font(.rowTitle)
-                            Text("\(t.count)").foregroundStyle(.secondary)
-                            if t.createdBy == "ai" { StatusBadge(text: "added by AI", color: Theme.info) }
+                            Text("^[\(t.count) video](inflect: true)").font(.captionText).foregroundStyle(Theme.textSecondary)
+                            if t.createdBy == "ai" { StatusBadge(text: "Added by AI", color: Theme.ai) }
                             Spacer()
                             if t.name != "Other" {
-                                IconButton(icon: "pencil", help: "Rename") { renaming = (t.id, t.name); newName = t.name }
+                                IconButton(icon: "pencil", help: "Rename “\(t.name)”") { renaming = (t.id, t.name); newName = t.name }
                                 Menu {
                                     ForEach(topics.filter { $0.id != t.id }) { o in
                                         Button(o.name) { Task { await merge(t.id, into: o.id) } }
                                     }
                                 } label: { Image(systemName: "arrow.triangle.merge") }
-                                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Merge into…").accessibilityLabel("Merge into another topic")
-                                IconButton(icon: "trash", help: "Delete (videos move to Other)", role: .destructive) { deleting = t }
+                                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                                .help("Merge “\(t.name)” into another topic").accessibilityLabel("Merge “\(t.name)” into another topic")
+                                IconButton(icon: "trash", help: "Delete “\(t.name)”", role: .destructive) { deleting = t }
                             }
                         }
                         if !t.subtopics.isEmpty {
                             Text(t.subtopics.map { "\($0.name) (\($0.count))" }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.captionText).foregroundStyle(Theme.textSecondary)
                         }
                     }
                     .padding(.vertical, Space.xxs)
@@ -443,10 +515,11 @@ private struct ManageTopicsSheet: View {
             }
             .themedScroll()
             if let r = renaming {
-                HStack {
+                HStack(spacing: Space.sm) {
                     TextField("New name", text: $newName).textFieldStyle(.roundedBorder)
-                    Button("Rename") { Task { await rename(r.id) } }.primaryAction()
+                        .onSubmit { if !trimmedName.isEmpty { Task { await rename(r.id) } } }
                     Button("Cancel") { renaming = nil }
+                    Button("Rename") { Task { await rename(r.id) } }.primaryAction().disabled(trimmedName.isEmpty)
                 }
                 .padding(Space.md)
             }
@@ -461,6 +534,8 @@ private struct ManageTopicsSheet: View {
         }
     }
 
+    private var trimmedName: String { newName.trimmingCharacters(in: .whitespaces) }
+
     private func reload() async {
         topics = (try? await api?.get("/videos/categories")) ?? topics
         changed()
@@ -470,10 +545,11 @@ private struct ManageTopicsSheet: View {
         struct Body: Encodable { let name: String }
         do {
             struct Out: Decodable { let id: Int }
-            let _: Out = try await api!.patch("/videos/categories/\(id)", Body(name: newName))
+            let _: Out = try await api!.patch("/videos/categories/\(id)", Body(name: trimmedName))
             renaming = nil
+            error = nil
             await reload()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = "Couldn’t rename this topic. Try again in a moment. (\(error.localizedDescription))" }
     }
 
     private func merge(_ id: Int, into target: Int) async {
@@ -481,11 +557,16 @@ private struct ManageTopicsSheet: View {
         struct Out: Decodable { let mergedInto: Int }
         do {
             let _: Out = try await api!.patch("/videos/categories/\(id)", Body(mergeInto: target))
+            error = nil
             await reload()
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = "Couldn’t merge these topics. Try again in a moment. (\(error.localizedDescription))" }
     }
 
     private func delete(_ t: VideoTopic) async {
-        do { try await api?.delete("/videos/categories/\(t.id)"); await reload() } catch { self.error = error.localizedDescription }
+        do {
+            try await api?.delete("/videos/categories/\(t.id)")
+            error = nil
+            await reload()
+        } catch { self.error = "Couldn’t delete “\(t.name)”. Try again in a moment. (\(error.localizedDescription))" }
     }
 }
