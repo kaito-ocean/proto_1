@@ -173,8 +173,9 @@ private struct OpenUIPlaceholder: View {
             Text("Building a card…").font(.captionText).foregroundStyle(.secondary)
         }
         .padding(Space.md)
-        .frame(maxWidth: 520, alignment: .leading)
+        .frame(maxWidth: Layout.readingWidth, alignment: .leading)
         .cardBackground()
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -205,12 +206,20 @@ private struct OpenUIBlock: View {
         Group {
             if let tree = result?.tree, result?.ok == true {
                 OpenUINodeView(node: tree)
-                    .frame(maxWidth: 560, alignment: .leading)
+                    .frame(maxWidth: Layout.readingWidth, alignment: .leading)
             } else if result != nil || failed {
                 if !quietOnFailure {
-                Label("This part of the reply couldn't be shown as a card.", systemImage: "rectangle.dashed")
-                    .font(.captionText).foregroundStyle(.secondary)
-                    .help((result?.errors ?? []).prefix(5).joined(separator: "\n"))
+                    // The reason is shown (in brackets, like other errors), not hidden in a tooltip.
+                    HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                        Label("This part of the reply couldn’t be shown as a card."
+                              + (result?.errors.first.map { " (\($0))" } ?? ""), systemImage: "rectangle.dashed")
+                            .font(.captionText).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if failed {  // the request failed (not the card itself): it can simply be asked again
+                            Button("Try Again") { failed = false; Task { await load() } }
+                                .tertiaryAction().font(.captionText)
+                        }
+                    }
                 }
             } else {
                 OpenUIPlaceholder()
@@ -223,7 +232,7 @@ private struct OpenUIBlock: View {
     private func load() async {
         let key = "\(source.hashValue)-\(events.tasksVersion)"
         if let cached = OpenUICache.get(key) { result = cached; return }
-        guard let api else { return }
+        guard let api else { failed = true; return }
         do {
             let r: OpenUIResult = try await api.post("/openui/render", ["source": source])
             OpenUICache.put(key, r)
@@ -315,7 +324,7 @@ struct OpenUIActionRunner {
             case "OpenTask": context.openSection(.tasks)
             case "OpenCalendar": context.openSection(.schedule)
             default:
-                guard let api else { return "Not connected." }
+                guard let api else { return "Couldn’t reach sudoAI’s backend. Try again in a moment." }
                 var args: [String: JSONValue] = [:]
                 if let id = step.args.taskId { args["taskId"] = .int(id) }
                 if let t = step.args.title { args["title"] = .string(t) }
@@ -326,7 +335,7 @@ struct OpenUIActionRunner {
                     note = r.summary
                     events.tasksChanged()
                 } catch {
-                    return "Couldn't do that: \(error.localizedDescription)"
+                    return "Couldn’t do that. Try again in a moment. (\(error.localizedDescription))"
                 }
             }
         }
@@ -376,10 +385,10 @@ private struct OpenUIButton: View {
                 }
             }
             .disabled(busy || actions.isEmpty)
-            if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
+            if let note { NoteText(note) }
         }
         .confirmationDialog(question ?? "", isPresented: $asking) {
-            Button("Yes") { Task { await go() } }
+            Button(label.isEmpty ? "Confirm" : label) { Task { await go() } }  // names the action, not "Yes"
             Button("Cancel", role: .cancel) {}
         }
     }
@@ -411,17 +420,21 @@ private struct OpenUITaskCard: View {
             Image(systemName: done ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(done ? Theme.success : .secondary)
                 .font(.title3)
+                .accessibilityLabel(done ? "Done" : "Not done")
             VStack(alignment: .leading, spacing: Space.xxs) {
-                Text(task.title).font(.rowTitle).strikethrough(done).lineLimit(2)
+                Text(task.title).font(.rowTitle).strikethrough(done).lineLimit(2).help(task.title)
                 HStack(spacing: Space.sm) {
                     if let due = task.dueAt {
-                        Label(dueText(due), systemImage: "calendar").foregroundStyle(isOverdue(due) ? Theme.danger : .secondary)
+                        // Overdue: red and a different icon, and VoiceOver says it (colour isn't the only signal).
+                        Label(dueText(due), systemImage: isOverdue(due) ? "calendar.badge.exclamationmark" : "calendar")
+                            .foregroundStyle(isOverdue(due) ? Theme.danger : .secondary)
+                            .accessibilityLabel(isOverdue(due) ? "Overdue, due \(dueText(due))" : "Due \(dueText(due))")
                     }
-                    StatusBadge(text: task.priority.label, color: priorityColor)
+                    PriorityBadge(priority: task.priority)
                     if task.timerStartedAt != nil { StatusBadge(text: "Timer on", color: Theme.info, icon: "timer") }
                 }
                 .font(.captionText)
-                if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
+                if let note { NoteText(note) }
             }
             Spacer(minLength: Space.sm)
             if !done && !picture {
@@ -444,21 +457,12 @@ private struct OpenUITaskCard: View {
         .cardBackground()
         .confirmationDialog(confirming?.confirm ?? "", isPresented: Binding(get: { confirming != nil },
                                                                              set: { if !$0 { confirming = nil } })) {
-            Button("Yes") {
+            Button(confirming?.name == "StartTimer" ? "Start Timer" : "Mark as Done") {
                 if let a = confirming {
                     Task { note = await OpenUIActionRunner(api: api, context: context, events: events).run([a]) }
                 }
             }
             Button("Cancel", role: .cancel) {}
-        }
-    }
-
-    private var priorityColor: Color {
-        switch task.priority {
-        case .urgent: Theme.danger
-        case .high: Theme.warning
-        case .medium: Theme.info
-        case .low: Theme.textMuted
         }
     }
 
@@ -478,11 +482,11 @@ private struct OpenUIEventCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.md) {
-            Capsule().fill(EventColor.forTitle(item.title)).frame(width: 4)
+            Capsule().fill(EventColor.forTitle(item.title)).frame(width: Space.xs).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.xxs) {
-                Text(item.title).font(.rowTitle).lineLimit(2)
+                Text(item.title).font(.rowTitle).lineLimit(2).help(item.title)
                 Text(when + (item.location.map { " · \($0)" } ?? ""))
-                    .font(.captionText).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.captionText).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength: Space.sm)
             if !picture {
@@ -526,6 +530,7 @@ private struct OpenUIChecklist: View {
                 Text(title).font(.cardTitle)
                 Spacer()
                 Text("\(ticked.count)/\(items.count)").font(.captionText.monospacedDigit()).foregroundStyle(.secondary)
+                    .accessibilityLabel("\(ticked.count) of \(items.count) done")
             }
             ForEach(Array(items.enumerated()), id: \.offset) { i, item in
                 Button { toggle(i) } label: {
@@ -538,24 +543,30 @@ private struct OpenUIChecklist: View {
                     }
                 }
                 .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(item)
+                .accessibilityValue(ticked.contains(i) ? "Done" : "Not done")
+                .accessibilityAddTraits(.isToggle)
             }
-            if !picture { HStack {
-                Button { asking = true } label: { Label("Add to To-Do List", systemImage: "plus") }
-                    .secondaryAction()
-                    .disabled(remaining.isEmpty)
-                if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
+            if !picture {
+                HStack {
+                    Button { asking = true } label: { Label("Add to To-Do List", systemImage: "plus") }
+                        .secondaryAction()
+                        .disabled(remaining.isEmpty)
+                    if let note { NoteText(note) }
+                }
+                .padding(.top, Space.xs)
             }
-            .padding(.top, Space.xs) }
         }
         .padding(Space.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardBackground()
-        .confirmationDialog("Add \(remaining.count) task\(remaining.count == 1 ? "" : "s") to your To-Do List?",
+        .confirmationDialog(Text("Add ^[\(remaining.count) task](inflect: true) to your To-Do List?"),
                             isPresented: $asking) {
-            Button("Add") { Task { await add() } }
+            Button("Add Tasks") { Task { await add() } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(remaining.prefix(6).joined(separator: "\n") + (remaining.count > 6 ? "\n…" : ""))
+            Text(remaining.prefix(6).joined(separator: "\n") + (remaining.count > 6 ? "\n\(remaining.count - 6) more" : ""))
         }
     }
 
@@ -578,7 +589,7 @@ private struct OpenUIChecklist: View {
                 conversationId: context.conversationId))
             note = r.summary
             events.tasksChanged()
-        } catch { note = "Couldn't add them: \(error.localizedDescription)" }
+        } catch { note = "Couldn’t add the tasks. Try again in a moment. (\(error.localizedDescription))" }
     }
 }
 
@@ -592,7 +603,7 @@ private struct OpenUITable: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             grid
-            ScrollView(.horizontal, showsIndicators: false) { grid }
+            ScrollView(.horizontal) { grid }  // the scroll bar is the cue that more columns are off to the side
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardBackground()
@@ -611,7 +622,7 @@ private struct OpenUITable: View {
                     GridRow {
                         ForEach(Array(columns.enumerated()), id: \.offset) { i, c in
                             Text(i < row.count ? row[i] : "")
-                                .font(c.isNumeric ? .body.monospacedDigit() : .body)
+                                .font(c.isNumeric ? .bodyText.monospacedDigit() : .bodyText)
                                 .fontWeight(i == 0 ? .medium : .regular)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: 240, alignment: c.isNumeric ? .trailing : .leading)
@@ -735,17 +746,19 @@ private struct OpenUIPieChart: View {
                 .chartForegroundStyleScale(domain: labels, range: labels.indices.map { EventColor.series($0) })
                 .chartLegend(.hidden)
                 .frame(width: 130, height: 130)
+                .accessibilityHidden(true)  // the list beside it reads out every part
                 VStack(alignment: .leading, spacing: Space.xs) {
                     ForEach(parts, id: \.n) { p in
                         HStack(spacing: Space.sm) {
-                            Circle().fill(EventColor.series(p.n)).frame(width: 8, height: 8)
-                            Text(p.label).lineLimit(1)
+                            Circle().fill(EventColor.series(p.n)).frame(width: Space.sm, height: Space.sm)
+                            Text(p.label).lineLimit(1).help(p.label)
                             Spacer(minLength: Space.sm)
                             Text(number(p.value)).monospacedDigit()
                             Text(total > 0 ? "\(Int((p.value / total * 100).rounded()))%" : "–")
                                 .monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 36, alignment: .trailing)
                         }
-                        .font(.callout)
+                        .font(.secondaryText)
+                        .accessibilityElement(children: .combine)
                     }
                 }
                 .frame(maxWidth: 280)
@@ -756,5 +769,18 @@ private struct OpenUIPieChart: View {
         .cardBackground()
     }
 
-    private func number(_ v: Double) -> String { v.rounded() == v ? "\(Int(v))" : String(format: "%.1f", v) }
+    private func number(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(0...1))) }
+}
+
+/// The short result under an interactive card's button ("Added 3 tasks", or what went wrong). VoiceOver reads it out
+/// when it appears, since it shows up away from where the button was pressed.
+private struct NoteText: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text).font(.captionText).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .onAppear { AccessibilityNotification.Announcement(text).post() }
+            .onChange(of: text) { AccessibilityNotification.Announcement(text).post() }
+    }
 }

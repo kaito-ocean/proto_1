@@ -32,15 +32,39 @@ final class ChatModel {
     var isThinking = false
     var isStreaming = false
     var error: String?
+    /// Runs the failed action again ("Try Again" in the error banner); nil when it can't simply be repeated.
+    var retry: (@MainActor () -> Void)?
+    /// The chat list has loaded once (until then the list shows a spinner, not "No chats yet").
+    var conversationsLoaded = false
+    /// A chat's messages are loading (the pane shows a spinner, not the "How can I help?" start screen).
+    var loadingMessages = false
     var aiStatus: AIStatus?
     var onDataChanged: (() -> Void)?
 
     private var streamTask: Task<Void, Never>?
     var api: APIClient?
 
+    /// Shows an error banner: what failed and what to do, then the system detail in brackets.
+    private func fail(_ message: String, _ error: Error, retry: (@MainActor () -> Void)? = nil) {
+        self.error = "\(message) (\(error.localizedDescription))"
+        self.retry = retry
+    }
+
+    func clearError() {
+        error = nil
+        retry = nil
+    }
+
     func loadConversations() async {
         guard let api else { return }
-        do { conversations = try await api.get("/conversations") } catch { self.error = error.localizedDescription }
+        do {
+            conversations = try await api.get("/conversations")
+            conversationsLoaded = true
+        } catch {
+            fail("Couldn’t load your chats. Check that sudoAI’s backend is running, then try again.", error) {
+                [weak self] in Task { await self?.loadConversations() }
+            }
+        }
     }
 
     func checkAI() async {
@@ -53,6 +77,8 @@ final class ChatModel {
         messages = []
         actions = []
         guard let id, let api else { return }
+        loadingMessages = true
+        defer { loadingMessages = false }
         do {
             let detail: ConversationDetail = try await api.get("/conversations/\(id)")
             var turn: Int?
@@ -68,7 +94,9 @@ final class ChatModel {
                 return DisplayMessage(id: "\(m.id)", role: m.role, content: m.content, turn: turn, createdAt: m.createdAt)
             }
             actions = detail.actions ?? []
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            fail("Couldn’t open this chat. Try again in a moment.", error) { [weak self] in Task { await self?.select(id) } }
+        }
     }
 
     func newConversation() async {
@@ -76,6 +104,7 @@ final class ChatModel {
         selectedId = nil
         messages = []
         actions = []
+        loadingMessages = false
     }
 
     func rename(_ conv: Conversation, to title: String) async {
@@ -83,7 +112,11 @@ final class ChatModel {
         do {
             let _: Conversation = try await api.patch("/conversations/\(conv.id)", ["title": title])
             await loadConversations()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            fail("Couldn’t rename “\(conv.title)”. Try again in a moment.", error) {
+                [weak self] in Task { await self?.rename(conv, to: title) }
+            }
+        }
     }
 
     func delete(_ conv: Conversation) async {
@@ -92,13 +125,17 @@ final class ChatModel {
             try await api.delete("/conversations/\(conv.id)")
             if selectedId == conv.id { await newConversation() }
             await loadConversations()
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            fail("Couldn’t delete “\(conv.title)”. Try again in a moment.", error) {
+                [weak self] in Task { await self?.delete(conv) }
+            }
+        }
     }
 
     func send(_ text: String) {
         let content = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let api, !content.isEmpty, !isStreaming else { return }
-        error = nil
+        clearError()
         isStreaming = true
         if aiStatus?.idle == true { aiStatus?.idle = nil; aiStatus?.reachable = true; aiStatus?.modelAvailable = true }  // waking up
         streamingText = ""
@@ -131,14 +168,17 @@ final class ChatModel {
                         activity.append((event.label ?? event.name ?? "lookup", event.status != "error"))
                     case "action":
                         if let a = event.action, !actions.contains(where: { $0.id == a.id }) { actions.append(a) }
-                    case "error": error = event.message
+                    case "error":
+                        error = event.message.map { "The reply stopped early. Try asking again. (\($0))" }
+                            ?? "The reply stopped early. Try asking again."
                     default: break
                     }
                 }
             } catch is CancellationError {
             } catch let urlError as URLError where urlError.code == .cancelled {
             } catch {
-                self.error = error.localizedDescription
+                // Not retried automatically: your message may already be saved, and sending it again would repeat it.
+                fail("Couldn’t get a reply. Check that the local AI is running, then send your message again.", error)
             }
             finishStreaming()
         }
@@ -154,6 +194,7 @@ final class ChatModel {
     private func finishStreaming() {
         if !streamingText.isEmpty {
             messages.append(DisplayMessage(id: UUID().uuidString, role: "assistant", content: streamingText, turn: streamingTurn))
+            AccessibilityNotification.Announcement("sudoAI replied").post()  // VoiceOver: the reply is complete
         }
         streamingText = ""
         isStreaming = false
@@ -170,7 +211,11 @@ final class ChatModel {
                                                          [String: String]())
             if let i = actions.firstIndex(where: { $0.id == action.id }) { actions[i] = updated }
             if updated.status == "executed" { onDataChanged?() }
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            fail("Couldn’t \(confirm ? "make" : "cancel") the change “\(action.summary)”. Try again in a moment.", error) {
+                [weak self] in Task { await self?.resolve(action, confirm: confirm) }
+            }
+        }
     }
 
     /// Actions shown after a message: only after the last message of its turn.
@@ -262,7 +307,7 @@ struct ChatView: View {
                 await Poll.wait(15)
             }
         }
-        .alert("Rename conversation", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+        .alert("Rename Chat", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Title", text: $renameText)
             Button("Rename") { if let c = renaming { Task { await model.rename(c, to: renameText) } } }
             Button("Cancel", role: .cancel) {}
@@ -291,19 +336,27 @@ struct ChatView: View {
             SearchField(prompt: "Search chats", text: $search)
                 .padding(.horizontal, Space.md).padding(.top, Space.md).padding(.bottom, Space.xs)
             List {
-                if filtered.isEmpty {
-                    Text(search.isEmpty ? "No chats yet." : "No matching chats.").foregroundStyle(.secondary)
+                if !model.conversationsLoaded && model.conversations.isEmpty {
+                    // Not "No chats yet" before the list has loaded: that must mean there are none.
+                    LoadingState(text: "Loading chats…").listRowSeparator(.hidden).listRowBackground(Color.clear)
+                } else if filtered.isEmpty {
+                    Text(search.isEmpty ? "No chats yet. Your conversations appear here."
+                                        : "No chats match “\(search.trimmingCharacters(in: .whitespaces))”.")
+                        .font(.secondaryText).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(groups, id: \.0) { title, convs in
                     Section(title) {
                         ForEach(convs) { conv in
                             HStack(spacing: Space.sm) {
                                 VStack(alignment: .leading, spacing: Space.xxs) {
-                                    Text(conv.title).lineLimit(1)
-                                    Text(AppTime.time(conv.updatedAt)).font(.caption).foregroundStyle(.secondary)
+                                    Text(conv.title).lineLimit(1).help(conv.title)
+                                    // Date as well as time: in "Previous 7 days" and "Older" a bare time is ambiguous.
+                                    Text(ChatTime.text(conv.updatedAt)).font(.captionText).foregroundStyle(.secondary)
                                 }
                                 Spacer(minLength: 0)
-                                if hovered == conv.id {
+                                // On hover, and on the selected row so it's reachable without a mouse.
+                                if hovered == conv.id || model.selectedId == conv.id {
                                     Menu {
                                         Button("Rename…") { renameText = conv.title; renaming = conv }
                                         Button("Delete…", role: .destructive) { deletingConv = conv }
@@ -318,6 +371,8 @@ struct ChatView: View {
                                 Button("Rename…") { renameText = conv.title; renaming = conv }
                                 Button("Delete…", role: .destructive) { deletingConv = conv }
                             }
+                            .accessibilityAction(named: "Rename") { renameText = conv.title; renaming = conv }
+                            .accessibilityAction(named: "Delete") { deletingConv = conv }
                         }
                     }
                 }
@@ -335,7 +390,10 @@ struct ChatView: View {
 private struct ChatPane: View {
     @Bindable var model: ChatModel
     @State private var draft = ""
+    @State private var hoveredSuggestion: String?
     @FocusState private var inputFocused: Bool
+    /// Widest the conversation and the message box get, so lines stay readable on a wide window.
+    static let chatWidth: CGFloat = 860
 
     var body: some View {
         VStack(spacing: 0) {
@@ -349,31 +407,41 @@ private struct ChatPane: View {
                 Label("The local AI is idle. It starts by itself when you send a message (the first reply takes a few seconds longer).",
                       systemImage: "moon.zzz")
                     .font(.captionText).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding([.horizontal, .top])
+                    .padding([.horizontal, .top], Space.lg)
             } else if let status = model.aiStatus, !status.reachable || !status.modelAvailable {
-                ErrorBanner(message: status.error ?? "AI unavailable") { Task { await model.checkAI() } }
-                    .padding([.horizontal, .top])
+                // Not dismissible: it goes away by itself once the AI is back (checked every 15 s, or now with Try Again).
+                ErrorBanner(message: "Couldn’t reach the local AI. Check that Ollama is running, then try again."
+                                + (status.error.map { " (\($0))" } ?? ""),
+                            onDismiss: nil, onRetry: { Task { await model.checkAI() } })
+                    .padding([.horizontal, .top], Space.lg)
             }
             ScrollViewReader { proxy in
                 ScrollView {
                     // Lazy, so a long chat only builds the messages on screen. The finished messages and the reply
                     // still arriving are separate views: a new word redraws only the live reply.
                     LazyVStack(alignment: .leading, spacing: Space.xl) {
-                        if model.messages.isEmpty && !model.isStreaming { emptyState }
+                        if model.loadingMessages {
+                            LoadingState(text: "Loading chat…")
+                        } else if model.messages.isEmpty && !model.isStreaming {
+                            emptyState
+                        }
                         Transcript(model: model)
                         LiveReply(model: model, proxy: proxy)
                         Color.clear.frame(height: 1).id("bottom")
                     }
                     .padding(.horizontal, Space.xxl).padding(.vertical, Space.xl)
-                    .frame(maxWidth: 860)
+                    .frame(maxWidth: Self.chatWidth)
                     .frame(maxWidth: .infinity)
                 }
                 .onChange(of: model.messages) { proxy.scrollTo("bottom") }
                 .onChange(of: model.actions) { proxy.scrollTo("bottom") }
             }
             if let error = model.error {
-                ErrorBanner(message: error) { model.error = nil }.padding(.horizontal).padding(.bottom, Space.sm)
+                ErrorBanner(message: error, onDismiss: { model.clearError() },
+                            onRetry: model.retry.map { retry in { model.clearError(); retry() } })
+                    .padding(.horizontal, Space.lg).padding(.bottom, Space.sm)
             }
             inputBar
         }
@@ -382,39 +450,46 @@ private struct ChatPane: View {
 
     private var emptyState: some View {
         VStack(spacing: Space.lg) {
-            Image(systemName: "sparkles").font(.system(size: 34)).foregroundStyle(Theme.accent)
+            Image(systemName: "sparkles").font(.system(size: IconSize.empty)).foregroundStyle(Theme.accent)
                 .frame(width: 64, height: 64).background(Theme.accent.opacity(0.12), in: Circle())
+                .accessibilityHidden(true)
             VStack(spacing: Space.sm) {
-                Text("How can I help?").font(.title2.weight(.semibold))
+                Text("How can I help?").font(.pageTitle).accessibilityAddTraits(.isHeader)
                 Text("I can look up your tasks, calendar, courses, notes and habits, and propose changes. Nothing changes until you press Confirm.")
-                    .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
+                    .font(.bodyText).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: Layout.readingWidth)
             }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.md), GridItem(.flexible(), spacing: Space.md)], spacing: Space.md) {
-                suggestion("What's on my plate today?", "sun.max")
+                suggestion("What’s on my plate today?", "sun.max")
                 suggestion("When am I free this week for 2 hours?", "clock")
                 suggestion("I went to the gym and studied for two hours", "flame")
                 suggestion("Summarize my latest notes and make 10 flashcards", "rectangle.stack")
             }
-            .frame(maxWidth: 560)
+            .frame(maxWidth: Layout.readingWidth)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 70)
+        .padding(.top, Space.xxl * 2)
     }
 
     private func suggestion(_ text: String, _ icon: String) -> some View {
         Button { model.send(text) } label: {
             HStack(alignment: .top, spacing: Space.md) {
-                Image(systemName: icon).foregroundStyle(Theme.accent).frame(width: 18)
-                Text(text).multilineTextAlignment(.leading).foregroundStyle(.primary)
+                Image(systemName: icon).foregroundStyle(Theme.accent).frame(width: IconSize.large).accessibilityHidden(true)
+                Text(text).font(.bodyText).multilineTextAlignment(.leading).foregroundStyle(Theme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
             .padding(Space.md)
             .frame(maxWidth: .infinity, minHeight: 58, alignment: .topLeading)
-            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.md))
-            .overlay(RoundedRectangle(cornerRadius: Radius.md).strokeBorder(Theme.line))
-            .contentShape(RoundedRectangle(cornerRadius: Radius.md))
+            .background(hoveredSuggestion == text ? Theme.hover : .clear,
+                        in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+            .insetBackground()
+            .overlay(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).strokeBorder(Theme.border))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
         }
         .buttonStyle(.plain)
+        .onHover { hoveredSuggestion = $0 ? text : (hoveredSuggestion == text ? nil : hoveredSuggestion) }
+        .accessibilityHint("Sends this message")
     }
 
     private var inputBar: some View {
@@ -423,7 +498,7 @@ private struct ChatPane: View {
             inputRow
                 .padding(.horizontal, Space.lg)
                 .padding(.vertical, (BottomBar.height - 1 - inputHeight) / 2)  // one-line box: same height as the other bars
-                .frame(maxWidth: 860)
+                .frame(maxWidth: Self.chatWidth)
                 .frame(maxWidth: .infinity, minHeight: BottomBar.height - 1)
         }
         .background(Theme.background)
@@ -441,21 +516,25 @@ private struct ChatPane: View {
             if model.isStreaming {
                 Button { model.stop() } label: { sendIcon("stop.circle.fill") }
                     .buttonStyle(.borderless).help("Stop generating")
+                    .accessibilityLabel("Stop generating")
             } else {
                 Button(action: send) { sendIcon("arrow.up.circle.fill") }
                     .buttonStyle(.borderless)
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .help("Send (⏎) · new line: ⌥⏎")
+                    .accessibilityLabel("Send message")
+                    .accessibilityHint("Return sends. Option-Return starts a new line.")
             }
         }
-        .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: Radius.lg))
-        .overlay(RoundedRectangle(cornerRadius: Radius.lg).strokeBorder(inputFocused ? Theme.accent.opacity(0.6) : Theme.line))
+        .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
+            .strokeBorder(inputFocused ? Theme.accent.opacity(0.6) : Theme.line))
     }
 
     private func sendIcon(_ name: String) -> some View {
         Image(systemName: name)
             .resizable().scaledToFit()
-            .frame(width: 26, height: 26)
+            .frame(width: IconSize.button, height: IconSize.button)
             .frame(width: 36, height: inputHeight)
     }
 
@@ -471,10 +550,13 @@ private struct ChatPane: View {
 
 private struct AssistantAvatar: View {
     var body: some View {
-        Image(systemName: "sparkles").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.onAccent)
-            .frame(width: 26, height: 26)
-            .background(LinearGradient(colors: [Theme.accent, EventColor.purple], startPoint: .topLeading, endPoint: .bottomTrailing),
+        Image(systemName: "sparkles").font(.system(size: IconSize.regular, weight: .semibold)).foregroundStyle(Theme.onAccent)
+            .frame(width: IconSize.button, height: IconSize.button)
+            // `ai` marks AI-made content; the data palette (EventColor) is only for charts and schedule blocks.
+            .background(LinearGradient(colors: [Theme.accent, Theme.ai], startPoint: .topLeading, endPoint: .bottomTrailing),
                         in: Circle())
+            .accessibilityElement()
+            .accessibilityLabel("sudoAI")  // VoiceOver says who wrote the reply that follows
     }
 }
 
@@ -509,8 +591,9 @@ private struct LiveReply: View {
                         HStack(spacing: Space.sm) {
                             TypingDots()
                             Text(model.isThinking ? "Thinking…" : model.activity.isEmpty ? "Waiting for the model…" : "Working…")
-                                .font(.callout).foregroundStyle(.secondary)
+                                .font(.secondaryText).foregroundStyle(.secondary)
                         }
+                        .accessibilityElement(children: .combine)
                         .padding(.top, Space.xs)
                     } else {
                         ReplyView(text: model.streamingText, streaming: true)
@@ -533,12 +616,16 @@ private struct UserBubble: View {
             HStack {
                 Spacer(minLength: 120)
                 Text(text)
+                    .font(.bodyText)
                     .textSelection(.enabled)
                     .foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, Space.lg).padding(.vertical, Space.sm)
                     .background(Theme.accent, in: RoundedRectangle(cornerRadius: Layout.radius, style: .continuous))
+                    .accessibilityLabel("You: \(text)")
             }
-            if let date { Text(ChatTime.text(date)).font(.caption2).foregroundStyle(.tertiary).padding(.trailing, Space.sm) }
+            if let date {
+                Text(ChatTime.text(date)).font(.smallText).foregroundStyle(Theme.textMuted).padding(.trailing, Space.sm)
+            }
         }
     }
 }
@@ -558,9 +645,8 @@ private struct AssistantBlock: View {
             AssistantAvatar()
             VStack(alignment: .leading, spacing: Space.md) {
                 if let date {
-                    Text(ChatTime.text(date)).font(.caption2).foregroundStyle(.tertiary)
-                        .help(date.formatted(date: .complete, time: .shortened))
-                        .padding(.bottom, -6)
+                    Text(ChatTime.text(date)).font(.smallText).foregroundStyle(Theme.textMuted)
+                        .padding(.bottom, -Space.xs)
                 }
                 if !text.isEmpty {
                     ReplyView(text: text)
@@ -569,8 +655,9 @@ private struct AssistantBlock: View {
                             Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
                         }
                         .buttonStyle(.borderless)
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.captionText).foregroundStyle(.secondary)
                         .focused($copyFocused)
+                        .accessibilityLabel(copied ? "Copied" : "Copy reply")
                     }
                     .opacity(hovering || copied || copyFocused ? 1 : 0.0)  // shown on hover, or when Tab reaches it
                 }
@@ -587,6 +674,7 @@ private struct AssistantBlock: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(ReplyParts.plainText(text), forType: .string)
         copied = true
+        AccessibilityNotification.Announcement("Reply copied").post()
         Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
     }
 }
@@ -599,27 +687,32 @@ private struct FlowChips: View {
         VStack(alignment: .leading, spacing: Space.xs) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, it in
                 Label(it.0, systemImage: it.1 ? "checkmark.circle" : "exclamationmark.circle")
-                    .font(.caption)
-                    .foregroundStyle(it.1 ? Color.secondary : Theme.warning)
+                    .font(.captionText)
+                    .foregroundStyle(it.1 ? Theme.textSecondary : Theme.warning)
                     .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
-                    .background(Color.secondary.opacity(0.1), in: Capsule())
+                    .background(Theme.surfaceSecondary, in: Capsule())
+                    .accessibilityLabel(it.1 ? it.0 : "\(it.0), failed")
             }
         }
     }
 }
 
+/// Three dots that light up in turn while waiting. With Reduce Motion on they stay still (the text beside them says
+/// what's happening).
 private struct TypingDots: View {
     @State private var phase = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: Space.xs) {
             ForEach(0..<3) { i in
-                Circle().fill(Color.secondary).frame(width: 6, height: 6)
-                    .opacity(phase == i ? 1 : 0.3)
+                Circle().fill(Theme.textSecondary).frame(width: 6, height: 6)
+                    .opacity(reduceMotion || phase == i ? 1 : 0.3)
             }
         }
-        .task {
-            while !Task.isCancelled {
+        .accessibilityHidden(true)
+        .task(id: reduceMotion) {
+            while !Task.isCancelled && !reduceMotion {
                 try? await Task.sleep(for: .milliseconds(350))
                 phase = (phase + 1) % 3
             }
@@ -639,31 +732,38 @@ private struct ActionCard: View {
             HStack(alignment: .center, spacing: Space.md) {
                 Image(systemName: icon(action)).font(.title3).foregroundStyle(color(action))
                     .contentTransition(.symbolEffect(.replace))
+                    .accessibilityHidden(true)  // the status line below says the same in words
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    Text(action.summary).fixedSize(horizontal: false, vertical: true)
+                    Text(action.summary).font(.bodyText).fixedSize(horizontal: false, vertical: true)
                         .strikethrough(action.status == "rejected", color: .secondary)
-                    switch action.status {
-                    case "pending": Text(action.destructive ? "Needs your OK · can't be undone" : "Needs your OK")
-                            .font(.caption).foregroundStyle(.secondary)
-                    case "executed": Text("Done").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
-                    case "rejected": Text("Cancelled — nothing was changed").font(.caption).foregroundStyle(.secondary)
-                    default: Text("Failed: \(action.error ?? "unknown error")").font(.caption).foregroundStyle(Theme.danger)
+                    Group {
+                        switch action.status {
+                        case "pending": Text(action.destructive ? "Needs your OK · can’t be undone" : "Needs your OK")
+                                .foregroundStyle(.secondary)
+                        case "executed": Text("Done").fontWeight(.semibold).foregroundStyle(Theme.success)
+                        case "rejected": Text("Cancelled — nothing was changed").foregroundStyle(.secondary)
+                        default:
+                            Text("Couldn’t make this change. Ask again, or make it yourself."
+                                 + (action.error.map { " (\($0))" } ?? ""))
+                                .foregroundStyle(Theme.danger)
+                        }
                     }
+                    .font(.captionText)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 8)
+                Spacer(minLength: Space.sm)
                 if action.status == "pending" {
                     if working { ProgressView().controlSize(.small) }
-                    Button("Cancel") { run(action, false) }.disabled(working)
+                    Button("Cancel") { run(action, false) }.secondaryAction().disabled(working)
                     Button(action.destructive ? "Delete" : "Confirm") { run(action, true) }
                         .primaryAction()
-                        .tint(action.destructive ? Theme.danger : .accentColor)
+                        .tint(action.destructive ? Theme.danger : nil)  // nil: the app's accent, like every primary button
                         .disabled(working)
                 }
             }
             .padding(Space.md)
-            .background(color(action).opacity(0.1), in: RoundedRectangle(cornerRadius: Radius.md))
-            .overlay(RoundedRectangle(cornerRadius: Radius.md).strokeBorder(color(action).opacity(action.status == "pending" ? 0.55 : 0.3)))
-            .animation(.easeInOut(duration: 0.25), value: action.status)
+            .tintedPanel(color(action), radius: Radius.md)
+            .animation(Motion.or(.easeInOut(duration: 0.25)), value: action.status)
         }
     }
 
@@ -672,7 +772,7 @@ private struct ActionCard: View {
         case "executed": Theme.success
         case "failed": Theme.danger
         case "rejected": Theme.textMuted
-        default: a.destructive ? Theme.danger : .accentColor
+        default: a.destructive ? Theme.danger : Theme.accent
         }
     }
 
