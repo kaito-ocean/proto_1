@@ -266,3 +266,25 @@ def test_pie_written_like_a_bar_chart_still_draws(c):
     src = lang.split_reply(lang.tidy_reply(PIE_REPLY))[1][1]
     r = render(c, src)
     assert r["ok"] and r["tree"]["children"][0]["props"]["values"] == [9.5, 3.0]
+
+
+def test_a_forgotten_closing_bracket_loses_nothing(c):
+    """Seen on Telegram (qwen3.5): the BarChart line misses its ")" and has its settings inside the series list."""
+    src = ('root = Stack([tasks_chart, time_chart])\n\n'
+           'tasks_chart = BarChart(["Mon", "Tue"], [Series("Tasks done", [2, 3]), "grouped", "Day", "Tasks"]\n'
+           'time_chart = PieChart(["Calendar"], [67.0], "Hours by category")')
+    r = render(c, src)
+    assert r["ok"] and not r["errors"]
+    bar, pie = r["tree"]["children"]
+    assert bar["props"]["series"] == [{"name": "Tasks done", "values": [2.0, 3.0]}]
+    assert (bar["props"]["variant"], bar["props"]["xLabel"], bar["props"]["yLabel"]) == ("grouped", "Day", "Tasks")
+    assert pie["type"] == "PieChart"
+    # a call wrapped over lines with named arguments is still one statement
+    ok = render(c, 'root = Stack([t])\nt = TextContent(\n  text="Hi",\n  size="large")')
+    assert ok["ok"] and ok["tree"]["children"][0]["props"] == {"text": "Hi", "size": "large"}
+
+
+def test_email_named_calendars_are_labelled_calendar():
+    from app.ai.tools import _by_category
+    assert _by_category({"someone@example.com": 60, "work@example.org": 30, "workout": 45}) == \
+        {"Calendar": 90, "workout": 45}

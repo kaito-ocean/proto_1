@@ -175,3 +175,14 @@ def test_with_a_picture_the_text_skips_charts_and_tables(c):
     only_charts = 'Here:\n```openui-lang\nroot = Stack([TextContent("Week", "large"), BarChart(["Mon"], [1])])\n```'
     with SessionLocal() as db:
         assert ou_text.for_telegram(db, only_charts, picture=True)[0] == "Here:"
+
+
+def test_a_broken_chart_block_still_gets_the_real_charts(c):
+    llm = c.app.state.llm
+    llm.script = [[("get_weekly_report", {})],
+                  'Here:\n```openui-lang\nroot = Stack([x])\nx = BarChart(["Mon"], [Series("A", ["oops"])])\n```']
+    conv = c.post("/api/conversations", json={}).json()
+    with c.stream("POST", f"/api/conversations/{conv['id']}/messages", json={"content": "chart of my week"}) as r:
+        "".join(r.iter_text())
+    saved = c.get(f"/api/conversations/{conv['id']}").json()["messages"][-1]["content"]
+    assert saved.count("```openui-lang") == 2 and "Tasks done" in saved

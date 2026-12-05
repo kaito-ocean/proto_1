@@ -681,12 +681,22 @@ async def get_weekly_report(ctx: ToolContext, a: WeekArgs) -> dict:
         "tasks_overdue": r.tasks_overdue_now, "assignments_completed": r.assignments_completed,
         "habit_completion": f"{round(r.habit_completion_rate * 100)}%", "most_consistent_habit": r.best_habit,
         "habit_needing_attention": r.habit_to_focus_on,
-        "hours_scheduled_by_category": {k: round(v / 60, 1) for k, v in r.minutes_by_category.items()},
+        "hours_scheduled_by_category": {k: round(v / 60, 1) for k, v in _by_category(r.minutes_by_category).items()},
         "per_day": [{"day": d.day.strftime("%a"), "tasks_done": d.tasks_completed,
                      "habits": f"{d.habits_done}/{d.habits_total}"} for d in r.days],
     }
     if _ui(ctx):
         out["show_as"] = _week_charts(r)
+    return out
+
+
+def _by_category(minutes: dict[str, float]) -> dict[str, float]:
+    """Calendar time by category, with Google calendars named after an email address shown as "Calendar"
+    (an address is neither a useful label nor something to put in a chart or a Telegram picture)."""
+    out: dict[str, float] = {}
+    for k, v in minutes.items():
+        label = "Calendar" if "@" in (k or "") else (k or "Other")
+        out[label] = out.get(label, 0) + v
     return out
 
 
@@ -696,7 +706,7 @@ def _week_charts(r) -> str:
     days = ", ".join(q(d.day.strftime("%a")) for d in r.days)
     done = ", ".join(str(d.tasks_completed) for d in r.days)
     lines = [f"tasks = BarChart([{days}], [Series(\"Tasks done\", [{done}])], \"grouped\", \"Day\", \"Tasks\")"]
-    cats = {k: round(v / 60, 1) for k, v in r.minutes_by_category.items() if v > 0}
+    cats = {k: round(v / 60, 1) for k, v in _by_category(r.minutes_by_category).items() if v > 0}
     if cats:
         lines.append(f"time = PieChart([{', '.join(q(k) for k in cats)}], [{', '.join(str(v) for v in cats.values())}], "
                      "\"Hours by category\")")

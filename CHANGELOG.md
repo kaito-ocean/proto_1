@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — Fix: Telegram chart missing after a model slip
+- A chart reply with one forgotten ")" lost every chart in the block (the next line was read as part of the broken
+  one), so Telegram got no picture. A new `name = …` line now ends the statement before it and closes what was
+  left open; chart settings written inside the series list ("grouped", axis titles) are picked up.
+- The "add the real charts" safety net now also steps in when the reply's block doesn't actually draw a chart.
+- Google calendars named after an email address show as "Calendar" in weekly numbers and charts.
+
 ## Unreleased — Telegram: real charts when you ask for one
 - "Show me a chart of my week" got a text table and no picture: the model ignored the ready-made charts. Now, when
   you ask for a chart (chart, graph, picture, donut…) and a look-up had real charts ready but the reply has none,

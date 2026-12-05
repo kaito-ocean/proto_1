@@ -64,6 +64,21 @@ def charts_block(chunks: list[str]) -> str:
     return openui_lang.block(f"root = Stack([{', '.join(names)}])\n" + "\n".join(lines))
 
 
+CHART_TYPES = {"BarChart", "LineChart", "PieChart"}
+
+
+def _draws_chart(db, text: str) -> bool:
+    """Whether the reply has a UI block that really draws a chart (a block the model broke doesn't count)."""
+    def has(n: dict) -> bool:
+        return n.get("type") in CHART_TYPES or any(has(c) for c in n.get("children") or [])
+    for kind, src in openui_lang.split_reply(text):
+        if kind == "ui":
+            r = openui_library.render(db, src)
+            if r["ok"] and has(r["tree"]):
+                return True
+    return False
+
+
 def needs_nudge(text: str, proposed_any: bool) -> bool:
     # "I've created a checklist" (an interactive reply) is not a claimed data change.
     text = _UI_WORDS.sub("", _UI_BLOCK.sub("", text))
@@ -252,7 +267,7 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
         ctx = ToolContext(db=db, tz=tz, notion=notion_client, gcal=gcal, gsync=gsync, principal=principal)
         proposed: dict[str, int] = {}  # dedupe identical proposals within one turn
         ready_charts: list[str] = []  # OpenUI lines tools offered ("show_as"), added if a chart was asked for
-        drew_ui = False
+        turn_text: list[str] = []
         last_text_id = None
         wrote_text = False  # separates text from different rounds with a blank line
         nudged = False
@@ -276,7 +291,7 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
             finally:
                 content = openui_lang.tidy_reply("".join(text))
                 wrote_text = wrote_text or bool(content.strip())
-                drew_ui = drew_ui or "```openui" in content
+                turn_text.append(content)
                 if content or calls:
                     msg = Message(conversation_id=conv_id, role="assistant", content=content,
                                   tool_calls=[{"function": c["function"]} for c in calls] or None)
@@ -371,7 +386,7 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
             db.add(Message(conversation_id=conv_id, role="assistant", content=note))
             yield {"type": "delta", "content": note}
 
-        if ready_charts and not drew_ui and openui_library.enabled_for(principal):
+        if ready_charts and openui_library.enabled_for(principal) and not _draws_chart(db, "\n".join(turn_text)):
             asked = db.get(Message, user_msg_id)
             if asked is not None and ASKS_FOR_CHART.search(asked.content.split(NOTE_PREFIX)[0]):
                 # Asked for a chart, the tools had one ready, but the model wrote text: add the real charts.

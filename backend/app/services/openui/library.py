@@ -376,6 +376,15 @@ class _Resolver:
         raw = self.deref(p["series"], path)
         if isinstance(raw, list) and raw and not isinstance(self.deref(raw[0], path), (Call, dict)):
             raw = [{"category": "Value", "values": raw}]  # one plain list of numbers
+        elif isinstance(raw, list):
+            # The settings put inside the list by mistake: [Series(…), "grouped", "Day", "Tasks"].
+            extra = [self.deref(x, path) for x in raw if isinstance(self.deref(x, path), str)]
+            raw = [x for x in raw if not isinstance(self.deref(x, path), str)]
+            keys = ["variant", "xLabel", "yLabel"] if kind == "BarChart" else ["xLabel", "yLabel"]
+            if extra and kind == "BarChart" and extra[0] not in ("grouped", "stacked"):
+                keys = keys[1:]
+            for k, v in zip(keys, extra):
+                p.setdefault(k, v)
         if not isinstance(raw, list) or not raw:
             raise OpenUIError(f"{path}: series must be a list of Series(...)")
         series = []

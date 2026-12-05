@@ -225,20 +225,39 @@ def _unescape(s: str) -> str:
     return re.sub(r'\\(.)', lambda m: {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)), s)
 
 
+STATEMENT_START = re.compile(r"^\s*[A-Za-z_][A-Za-z0-9_]*\s*=(?!=)")
+CLOSE = {"(": ")", "[": "]", "{": "}"}
+
+
+def _open_brackets(text: str) -> list[str]:
+    stack: list[str] = []
+    for kind, val in _tokens(text):
+        if kind != "punct":
+            continue
+        if val in CLOSE:
+            stack.append(val)
+        elif val in ")]}" and stack and CLOSE[stack[-1]] == val:
+            stack.pop()
+    return stack
+
+
 def _logical_lines(source: str):
     """One statement per line, but a statement whose brackets are still open continues on the next line
-    (models sometimes wrap long arrays)."""
+    (models sometimes wrap long arrays). If a new `name = …` line starts while brackets are still open, the model
+    forgot a closing bracket: the open ones are closed so neither statement is lost."""
     buf, start = "", 0
     for n, raw in enumerate(source.splitlines(), 1):
+        if buf and STATEMENT_START.match(raw) and not buf.rstrip().endswith((",", "(", "[", "{")):
+            yield start, buf.strip() + "".join(CLOSE[b] for b in reversed(_open_brackets(buf)))
+            buf = ""
         if not buf:
             start = n
         buf += (" " if buf else "") + raw.strip()
-        depth_total = sum(_bracket_delta(t) for t in _tokens(buf))
-        if depth_total <= 0:
+        if not _open_brackets(buf) and sum(_bracket_delta(t) for t in _tokens(buf)) <= 0:
             yield start, buf.strip()
             buf = ""
     if buf.strip():
-        yield start, buf.strip()
+        yield start, buf.strip() + "".join(CLOSE[b] for b in reversed(_open_brackets(buf)))
 
 
 def _bracket_delta(tok: tuple[str, str]) -> int:
