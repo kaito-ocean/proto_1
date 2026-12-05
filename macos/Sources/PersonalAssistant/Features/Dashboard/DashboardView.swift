@@ -269,41 +269,29 @@ struct DashboardView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .help("From your calendar's free time and the suggested next task")
             }
-            let upcoming = items.filter { $0.endAt > .now && $0.allDay != true }
-            let earlier = items.count - upcoming.count
+            // Every timed event today: what's left first (the next one with a countdown), then what's done, dimmed.
+            let timed = items.filter { $0.allDay != true }
+            let upcoming = timed.filter { $0.endAt > .now }
+            let earlier = timed.filter { $0.endAt <= .now }
             if items.isEmpty {
                 CardEmpty(icon: "sun.max", text: "Nothing scheduled today.")
-            } else if upcoming.isEmpty {
-                CardEmpty(icon: "moon.stars", text: "That's everything for today.")
             } else {
                 VStack(alignment: .leading, spacing: Space.sm) {
-                    ForEach(upcoming.prefix(4)) { item in
-                        HStack(spacing: 10) {
-                            RoundedRectangle(cornerRadius: 2).fill(itemColor(item)).frame(width: 4, height: 30)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(item.title).lineLimit(1)
-                                Text("\(AppTime.time(item.startAt)) – \(AppTime.time(item.endAt))"
-                                     + " · \(hours(max(0, Int(item.endAt.timeIntervalSince(item.startAt) / 60))))"
-                                     + (item.location.map { " · \($0)" } ?? ""))
-                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                            Spacer()
-                            if !item.conflictsWith.isEmpty {
-                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
-                                    .help("Overlaps another item")
-                            }
-                            if item.startAt <= .now {
-                                Text("Now").font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
-                            } else if item.id == upcoming.first?.id {
-                                Text(countdown(item.startAt)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                            }
-                        }
+                    if upcoming.isEmpty {
+                        Label("That's everything for today.", systemImage: "moon.stars")
+                            .font(.secondaryText).foregroundStyle(.secondary)
+                    }
+                    ForEach(upcoming.prefix(8)) { item in eventRow(item, next: item.id == upcoming.first?.id) }
+                    if upcoming.count > 8 {
+                        Text("\(upcoming.count - 8) more later today").font(.caption).foregroundStyle(.secondary)
+                    }
+                    if !earlier.isEmpty {
+                        Overline("Earlier today").padding(.top, Space.xs)
+                        ForEach(earlier.suffix(6)) { item in eventRow(item, next: false).opacity(0.55) }
                     }
                 }
             }
             HStack {
-                if earlier > 0 { Text("\(earlier) earlier today").font(.caption).foregroundStyle(.secondary) }
-                if upcoming.count > 4 { Text("· \(upcoming.count - 4) more").font(.caption).foregroundStyle(.secondary) }
                 Spacer()
                 if freeLeft > 0 {
                     Label("\(hours(freeLeft)) free left", systemImage: "circle.fill").font(.caption).foregroundStyle(Theme.success)
@@ -606,6 +594,32 @@ struct DashboardView: View {
         Text("\(hours(t.busyMinutes)) scheduled · \(hours(t.freeMinutes)) free today")
             .font(.captionText.monospacedDigit()).foregroundStyle(.secondary)
             .help("All of today's calendar, including what's already past. Hover the bar to see each block.")
+    }
+
+    /// One event in the Today list: colour bar, title, time and length; "Now" or the countdown on the right.
+    private func eventRow(_ item: ScheduleItem, next: Bool) -> some View {
+        HStack(spacing: 10) {
+            RoundedRectangle(cornerRadius: 2).fill(itemColor(item)).frame(width: 4, height: 30)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.title).lineLimit(1)
+                Text("\(AppTime.time(item.startAt)) – \(AppTime.time(item.endAt))"
+                     + " · \(hours(max(0, Int(item.endAt.timeIntervalSince(item.startAt) / 60))))"
+                     + (item.location.map { " · \($0)" } ?? ""))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+            if !item.conflictsWith.isEmpty && item.endAt > .now {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
+                    .help("Overlaps another item")
+            }
+            if item.endAt <= .now {
+                Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary).help("Done")
+            } else if item.startAt <= .now {
+                Text("Now").font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
+            } else if next {
+                Text(countdown(item.startAt)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
     }
 
     /// "in 42 min" / "in 1h 8m" / "at 9:00 PM" for the next event's row.

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — Today card: the whole day
+- **Today** lists every timed event of the day: what's left first (the next one with its countdown), then
+  "Earlier today", dimmed with a tick, instead of an "N earlier today" count. Up to 8 upcoming and 6 earlier.
+
 ## Unreleased — Dashboard redesign, phase 6: productivity analytics
 - **Your productivity** section with a **7 / 30 / 90 days** switch (remembered):
   - **Focus time**: timer time per day (tasks and habits), with the previous period only when it's fully known.
