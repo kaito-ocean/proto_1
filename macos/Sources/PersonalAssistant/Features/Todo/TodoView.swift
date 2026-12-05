@@ -9,19 +9,29 @@ struct TodoView: View {
     @State private var deletingProject: TodoProject?
 
     var body: some View {
-        HStack(spacing: 0) {
-            TodoNavigation(store: store, editProject: { editingProject = $0 }, deleteProject: { deletingProject = $0 })
-                .frame(width: 216)
-                .background(Theme.background)
-            Rectangle().fill(Theme.line).frame(width: 1)
-            TodoWorkspace(store: store)
-                .frame(minWidth: 420, maxWidth: .infinity)
-            if let task = store.selected {
-                Rectangle().fill(Theme.line).frame(width: 1)
-                TodoInspector(store: store, task: task)
-                    .id(task.id)
-                    .frame(width: 340)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+        // Three panes when the window is wide enough. When it isn't (a small screen, half a screen, or the
+        // Reminders panel open), the navigation column steps aside while a task is open and the details panel
+        // narrows, so nothing is cut off at the window's edge.
+        GeometryReader { geo in
+            let detailsOpen = store.selected != nil
+            let detailsWidth: CGFloat = geo.size.width >= 1000 ? 340 : 300
+            let showNavigation = !detailsOpen || geo.size.width >= 216 + 1 + 420 + 1 + detailsWidth
+            HStack(spacing: 0) {
+                if showNavigation {
+                    TodoNavigation(store: store, editProject: { editingProject = $0 }, deleteProject: { deletingProject = $0 })
+                        .frame(width: 216)
+                        .background(Theme.background)
+                    Rectangle().fill(Theme.line).frame(width: 1)
+                }
+                TodoWorkspace(store: store)
+                    .frame(minWidth: 0, maxWidth: .infinity)
+                if let task = store.selected {
+                    Rectangle().fill(Theme.line).frame(width: 1)
+                    TodoInspector(store: store, task: task)
+                        .id(task.id)
+                        .frame(width: detailsWidth)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
             }
         }
         .animation(.snappy(duration: 0.25), value: store.selectedId)

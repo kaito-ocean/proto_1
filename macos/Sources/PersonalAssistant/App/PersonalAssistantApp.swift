@@ -4,6 +4,7 @@ import SwiftUI
 struct PersonalAssistantApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @AppStorage("appearance") private var appearance = Appearance.dark.rawValue
+    @AppStorage("remindersPanelOpen") private var remindersOpen = false
 
     var body: some Scene {
         WindowGroup("sudoAI", id: "main") {
@@ -13,10 +14,21 @@ struct PersonalAssistantApp: App {
                 .environment(delegate.habitTimer)
                 .modifier(AppTimeEnvironment(version: delegate.events.timeVersion))
                 .modifier(StyleEnvironment(appearance: appearance))
-                .frame(minWidth: 960, minHeight: 620)
+                // With the Reminders panel open the window needs room for it too, or every page with its own
+                // sidebar (To-Do, Chat, Notes, School, Users) is squeezed and clipped.
+                .frame(minWidth: remindersOpen ? 1240 : 960, minHeight: 620)
         }
         .defaultSize(width: 1240, height: 800)
         .commands { AppCommands() }
+        // The standard Settings window (app menu › Settings…, ⌘,), like every Mac app.
+        Settings {
+            SettingsWindow()
+                .environment(delegate.backend)
+                .environment(delegate.events)
+                .environment(delegate.habitTimer)
+                .modifier(AppTimeEnvironment(version: delegate.events.timeVersion))
+                .modifier(StyleEnvironment(appearance: appearance))
+        }
         // Menu bar icon: the assistant keeps working when the window is closed (Settings → Daily Assistant).
         MenuBarExtra {
             MenuBarContent()
@@ -351,4 +363,21 @@ enum GoogleSecrets {
 
 extension EnvironmentValues {
     @Entry var api: APIClient? = nil
+}
+
+/// The Settings window's content: the same pages as before, once the backend is ready.
+private struct SettingsWindow: View {
+    @Environment(BackendManager.self) private var backend
+
+    var body: some View {
+        Group {
+            if case .ready = backend.state, let api = backend.api {
+                SettingsView().environment(\.api, api)
+            } else {
+                LoadingState(text: "Starting…")
+            }
+        }
+        .frame(minWidth: 760, idealWidth: 900, maxWidth: .infinity, minHeight: 520, idealHeight: 660, maxHeight: .infinity)
+        .background(Theme.background)
+    }
 }

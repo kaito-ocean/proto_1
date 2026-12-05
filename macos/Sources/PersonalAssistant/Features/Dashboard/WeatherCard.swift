@@ -47,25 +47,21 @@ struct WeatherCard: View {
     @ViewBuilder private func content(_ r: WeatherReport, _ c: WeatherReport.Current) -> some View {
         ForEach(r.alerts ?? [], id: \.self) { alertBanner($0) }
 
-        // Now + the next hours, side by side; the hours spread across the full width.
-        HStack(alignment: .center, spacing: 20) {
-            HStack(alignment: .center, spacing: Space.md) {
-                Image(systemName: c.symbol).symbolRenderingMode(.multicolor).font(.system(size: 46))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(c.temp)°").font(.system(size: 42, weight: .semibold)).monospacedDigit()
-                    Text("Feels \(c.feels)° · \(c.condition)").font(.callout).foregroundStyle(.secondary)
-                }
+        // Now + the next hours side by side when there's room; in a narrow card the hours go below, and in a very
+        // narrow one only the next six, so each hour keeps a readable width.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: Space.lg) {
+                now(c).frame(width: 210, alignment: .leading)
+                hours(r, perRow: 12)
             }
-            .frame(width: 210, alignment: .leading)
-            VStack(spacing: 10) {
-                hourRow(Array((r.hourly ?? []).prefix(12)))
-                if expanded, (r.hourly ?? []).count > 12 {
-                    Divider()
-                    hourRow(Array((r.hourly ?? []).dropFirst(12).prefix(12)))
-                }
+            VStack(alignment: .leading, spacing: Space.md) {
+                now(c)
+                hours(r, perRow: 12)
             }
-            .padding(.vertical, 10).padding(.horizontal, Space.sm)
-            .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: Layout.smallRadius))
+            VStack(alignment: .leading, spacing: Space.md) {
+                now(c)
+                hours(r, perRow: 6)
+            }
         }
         HStack(spacing: 14) {
             fact("thermometer.high", c.high.map { "High \($0)°" })
@@ -192,6 +188,29 @@ struct WeatherCard: View {
         .help(a.headline ?? "")
     }
 
+    private func now(_ c: WeatherReport.Current) -> some View {
+        HStack(alignment: .center, spacing: Space.md) {
+            Image(systemName: c.symbol).symbolRenderingMode(.multicolor).font(.system(size: 46))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(c.temp)°").font(.system(size: 42, weight: .semibold)).monospacedDigit()
+                Text("Feels \(c.feels)° · \(c.condition)").font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func hours(_ r: WeatherReport, perRow: Int) -> some View {
+        let all = r.hourly ?? []
+        return VStack(spacing: Space.sm) {
+            hourRow(Array(all.prefix(perRow)))
+            if expanded, all.count > perRow {
+                Divider()
+                hourRow(Array(all.dropFirst(perRow).prefix(perRow)))
+            }
+        }
+        .padding(.vertical, Space.sm).padding(.horizontal, Space.sm)
+        .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: Layout.smallRadius))
+    }
+
     private func hourRow(_ hours: [WeatherReport.HourF]) -> some View {
         HStack(spacing: 0) {
             ForEach(hours, id: \.self) { h in
@@ -205,7 +224,7 @@ struct WeatherCard: View {
                     }
                     .font(.caption2.monospacedDigit()).frame(height: 12)
                 }
-                .frame(maxWidth: .infinity)
+                .frame(minWidth: 40, maxWidth: .infinity)  // narrower than this and the numbers collide
             }
         }
     }

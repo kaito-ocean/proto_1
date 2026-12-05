@@ -46,12 +46,20 @@ struct SettingsView: View {
                             .padding(.horizontal, Space.sm)
                             .padding(.top, title == Page.groups.first?.0 ? Space.xs : Space.md)
                             .padding(.bottom, Space.xxs)
+                            .accessibilityAddTraits(.isHeader)
                         ForEach(pages) { p in
                             SidebarRow(title: p.rawValue, icon: p.icon, selected: page == p) { page = p }
                         }
                     }
                 }
                 .padding(.horizontal, 10).padding(.vertical, Space.sm)
+                .focusable()  // Tab to the list, then ↑/↓ moves between pages
+                .onMoveCommand { direction in
+                    let all = Page.groups.flatMap(\.1)
+                    guard let i = all.firstIndex(of: page) else { return }
+                    if direction == .up, i > 0 { page = all[i - 1] }
+                    if direction == .down, i < all.count - 1 { page = all[i + 1] }
+                }
             }
             .frame(minWidth: 200, idealWidth: 220, maxWidth: 260)
 

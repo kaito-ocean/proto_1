@@ -106,11 +106,12 @@ struct MainView: View {
     @Environment(DataEvents.self) private var events
     @Environment(HabitTimerStore.self) private var habitTimer
     @State private var selection: SidebarItem? = SidebarItem(rawValue: UserDefaults.standard.string(forKey: "lastSection") ?? "")
-        .flatMap { $0 == .school ? .academics : $0 } ?? .dashboard  // reopen where you left off
+        .flatMap { $0 == .school ? .academics : $0 == .settings ? nil : $0 } ?? .dashboard  // reopen where you left off
     @State private var showQuickAdd = false
     @State private var agentApprovals = 0  // approvals waiting for you (badge on "Agent")
     @State private var selectedNote: Int?
     @AppStorage("remindersPanelOpen") private var remindersOpen = false
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         NavigationSplitView {
@@ -124,6 +125,7 @@ struct MainView: View {
                             .padding(.horizontal, Space.sm)
                             .padding(.top, title == SidebarItem.groups.first?.0 ? Space.xs : Space.md)
                             .padding(.bottom, Space.xxs)
+                            .accessibilityAddTraits(.isHeader)
                         ForEach(items) { item in
                             SidebarRow(title: item.title, icon: item.icon, selected: selection == item,
                                        badge: item == .agent ? agentApprovals : 0) { selection = item }
@@ -132,6 +134,9 @@ struct MainView: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, Space.xs)
+                // Like a system sidebar: Tab to it, then ↑/↓ moves between pages.
+                .focusable()
+                .onMoveCommand(perform: moveSelection)
                 Spacer(minLength: 0)
             }
             .frame(maxHeight: .infinity, alignment: .top)
@@ -140,13 +145,12 @@ struct MainView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 // Pinned below the list so it always sits at the bottom of the sidebar.
                 BottomBarButton(title: SidebarItem.settings.title, icon: SidebarItem.settings.icon,
-                                selected: selection == .settings,
-                                help: "Settings (⌘,)", background: Theme.sidebar) { selection = .settings }
+                                help: "Settings (⌘,)", background: Theme.sidebar) { openSettings() }
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210)
         } detail: {
             detail
-                .environment(\.openUI, OpenUIContext(openSection: { selection = $0 }))
+                .environment(\.openUI, OpenUIContext(openSection: show))
                 // minHeight 0: a page can never make the window's content taller than the window (that centred the
                 // whole split view and hid the sidebar rows and page headers).
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
@@ -177,10 +181,10 @@ struct MainView: View {
                 }
         }
         .onChange(of: selection) { UserDefaults.standard.set(selection?.rawValue, forKey: "lastSection") }
-        .focusedSceneValue(\.appNavigation, AppNavigation(go: { selection = $0 }, createNew: { showQuickAdd = true },
+        .focusedSceneValue(\.appNavigation, AppNavigation(go: show, createNew: { showQuickAdd = true },
                                                            toggleReminders: { remindersOpen.toggle() }))
         .inspector(isPresented: $remindersOpen) {
-            ReminderPanel(isOpen: remindersOpen, open: { selection = $0 }, close: { remindersOpen = false })
+            ReminderPanel(isOpen: remindersOpen, open: show, close: { remindersOpen = false })
                 .inspectorColumnWidth(min: 280, ideal: 340, max: 520)
         }
         .sheet(item: Binding(get: { habitTimer.recording }, set: { habitTimer.recording = $0 })) { s in RecordSessionSheet(session: s) }
@@ -206,10 +210,25 @@ struct MainView: View {
         }
     }
 
+    private func moveSelection(_ direction: MoveCommandDirection) {
+        let pages = AppCommands.pages
+        guard let i = pages.firstIndex(of: selection ?? .dashboard) else { return }
+        switch direction {
+        case .up where i > 0: selection = pages[i - 1]
+        case .down where i < pages.count - 1: selection = pages[i + 1]
+        default: break
+        }
+    }
+
+    /// Go to a page; Settings opens the Settings window instead.
+    private func show(_ item: SidebarItem) {
+        if item == .settings { openSettings() } else { selection = item }
+    }
+
     @ViewBuilder private var detail: some View {
         switch selection ?? .dashboard {
-        case .dashboard: DashboardView(openSection: { selection = $0 })
-        case .assistant: ChatView(openSection: { selection = $0 })
+        case .dashboard: DashboardView(openSection: show)
+        case .assistant: ChatView(openSection: show)
         case .agent: AgentView()
         case .tasks: TodoView()
         case .settings: SettingsView()
