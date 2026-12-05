@@ -17,10 +17,10 @@ struct DayTimeline: View {
             GeometryReader { geo in
                 let w = geo.size.width
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: Radius.sm).fill(Color.secondary.opacity(0.12))
+                    RoundedRectangle(cornerRadius: Radius.sm, style: .continuous).fill(Theme.textMuted.opacity(0.18))
                     ForEach(Array(free.enumerated()), id: \.offset) { _, f in
                         if let a = f.start, let b = f.end {
-                            segment(a, b, w).fill(Theme.success.opacity(0.28))
+                            segment(a, b, w).fill(EventColor.green.opacity(0.28))  // free time: green in every graph
                         }
                     }
                     ForEach(items.filter { $0.allDay != true }) { item in
@@ -29,7 +29,7 @@ struct DayTimeline: View {
                             .help("\(item.title) · \(AppTime.time(item.startAt))–\(AppTime.time(item.endAt))")
                     }
                     if .now > start && .now < end {
-                        Rectangle().fill(Theme.danger).frame(width: 2, height: geo.size.height + 6)
+                        Rectangle().fill(Theme.accent).frame(width: 2, height: geo.size.height + 6)  // now (not a problem: no red)
                             .offset(x: x(.now, w) - 1, y: 0)
                     }
                 }
@@ -37,7 +37,7 @@ struct DayTimeline: View {
             .frame(height: 22)
             HStack {
                 ForEach([0, 6, 12, 18, 24], id: \.self) { h in
-                    Text(label(h)).font(.caption2).foregroundStyle(.secondary)
+                    Text(label(h)).font(.smallText).foregroundStyle(.secondary)
                     if h != 24 { Spacer() }
                 }
             }
@@ -51,7 +51,7 @@ struct DayTimeline: View {
 
     private func segment(_ a: Date, _ b: Date, _ w: CGFloat) -> some Shape {
         let x0 = x(a, w), x1 = x(b, w)
-        return RoundedRectangle(cornerRadius: Radius.xs).path(in: CGRect(x: x0, y: 0, width: max(2, x1 - x0), height: 22))
+        return RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).path(in: CGRect(x: x0, y: 0, width: max(2, x1 - x0), height: 22))
     }
 
     private func color(_ item: ScheduleItem) -> Color {
@@ -79,12 +79,12 @@ struct DonutChart: View {
                 Chart(slices) { s in
                     SectorMark(angle: .value("Value", s.value), innerRadius: .ratio(0.62), angularInset: 1.5)
                         .foregroundStyle(s.color)
-                        .cornerRadius(3)
+                        .cornerRadius(Radius.xs)
                 }
                 .chartLegend(.hidden)
                 VStack(spacing: 0) {
-                    Text(center).font(.title3.weight(.semibold)).monospacedDigit()
-                    Text(centerLabel).font(.caption2).foregroundStyle(.secondary)
+                    Text(center).font(.metricSmall)
+                    Text(centerLabel).font(.smallText).foregroundStyle(.secondary)
                 }
             }
             .frame(width: 112, height: 112)
@@ -98,9 +98,9 @@ struct DonutChart: View {
                 ForEach(slices) { s in
                     HStack(spacing: Space.sm) {
                         Circle().fill(s.color).frame(width: 8, height: 8)
-                        Text(s.label).font(.caption).lineLimit(1)
-                        Spacer(minLength: 4)
-                        Text(format(s.value)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        Text(s.label).font(.captionText).lineLimit(1)
+                        Spacer(minLength: Space.xs)
+                        Text(format(s.value)).font(.captionText.monospacedDigit()).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -129,32 +129,32 @@ struct HabitHeatmap: View {
             HStack(spacing: gap) {
                 Text("").frame(width: 44)
                 ForEach(0..<7, id: \.self) { i in
-                    Text(names[i]).font(.caption2).foregroundStyle(.secondary).frame(width: cell)
+                    Text(names[i]).font(.smallText).foregroundStyle(.secondary).frame(width: cell)
                 }
             }
             ForEach(0..<weeks, id: \.self) { w in
                 let start = cal.date(byAdding: .weekOfYear, value: -w, to: thisWeek)!
                 HStack(spacing: gap) {
                     Text(w == 0 ? "This wk" : AppTime.style(.dateTime.month(.abbreviated).day()).format(start))
-                        .font(.caption2).foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+                        .font(.smallText).foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
                     ForEach(0..<7, id: \.self) { d in
                         let day = cal.date(byAdding: .day, value: d, to: start)!
                         let c = byDay[DayString.from(day)]
-                        RoundedRectangle(cornerRadius: Radius.xs)
+                        RoundedRectangle(cornerRadius: Radius.xs, style: .continuous)
                             .fill(day > today ? Color.clear : fill(c))
-                            .overlay(cal.isDateInToday(day) ? RoundedRectangle(cornerRadius: Radius.xs).strokeBorder(.primary.opacity(0.6)) : nil)
+                            .overlay(cal.isDateInToday(day) ? RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).strokeBorder(.primary.opacity(0.6)) : nil)
                             .frame(width: cell, height: cell)
                             .help(day > today ? "" : "\(AppTime.date(day, year: false, weekday: true)): \(c?.completed ?? 0) of \(c?.total ?? 0) habits")
                     }
                 }
             }
             if showLegend { HStack(spacing: Space.xs) {
-                Text("Less").font(.caption2).foregroundStyle(.secondary)
+                Text("Less").font(.smallText).foregroundStyle(.secondary)
                 ForEach([0.0, 0.34, 0.67, 1.0], id: \.self) { v in
-                    RoundedRectangle(cornerRadius: Radius.xs).fill(v == 0 ? Color.secondary.opacity(0.15) : Theme.success.opacity(0.25 + v * 0.75))
+                    RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).fill(v == 0 ? Theme.textMuted.opacity(0.18) : EventColor.green.opacity(0.25 + v * 0.75))
                         .frame(width: 10, height: 10)
                 }
-                Text("More").font(.caption2).foregroundStyle(.secondary)
+                Text("More").font(.smallText).foregroundStyle(.secondary)
             }
             .padding(.top, Space.xxs) }
         }
@@ -162,8 +162,8 @@ struct HabitHeatmap: View {
     }
 
     private func fill(_ d: DayCompletion?) -> Color {
-        guard let d, d.total > 0, d.completed > 0 else { return Color.secondary.opacity(0.15) }
-        return Theme.success.opacity(0.25 + 0.75 * Double(d.completed) / Double(d.total))
+        guard let d, d.total > 0, d.completed > 0 else { return Theme.textMuted.opacity(0.18) }
+        return EventColor.green.opacity(0.25 + 0.75 * Double(d.completed) / Double(d.total))
     }
 }
 
@@ -179,12 +179,12 @@ struct GradesChart: View {
                 .cornerRadius(4)
                 .annotation(position: .trailing) {
                     Text((r.letter.map { "\($0) · " } ?? "") + String(format: "%.0f%%", r.percent))
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        .font(.captionText.monospacedDigit()).foregroundStyle(.secondary)
                 }
         }
         .chartXScale(domain: 0...115)
         .chartXAxis(.hidden)
-        .chartYAxis { AxisMarks { _ in AxisValueLabel().font(.caption) } }
+        .chartYAxis { AxisMarks { _ in AxisValueLabel().font(.captionText) } }
         .frame(height: CGFloat(max(1, rows.count)) * 34)
     }
 

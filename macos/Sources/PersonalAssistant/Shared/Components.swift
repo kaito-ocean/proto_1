@@ -42,6 +42,7 @@ enum Layout {
     static var smallRadius: CGFloat { Radius.md } // banners, inputs, chips
     static let maxContent: CGFloat = 1280       // overview pages don't stretch wider than this
     static let listColumn: CGFloat = 300        // the list in list + detail pages
+    static let readingWidth: CGFloat = 560      // longest line for paragraphs (AI summaries, insights): ~75 characters
     static let actionsHeight: CGFloat = 52      // the actions row at the top of a page
 }
 
@@ -66,6 +67,8 @@ extension Font {
     static let metric = Font.title2.weight(.semibold).monospacedDigit()   // big numbers
     static let metricSmall = Font.headline.monospacedDigit()   // numbers in rows
     static let badge = Font.caption2.weight(.semibold)         // status badges and pills
+    static let smallText = Font.caption2                       // the smallest text: chart axes, hour labels, footnotes
+    static let display = Font.system(size: 42, weight: .semibold).monospacedDigit()  // one hero number per card (temperature)
 }
 
 // MARK: - Containers
@@ -78,18 +81,21 @@ struct Card<Content: View>: View {
     var actionTitle: String? = nil  // a small link at the right of the title, e.g. "Open"
     var action: (() -> Void)? = nil
     var padding: CGFloat = Layout.cardPadding
+    /// No surface or border: for a card's content shown inside a popover (the popover is already the surface).
+    var plain = false
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.md) {
+        let stack = VStack(alignment: .leading, spacing: Space.md) {
             if title != nil || actionTitle != nil {
                 HStack(alignment: .firstTextBaseline) {
                     if let title {
                         Label {
-                            Text(title).font(.cardTitle)
+                            Text(title)
                         } icon: {
                             if let icon { Image(systemName: icon).foregroundStyle(.secondary) }
                         }
+                        .font(.cardTitle)  // on the whole label, so the icon's weight matches the title
                     }
                     Spacer(minLength: Space.sm)
                     if let actionTitle, let action { LinkButton(title: actionTitle, action: action) }
@@ -99,7 +105,7 @@ struct Card<Content: View>: View {
         }
         .padding(padding)
         .frame(maxWidth: .infinity, maxHeight: fillHeight ? .infinity : nil, alignment: .topLeading)
-        .cardBackground()
+        if plain { stack } else { stack.cardBackground() }
     }
 }
 
@@ -237,7 +243,7 @@ struct StatTile: View {
     }
 
     var body: some View {
-        Card(fillHeight: true, padding: Space.md + 2) {
+        Card(fillHeight: true, padding: Space.md) {
             HStack(alignment: .top, spacing: Space.sm) {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     Text(value).font(.metric).foregroundStyle(valueColor ?? .primary).lineLimit(1).minimumScaleFactor(0.7)
@@ -382,12 +388,12 @@ struct StatusChip: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: Space.xs + 2) {
+            HStack(spacing: Space.sm) {
                 Circle().fill(tint).frame(width: 7, height: 7)
                 Image(systemName: icon).font(.system(size: IconSize.small)).foregroundStyle(.secondary)
                 Text(text).font(.captionText).lineLimit(1)
             }
-            .padding(.horizontal, Space.sm + 2).padding(.vertical, Space.xs + 1)
+            .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
             .background(hovering ? Theme.hover : .clear, in: Capsule())
             .overlay(Capsule().strokeBorder(Theme.border))
             .contentShape(Capsule())
@@ -492,7 +498,7 @@ struct IconButton: View {
                 .font(.system(size: IconSize.regular, weight: .medium))
                 .foregroundStyle(tint ?? (role == .destructive ? Theme.danger : Color.secondary))
                 .frame(width: IconSize.button, height: IconSize.button)
-                .background(hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Radius.sm))
+                .background(hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -533,32 +539,39 @@ struct LoadingLabel: View {
 
 // MARK: - Feedback
 
-/// Inline error banner with an optional dismiss.
+/// Inline error banner with an optional dismiss and an optional "Try Again" (give one wherever the failed action
+/// can simply be run again). VoiceOver reads it out when it appears.
 struct ErrorBanner: View {
     let message: String
     var onDismiss: (() -> Void)?
+    var onRetry: (() -> Void)? = nil
 
     var body: some View {
-        Banner(message: message, icon: "exclamationmark.circle.fill", color: Theme.warning, onDismiss: onDismiss)
+        Banner(message: message, icon: "exclamationmark.circle.fill", color: Theme.warning, onDismiss: onDismiss,
+               onRetry: onRetry)
     }
 }
 
-/// Inline banner: icon, message, optional dismiss. Use the meaning colours.
+/// Inline banner: icon, message, optional "Try Again" and dismiss. Use the meaning colours.
 struct Banner: View {
     let message: String
     var icon: String = "info.circle.fill"
     var color: Color = Theme.info
     var onDismiss: (() -> Void)? = nil
+    var onRetry: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.sm) {
-            Image(systemName: icon).foregroundStyle(color)
-            Text(message).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            Image(systemName: icon).foregroundStyle(color).accessibilityHidden(true)
+            Text(message).font(.secondaryText).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if let onDismiss { IconButton(icon: "xmark", help: "Dismiss", action: onDismiss).padding(-4) }
+            if let onRetry { Button("Try Again", action: onRetry).secondaryAction().controlSize(.small) }
+            if let onDismiss { IconButton(icon: "xmark", help: "Dismiss", action: onDismiss).padding(-Space.xs) }
         }
-        .padding(Space.sm + 2)
-        .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.md))
+        .padding(Space.md)
+        .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+        .onAppear { AccessibilityNotification.Announcement(message).post() }
+        .onChange(of: message) { AccessibilityNotification.Announcement(message).post() }
     }
 }
 
@@ -630,8 +643,8 @@ struct SearchField: View {
             }
         }
         .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
-        .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: Radius.md))
-        .overlay(RoundedRectangle(cornerRadius: Radius.md).strokeBorder(Theme.border))
+        .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).strokeBorder(Theme.border))
     }
 }
 
@@ -722,7 +735,7 @@ private struct SelectableRow: ViewModifier {
             .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(selected ? Theme.accent : hovering ? Theme.hover : .clear,
-                        in: RoundedRectangle(cornerRadius: Radius.sm))
+                        in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
             .pressable(action: action)
             .onHover { hovering = $0 }
             .listRowInsets(EdgeInsets(top: 1, leading: Space.xs, bottom: 1, trailing: Space.xs))
@@ -741,6 +754,8 @@ struct SidebarRow: View {
     var badge = 0
     var count: Int? = nil
     var iconColor: Color? = nil
+    /// The list has keyboard focus and this is the selected row: drawn with the system focus ring colour.
+    var focused = false
     var action: () -> Void
     @State private var hovering = false
 
@@ -748,7 +763,7 @@ struct SidebarRow: View {
         Button(action: action) {
             HStack(spacing: Space.sm) {
                 Image(systemName: icon)
-                    .font(.system(size: IconSize.regular))
+                    .font(.system(size: IconSize.regular, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? Theme.onAccent : iconColor ?? Theme.accent)
                     .frame(width: 20)
                 Text(title)
@@ -763,18 +778,26 @@ struct SidebarRow: View {
                 if badge > 0 {
                     Text("\(badge)").font(.badge)
                         .padding(.horizontal, Space.sm).padding(.vertical, 1)
-                        .foregroundStyle(selected ? Theme.accent : Theme.onAccent)
+                        .foregroundStyle(selected ? Theme.accent : Theme.onWarning)
                         .background(selected ? Theme.onAccent : Theme.warning, in: Capsule())
                 }
             }
             .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(selected ? Theme.accent : hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Radius.sm))
+            .background(selected ? Theme.accent : hovering ? Theme.hover : .clear,
+                        in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
+            .overlay {
+                if focused {
+                    RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
+                        .strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 2)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityValue(badge > 0 ? "\(badge) waiting" : "")
     }
 }
 
@@ -799,7 +822,7 @@ struct BottomBarButton: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, Space.sm).padding(.vertical, Space.sm)
                     .background(selected ? Theme.accent : hovering ? Theme.hover : .clear,
-                                in: RoundedRectangle(cornerRadius: Radius.sm))
+                                in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -847,7 +870,7 @@ extension View {
 
     /// Ask before deleting. `item` non-nil shows the dialog; the title names the thing being deleted.
     func confirmDelete<T>(_ item: Binding<T?>, title: @escaping (T) -> String,
-                          message: String = "This can't be undone.", perform: @escaping (T) -> Void) -> some View {
+                          message: String = "This can’t be undone.", perform: @escaping (T) -> Void) -> some View {
         confirmationDialog(item.wrappedValue.map(title) ?? "Delete?",
                            isPresented: Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } }),
                            titleVisibility: .visible, presenting: item.wrappedValue) { value in

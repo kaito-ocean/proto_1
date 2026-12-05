@@ -86,14 +86,17 @@ enum Theme {
     static var accent: Color { v(.accentColor, amber, glow) }
     /// Text and icons on an accent fill (selected sidebar item, primary buttons).
     static var onAccent: Color { v(.white, hex(0x0E0B06), hex(0x041022)) }
+    /// Text on a warning fill (the Agent approvals badge): dark on orange in Dark mode, white on dark orange in Light.
+    static var onWarning: Color { v(_onWarning, hex(0x0E0B06), hex(0x041022)) }
     // Meaning colours come from the data palette (one colour system): green, orange, red, blue. In Light mode
-    // (Default theme) they are darker shades of the same hues, so they stay readable as text on white (≥4.5:1).
+    // (Default theme) they are darker shades of the same hues, so they stay readable as text on white (≥4.5:1); in
+    // Dark mode danger and info are lighter than the palette so they're readable as text on the dark cards (≥4.5:1).
     static var success: Color { v(_success, EventColor.green, EventColor.green) }
     static var warning: Color { v(_warning, EventColor.orange, EventColor.orange) }
     static var danger: Color { v(_danger, EventColor.red, EventColor.red) }
     static var info: Color { v(_info, EventColor.blue, EventColor.blue) }
     /// Content written by the AI (insights, suggestions, the AI status). Only for AI-made content.
-    static var ai: Color { EventColor.purple }
+    static var ai: Color { v(_ai, EventColor.purple, EventColor.purple) }
 
     // MARK: States
 
@@ -120,9 +123,11 @@ enum Theme {
     private static let _line = dynamic("sudoLine", dark: NSColor(white: 1, alpha: 0.13), light: NSColor(white: 0, alpha: 0.13))
     private static let _muted = dynamic("sudoTextMuted", dark: NSColor(white: 1, alpha: 0.54), light: NSColor(white: 0, alpha: 0.56))
     private static let _success = dynamic("sudoSuccess", dark: rgb(0x34, 0xA8, 0x53), light: rgb(0x1E, 0x7E, 0x34))
-    private static let _warning = dynamic("sudoWarning", dark: rgb(0xFF, 0x7A, 0x24), light: rgb(0xB5, 0x4A, 0x00))
-    private static let _danger = dynamic("sudoDanger", dark: rgb(0xF0, 0x44, 0x52), light: rgb(0xC8, 0x10, 0x2E))
-    private static let _info = dynamic("sudoInfo", dark: rgb(0x34, 0x78, 0xF6), light: rgb(0x1F, 0x5F, 0xCC))
+    private static let _warning = dynamic("sudoWarning", dark: rgb(0xFF, 0x7A, 0x24), light: rgb(0x9A, 0x3F, 0x00))
+    private static let _onWarning = dynamic("sudoOnWarning", dark: rgb(0x1E, 0x22, 0x2A), light: .white)
+    private static let _danger = dynamic("sudoDanger", dark: rgb(0xFF, 0x6B, 0x76), light: rgb(0xC8, 0x10, 0x2E))
+    private static let _info = dynamic("sudoInfo", dark: rgb(0x6F, 0xA8, 0xFF), light: rgb(0x1F, 0x5F, 0xCC))
+    private static let _ai = dynamic("sudoAI", dark: rgb(0xC0, 0x84, 0xFC), light: rgb(0x7E, 0x22, 0xCE))
     private static let _hover = dynamic("sudoHover", dark: NSColor(white: 1, alpha: 0.06), light: NSColor(white: 0, alpha: 0.05))
 
     // MARK: helpers

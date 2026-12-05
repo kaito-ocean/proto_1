@@ -27,24 +27,21 @@ struct DashboardView: View {
             // Columns stack into one in a narrow window. No academic information anywhere on this page.
             VStack(alignment: .leading, spacing: Layout.gap) {
                 header
-                if let error { ErrorBanner(message: error) { self.error = nil } }
-                TimelineView(.everyMinute) { _ in metrics }  // "Free left" counts down live
-                AdaptiveColumns(weights: [3, 2], minColumnWidth: 340) {
-                    VStack(spacing: Layout.gap) { prioritiesCard; insightsCard }
-                    todayCard
-                }
-                if summary?.agentActivity.isEmpty == false {
-                    AdaptiveColumns(weights: [3, 2], minColumnWidth: 340) { weatherCard; agentCard }
+                if summary == nil {
+                    // Nothing loaded yet: no cards, so none of them can claim "no tasks" or "nothing scheduled".
+                    Card {
+                        if let error {
+                            EmptyState(icon: "exclamationmark.triangle", title: "Couldn’t load the Dashboard",
+                                       message: error + " It tries again every 2 minutes.",
+                                       actionTitle: "Try Again") { Task { await load() } }
+                        } else {
+                            LoadingState()
+                        }
+                    }
                 } else {
-                    weatherCard
+                    if let error { ErrorBanner(message: error, onDismiss: { self.error = nil }, onRetry: { Task { await load() } }) }
+                    cards
                 }
-                if summary?.goals.isEmpty == false {
-                    AdaptiveColumns(weights: [3, 2], minColumnWidth: 340) { habitsCard; goalsCard }
-                } else {
-                    habitsCard
-                }
-                ProductivitySection(openTasks: openTasks, openSection: openSection)
-                statusStrip
             }
             .padding(Layout.page)
             .pageWidth()
@@ -63,6 +60,27 @@ struct DashboardView: View {
         // Status strip: refreshed when its popovers close (the model or the bot may have been switched there).
         .task(id: showingTelegram) { if !showingTelegram { telegram = try? await api?.get("/telegram/status") } }
         .task(id: showingAI) { if !showingAI { aiStatus = try? await api?.get("/ai/status") } }
+    }
+
+    /// Everything below the header, once today's data has loaded.
+    @ViewBuilder private var cards: some View {
+                TimelineView(.everyMinute) { _ in metrics }  // "Free left" counts down live
+                AdaptiveColumns(weights: [3, 2], minColumnWidth: 340) {
+                    VStack(spacing: Layout.gap) { prioritiesCard; insightsCard }
+                    todayCard
+                }
+                if summary?.agentActivity.isEmpty == false {
+                    AdaptiveColumns(weights: [3, 2], minColumnWidth: 340) { weatherCard; agentCard }
+                } else {
+                    weatherCard
+                }
+                if summary?.goals.isEmpty == false {
+                    AdaptiveColumns(weights: [3, 2], minColumnWidth: 340) { habitsCard; goalsCard }
+                } else {
+                    habitsCard
+                }
+                ProductivitySection(openTasks: openTasks, openSection: openSection)
+                statusStrip
     }
 
     // MARK: Header & numbers
@@ -90,7 +108,8 @@ struct DashboardView: View {
         let habits = summary?.habits ?? []
         let done = habits.filter(\.stats.doneToday).count
         let focus = summary?.focusToday
-        return AdaptiveColumns(minColumnWidth: 150, spacing: Space.md) {
+        // 4 across, then 2 × 2, then 1 per row as the window narrows.
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: Space.md)], spacing: Space.md) {
             MetricChip(value: "\(c?.completedToday ?? 0)", label: "Done today", icon: "checkmark", tint: Theme.success)
             // Real timer time only (task stretches + recorded habit sessions); a running timer counts once it stops.
             MetricChip(value: hours((focus?.totalSeconds ?? 0) / 60),
@@ -107,7 +126,7 @@ struct DashboardView: View {
         guard let f = summary?.focusToday else { return "Time recorded with timers today" }
         var text = "Timers today: tasks \(hours(f.taskSeconds / 60)), habits \(hours(f.habitSeconds / 60))."
         if f.timerRunning { text += " A timer is running" + (f.runningTitle.map { " (\($0))" } ?? "") + "; it counts once it stops." }
-        return text + " Planned calendar time isn't counted."
+        return text + " Planned calendar time isn’t counted."
     }
 
     /// One plain sentence about today, built only from the numbers above (nothing guessed).
@@ -182,20 +201,22 @@ struct DashboardView: View {
 
     private func insightRow(_ i: Insight) -> some View {
         let (icon, color): (String, Color) = switch i.kind {
-        case "attention": ("exclamationmark.circle.fill", Theme.warning)
-        case "positive": ("arrow.up.right.circle.fill", Theme.success)
-        default: ("lightbulb.fill", Theme.info)
+        case "attention": ("exclamationmark.circle", Theme.warning)
+        case "positive": ("arrow.up.right.circle", Theme.success)
+        default: ("lightbulb", Theme.info)
         }
         return HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
             Image(systemName: icon).foregroundStyle(color)
             VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(i.text).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: Layout.readingWidth, alignment: .leading)
                 Text("Why: " + i.why).font(.captionText).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: Layout.readingWidth, alignment: .leading)
                 if let ui = i.ui {
                     let open = openInsights.contains(i.text)
                     Button {
-                        withAnimation(Motion.or(.snappy)) { if open { openInsights.remove(i.text) } else { openInsights.insert(i.text) } }
+                        withAnimation(Motion.or(.snappy(duration: 0.25))) { if open { openInsights.remove(i.text) } else { openInsights.insert(i.text) } }
                     } label: {
                         Label(open ? "Hide" : showLabel(i.show), systemImage: open ? "chevron.up" : "chevron.down")
                     }
@@ -208,10 +229,10 @@ struct DashboardView: View {
 
     private func showLabel(_ show: String?) -> String {
         switch show {
-        case "overdue_tasks": "Show the tasks"
-        case "due_today": "Show today's tasks"
-        case "tomorrow": "Show tomorrow"
-        case "tasks_week", "focus_week", "completion_times": "Show the chart"
+        case "overdue_tasks": "Show Tasks"
+        case "due_today": "Show Today’s Tasks"
+        case "tomorrow": "Show Tomorrow"
+        case "tasks_week", "focus_week", "completion_times": "Show Chart"
         default: "Show"
         }
     }
@@ -224,7 +245,7 @@ struct DashboardView: View {
             let s: InsightSet = try await api.post("/dashboard/insights/refresh", [String: String]())
             summary?.insights = s
         } catch {
-            self.error = "Couldn't refresh insights: \(error.localizedDescription)"
+            self.error = "Couldn’t refresh insights. Check that the local AI is running, then press Refresh. (\(error.localizedDescription))"
         }
     }
 
@@ -236,13 +257,16 @@ struct DashboardView: View {
                     HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                         Image(systemName: agentIcon(a.status)).foregroundStyle(agentColor(a.status))
                             .help(a.status.replacingOccurrences(of: "_", with: " ").capitalized)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(a.action).lineLimit(1)
+                        VStack(alignment: .leading, spacing: Space.xxs) {
+                            Text(a.action).lineLimit(2)
+                            if let outcome = a.outcome, !outcome.isEmpty {
+                                Text(outcome).font(.captionText).foregroundStyle(.secondary).lineLimit(3)
+                            }
                             Text("\(a.category.capitalized) · \(a.at.formatted(.relative(presentation: .named)))")
-                                .font(.captionText).foregroundStyle(.secondary)
+                                .font(.captionText).foregroundStyle(Theme.textMuted)
                         }
                     }
-                    .help(a.outcome ?? a.action)
+                    .help(a.action + (a.outcome.map { " — \($0)" } ?? ""))
                 }
             }
         }
@@ -250,10 +274,11 @@ struct DashboardView: View {
 
     private func agentIcon(_ status: String) -> String {
         switch status {
-        case "completed": "checkmark.circle.fill"
-        case "failed": "xmark.octagon.fill"
-        case "in_progress": "circle.dotted"
-        case "awaiting_approval": "hand.raised.fill"
+        // Outline for finished states; filled only for the one that's active now (design system: icons).
+        case "completed": "checkmark.circle"
+        case "failed": "xmark.octagon"
+        case "in_progress": "circle.dotted.circle.fill"
+        case "awaiting_approval": "hand.raised"
         default: "minus.circle"
         }
     }
@@ -279,16 +304,18 @@ struct DashboardView: View {
             let items = summary?.schedule ?? []
             // Each event is named once, in the list below; the bar's blocks show their names on hover.
             DayTimeline(items: items, free: summary?.freeSlots ?? [], day: .now)
+                .accessibilityHidden(true)  // a picture of the list below, which VoiceOver reads instead
             if let t = summary?.timeToday { timeLegend(t) }
             let overlaps = items.filter { !$0.conflictsWith.isEmpty && $0.endAt > .now && $0.allDay != true }.count
             if overlaps > 0 {
-                Label("\(overlaps) upcoming events overlap", systemImage: "exclamationmark.triangle.fill")
+                Label(overlaps == 1 ? "An upcoming event overlaps another" : "\(overlaps) upcoming events overlap",
+                      systemImage: "exclamationmark.triangle")
                     .font(.captionText).foregroundStyle(Theme.warning)
             }
             if let tip = summary?.nextAction?.tip {
                 Label(tip, systemImage: "lightbulb").font(.captionText).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .help("From your calendar's free time and the suggested next task")
+                    .help("From your calendar’s free time and the suggested next task")
             }
             // Every timed event today: what's left first (the next one with a countdown), then what's done, dimmed.
             let timed = items.filter { $0.allDay != true }
@@ -299,23 +326,26 @@ struct DashboardView: View {
             } else {
                 VStack(alignment: .leading, spacing: Space.sm) {
                     if upcoming.isEmpty {
-                        Label("That's everything for today.", systemImage: "moon.stars")
+                        Label("That’s everything for today.", systemImage: "moon.stars")
                             .font(.secondaryText).foregroundStyle(.secondary)
                     }
                     ForEach(upcoming.prefix(8)) { item in eventRow(item, next: item.id == upcoming.first?.id) }
                     if upcoming.count > 8 {
-                        Text("\(upcoming.count - 8) more later today").font(.caption).foregroundStyle(.secondary)
+                        Text("\(upcoming.count - 8) more later today").font(.captionText).foregroundStyle(.secondary)
                     }
                     if !earlier.isEmpty {
                         Overline("Earlier today").padding(.top, Space.xs)
-                        ForEach(earlier.suffix(6)) { item in eventRow(item, next: false).opacity(0.55) }
+                        if earlier.count > 6 {
+                            Text("\(earlier.count - 6) earlier not shown").font(.captionText).foregroundStyle(.secondary)
+                        }
+                        ForEach(earlier.suffix(6)) { item in eventRow(item, next: false) }
                     }
                 }
             }
             HStack {
                 Spacer()
                 if freeLeft > 0 {
-                    Label("\(hours(freeLeft)) free left", systemImage: "circle.fill").font(.caption).foregroundStyle(Theme.success)
+                    Label("\(hours(freeLeft)) free left", systemImage: "circle.fill").font(.captionText).foregroundStyle(Theme.success)
                         .labelStyle(.titleAndIcon)
                 }
             }
@@ -333,7 +363,7 @@ struct DashboardView: View {
     /// What to do: the suggested next task (with why), then today's priorities, each with one reason.
     /// Tick to complete, ▶ to start its timer; everything else is in the To-Do List.
     private var prioritiesCard: some View {
-        Card(title: "Today's priorities", icon: "bolt", fillHeight: true, actionTitle: "To-Do List", action: { openSection(.tasks) }) {
+        Card(title: "Today’s priorities", icon: "bolt", fillHeight: true, actionTitle: "To-Do List", action: { openSection(.tasks) }) {
             if let n = summary?.nextAction { nextActionPanel(n) }
             let items = (summary?.priorities ?? []).filter { $0.kind != "overlooked" }
             let overlooked = (summary?.priorities ?? []).filter { $0.kind == "overlooked" }
@@ -341,7 +371,7 @@ struct DashboardView: View {
                 CardEmpty(icon: "checkmark.seal",
                           text: (summary?.taskCounts.open ?? 0) == 0 ? "No open tasks." : "Nothing urgent today. Nice work.")
             } else {
-                VStack(spacing: Space.xs + 2) {
+                VStack(spacing: Space.sm) {
                     ForEach(items) { p in
                         TaskRow(task: p.task, onToggle: { complete(p.task) }, reason: p.reason, reasonColor: reasonColor(p))
                         if p.id != items.last?.id { Divider() }
@@ -362,7 +392,7 @@ struct DashboardView: View {
         let task = summary?.priorities.first { $0.task.id == n.taskId }?.task
         let running = task?.isRunning == true
         return HStack(alignment: .top, spacing: Space.md) {
-            Image(systemName: running ? "timer" : "arrow.right.circle.fill")
+            Image(systemName: running ? "timer" : "arrow.right.circle")
                 .font(.system(size: IconSize.large)).foregroundStyle(Theme.accent)
             VStack(alignment: .leading, spacing: Space.xxs) {
                 Overline(running ? "Working on" : "Suggested next")
@@ -373,7 +403,7 @@ struct DashboardView: View {
             if !running {
                 Button { act(n.taskId, "start") } label: { Label("Start", systemImage: "play.fill") }
                     .primaryAction()
-                    .help("Start this task's timer")
+                    .help("Start this task’s timer")
             }
         }
         .padding(Space.md)
@@ -395,7 +425,7 @@ struct DashboardView: View {
             do {
                 let _: TaskItem = try await api!.post("/tasks/\(id)/\(action)", [String: String]())
                 events.tasksChanged()
-            } catch { self.error = error.localizedDescription }
+            } catch { self.error = "Couldn’t update that task. Try again in a moment. (\(error.localizedDescription))" }
         }
     }
 
@@ -438,6 +468,8 @@ struct DashboardView: View {
                 let heat = HabitHeatmap(days: habitDays, cell: 12, showLegend: false)
                     .frame(width: 150)
                     .help("Share of habits done each day, last 5 weeks")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(heatSummary)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: Space.lg) {
                         list.frame(minWidth: 640)
@@ -452,7 +484,7 @@ struct DashboardView: View {
                 HStack(spacing: Space.sm) {
                     Image(systemName: "target").foregroundStyle(.secondary)
                     Text("No goals yet. Goals you add show their progress and pace here.")
-                        .font(.captionText).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.captionText).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     Button { openSection(.goals) } label: { Label("Add a goal", systemImage: "plus") }.tertiaryAction()
                 }
@@ -460,25 +492,36 @@ struct DashboardView: View {
         }
     }
 
+    /// What the heatmap shows, in words, for VoiceOver.
+    private var heatSummary: String {
+        let recent = habitDays.suffix(35).filter { $0.total > 0 }
+        guard !recent.isEmpty else { return "Habit history: no data yet" }
+        let done = recent.reduce(0) { $0 + $1.completed }, total = recent.reduce(0) { $0 + $1.total }
+        return "Habit history, last 5 weeks: \(done) of \(total) habit check-ins done"
+    }
+
     /// This week for one habit: seven dots (done / missed / today / not yet), "1/5", timer time, trend arrow.
     private func weekColumns(_ w: HabitWeek) -> some View {
         HStack(spacing: Space.sm) {
             HStack(spacing: Space.xs) {
+                // Each state has its own shape, not only its own colour: ✓ done, × missed, ○ today, dotted ○ not yet.
                 ForEach(Array(w.weekDays.enumerated()), id: \.offset) { _, m in
-                    Circle()
-                        .fill(m == "done" ? Theme.success : m == "missed" ? Theme.textMuted.opacity(0.35) : .clear)
-                        .overlay(Circle().strokeBorder(m == "today" ? Theme.textSecondary : m == "future" ? Theme.textMuted.opacity(0.35) : .clear))
-                        .frame(width: 8, height: 8)
+                    Image(systemName: m == "done" ? "checkmark.circle.fill" : m == "missed" ? "xmark.circle"
+                                      : m == "today" ? "circle" : "circle.dotted")
+                        .font(.system(size: IconSize.small))
+                        .foregroundStyle(m == "done" ? Theme.success : m == "today" ? Theme.textSecondary : Theme.textMuted)
                 }
             }
             .help(w.frequency == "daily" ? "This week: \(w.weekDone) of \(w.weekTarget) days so far" : "This week: \(w.weekDone) of \(w.weekTarget)")
-            Text("\(w.weekDone)/\(w.weekTarget)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("This week: \(w.weekDone) of \(w.weekTarget)")
+            Text("\(w.weekDone)/\(w.weekTarget)").font(.captionText.monospacedDigit()).foregroundStyle(.secondary)
                 .frame(width: 30, alignment: .trailing)
-            Text(w.weekSeconds > 0 ? hours(w.weekSeconds / 60) : "").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            Text(w.weekSeconds > 0 ? hours(w.weekSeconds / 60) : "").font(.captionText.monospacedDigit()).foregroundStyle(.secondary)
                 .frame(width: 44, alignment: .trailing)
-                .help(w.weekSeconds > 0 ? "Recorded with the timer this week (\(w.weekSessions) session\(w.weekSessions == 1 ? "" : "s"))" : "")
+                .help(w.weekSeconds > 0 ? "Recorded with the timer this week (\(w.weekSessions) \(w.weekSessions == 1 ? "session" : "sessions"))" : "")
             Group {
-                if let t = trend(w) { Image(systemName: t.icon).font(.caption2.weight(.bold)).foregroundStyle(t.color).help(t.help) }
+                if let t = trend(w) { Image(systemName: t.icon).font(.smallText.weight(.bold)).foregroundStyle(t.color).help(t.help) }
             }
             .frame(width: 12)
         }
@@ -488,20 +531,24 @@ struct DashboardView: View {
     private var goalsCard: some View {
         Card(title: "Goals", icon: "target", fillHeight: true, actionTitle: "Goals", action: { openSection(.goals) }) {
             VStack(alignment: .leading, spacing: Space.md) {
-                ForEach((summary?.goals ?? []).prefix(4)) { g in
+                let goals = summary?.goals ?? []
+                ForEach(goals.prefix(4)) { g in
                     VStack(alignment: .leading, spacing: Space.xs) {
                         HStack {
-                            Text(g.title).lineLimit(1)
+                            Text(g.title).lineLimit(2).help(g.title)
                             Spacer()
                             if g.behind { StatusBadge(text: "Behind pace", color: Theme.warning) }
-                            Text("\(g.percent)%").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            Text("\(g.percent)%").font(.captionText.monospacedDigit()).foregroundStyle(.secondary)
                         }
                         ProgressBar(value: Double(g.percent) / 100, tint: EventColor.indigo)
                         if let left = g.daysLeft {
-                            Text(left < 0 ? "Target date passed" : left == 0 ? "Due today" : "\(left) day\(left == 1 ? "" : "s") left")
-                                .font(.caption2).foregroundStyle(left < 0 ? Theme.danger : Theme.textMuted)
+                            Text(left < 0 ? "Target date passed" : left == 0 ? "Due today" : "^[\(left) day](inflect: true) left")
+                                .font(.smallText).foregroundStyle(left < 0 ? Theme.danger : Theme.textMuted)
                         }
                     }
+                }
+                if goals.count > 4 {
+                    Text("\(goals.count - 4) more in Goals").font(.captionText).foregroundStyle(.secondary)
                 }
             }
         }
@@ -515,10 +562,10 @@ struct DashboardView: View {
         HStack(spacing: Space.sm) {
             StatusChip(icon: "sparkles", text: aiText, tint: aiTint) { showingAI = true }
                 .help("Local AI (Ollama): choose, start or stop the model")
-                .popover(isPresented: $showingAI, arrowEdge: .top) { AIAssistantCard().frame(width: 400).padding(Space.sm) }
+                .popover(isPresented: $showingAI, arrowEdge: .top) { AIAssistantCard().frame(width: 400) }
             StatusChip(icon: "paperplane", text: telegramText, tint: telegramTint) { showingTelegram = true }
                 .help("Telegram bot: connect or disconnect")
-                .popover(isPresented: $showingTelegram, arrowEdge: .top) { telegramCard.frame(width: 340).padding(Space.sm) }
+                .popover(isPresented: $showingTelegram, arrowEdge: .top) { telegramCard.frame(width: 340) }
             Spacer(minLength: Space.sm)
             if let t = summary?.generatedAt {
                 Text("Updated \(AppTime.time(t))").font(.captionText).foregroundStyle(Theme.textMuted)
@@ -544,7 +591,7 @@ struct DashboardView: View {
 
     private var telegramText: String {
         guard let t = telegram else { return "Telegram" }
-        return !t.configured ? "Telegram not set up" : t.running ? (t.paused ? "Telegram paused" : "Telegram on") : "Telegram off"
+        return !t.configured ? "Telegram not set up" : t.running ? (t.paused ? "Telegram paused" : "Telegram connected") : "Telegram disconnected"
     }
 
     private var telegramTint: Color {
@@ -554,21 +601,27 @@ struct DashboardView: View {
 
     /// The Telegram bot in its own box: disconnecting it leaves the assistant in the app untouched.
     private var telegramCard: some View {
-        Card(title: "Telegram bot", icon: "paperplane", fillHeight: true) {
+        Card(title: "Telegram bot", icon: "paperplane", fillHeight: true, plain: true) {
             if let t = telegram {
                 HStack(spacing: Space.sm) {
                     StatusDot(ok: t.configured && t.running && t.error == nil)
-                    Text(!t.configured ? "Not set up" : t.running ? "Connected" : "Disconnected").font(.headline)
+                    Text(!t.configured ? "Not set up" : t.running ? (t.paused ? "Paused" : "Connected") : "Disconnected").font(.rowTitle)
                 }
                 Text(!t.configured ? "Add your bot token in Settings → Telegram."
                      : t.running ? "@\(t.botUsername ?? "bot")" + (t.paused ? " · paused: only you get answers" : " answers in Telegram")
                      : "Nobody gets answers in Telegram. The assistant here still works.")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                if let e = t.error, t.configured { Text(e).font(.caption).foregroundStyle(Theme.warning).lineLimit(2) }
+                    .font(.captionText).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if let e = t.error, t.configured {
+                    Label(e, systemImage: "exclamationmark.triangle").font(.captionText).foregroundStyle(Theme.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                }
                 Spacer(minLength: 0)
                 HStack(spacing: Space.sm) {
                     if !t.configured {
-                        Button("Set up") { openSection(.settings) }
+                        Button("Set Up Telegram") {
+                            UserDefaults.standard.set("Telegram", forKey: "settingsPage")
+                            openSection(.settings)
+                        }
                     } else if t.running {
                         Button(telegramBusy ? "Disconnecting…" : "Disconnect", role: .destructive) {
                             Task { await setTelegram(false) }
@@ -583,7 +636,7 @@ struct DashboardView: View {
                     Button("Users") { openSection(.users) }
                 }
             } else {
-                HStack { ProgressView().controlSize(.small); Text("Checking…").foregroundStyle(.secondary) }
+                LoadingState(text: "Checking…")
             }
         }
     }
@@ -593,7 +646,9 @@ struct DashboardView: View {
         telegramBusy = true
         defer { telegramBusy = false }
         do { telegram = try await api?.put("/telegram/enabled", Body(enabled: on)) }
-        catch { self.error = error.localizedDescription }
+        catch {
+            self.error = "Couldn’t \(on ? "connect" : "disconnect") the Telegram bot. Check the bot token in Settings → Telegram, then try again. (\(error.localizedDescription))"
+        }
     }
 
     // MARK: Helpers
@@ -610,31 +665,34 @@ struct DashboardView: View {
     private func timeLegend(_ t: TimeBreakdown) -> some View {
         Text("\(hours(t.busyMinutes)) scheduled · \(hours(t.freeMinutes)) free today")
             .font(.captionText.monospacedDigit()).foregroundStyle(.secondary)
-            .help("All of today's calendar, including what's already past. Hover the bar to see each block.")
+            .help("All of today’s calendar, including what’s already past. Hover the bar to see each block.")
     }
 
     /// One event in the Today list: colour bar, title, time and length; "Now" or the countdown on the right.
     private func eventRow(_ item: ScheduleItem, next: Bool) -> some View {
-        HStack(spacing: Space.md) {
-            RoundedRectangle(cornerRadius: Radius.xs).fill(itemColor(item)).frame(width: 4, height: 30)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.title).lineLimit(1)
-                Text("\(AppTime.time(item.startAt)) – \(AppTime.time(item.endAt))"
-                     + " · \(hours(max(0, Int(item.endAt.timeIntervalSince(item.startAt) / 60))))"
-                     + (item.location.map { " · \($0)" } ?? ""))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        let past = item.endAt <= .now  // ended: quieter text (still readable), and a checkmark at the end
+        let meta = "\(AppTime.time(item.startAt)) – \(AppTime.time(item.endAt))"
+            + " · \(hours(max(0, Int(item.endAt.timeIntervalSince(item.startAt) / 60))))"
+            + (item.location.map { " · \($0)" } ?? "")
+        return HStack(spacing: Space.md) {
+            RoundedRectangle(cornerRadius: Radius.xs, style: .continuous).fill(itemColor(item)).frame(width: 4, height: 30)
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                Text(item.title).lineLimit(2)
+                    .foregroundStyle(past ? Theme.textSecondary : Theme.textPrimary)
+                Text(meta).font(.captionText).foregroundStyle(past ? Theme.textMuted : Theme.textSecondary).lineLimit(1)
             }
+            .help("\(item.title), \(meta)")
             Spacer()
             if !item.conflictsWith.isEmpty && item.endAt > .now {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.warning)
                     .help("Overlaps another item")
             }
             if item.endAt <= .now {
-                Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary).help("Done")
+                Image(systemName: "checkmark").font(.captionText).foregroundStyle(.secondary).help("Done")
             } else if item.startAt <= .now {
-                Text("Now").font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
+                Text("Now").font(.captionText.weight(.semibold)).foregroundStyle(Theme.accent)
             } else if next {
-                Text(countdown(item.startAt)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text(countdown(item.startAt)).font(.captionText.monospacedDigit()).foregroundStyle(.secondary)
             }
         }
     }
@@ -705,7 +763,11 @@ struct DashboardView: View {
             habitDays = (try? await hc) ?? []
             aiStatus = (try? await api.get("/ai/status")) ?? aiStatus  // keep the AI chip live (idle ↔ running)
         } catch is CancellationError {
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            self.error = summary == nil
+                ? "sudoAI’s backend didn’t answer (\(error.localizedDescription))."
+                : "Couldn’t refresh the Dashboard; showing what loaded earlier. (\(error.localizedDescription))"
+        }
     }
 
 
@@ -714,7 +776,7 @@ struct DashboardView: View {
             do {
                 let _: TaskItem = try await api!.post("/tasks/\(task.id)/complete", [String: String]())
                 events.tasksChanged()
-            } catch { self.error = error.localizedDescription }
+            } catch { self.error = "Couldn’t mark “\(task.title)” done. Try again in a moment. (\(error.localizedDescription))" }
         }
     }
 }
@@ -731,7 +793,7 @@ struct QuickAddSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("", selection: $kind) {
+            Picker("Add", selection: $kind) {
                 ForEach(["Task", "Event", "Note", "Habit"], id: \.self) { Text($0) }
             }
             .pickerStyle(.segmented).labelsHidden().padding([.horizontal, .top])
@@ -750,7 +812,7 @@ struct QuickAddSheet: View {
     private var noteForm: some View {
         Form {
             TextField("Title", text: $noteTitle, prompt: Text("e.g. Lecture 4: Bonds"))
-            Text("Creates the note and opens it in Notes so you can write.").font(.caption).foregroundStyle(.secondary)
+            Text("Creates the note and opens it in Notes so you can write.").font(.captionText).foregroundStyle(.secondary)
             if let error { ErrorBanner(message: error) }
         }
         .formStyle(.grouped)
@@ -766,7 +828,7 @@ struct QuickAddSheet: View {
                             events.dataChanged()
                             dismiss()
                             openNote(n.id)
-                        } catch { self.error = error.localizedDescription }
+                        } catch { self.error = "Couldn’t create the note. Try again in a moment. (\(error.localizedDescription))" }
                     }
                 }
             }

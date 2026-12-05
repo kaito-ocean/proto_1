@@ -46,8 +46,10 @@ Red `#F04452` · Purple `#A855F7` · Pink `#EC4899` · Indigo `#6366F1` · Lime 
 brighter phosphor versions of the same hues (Orbit uses cool, slightly brighter versions defined in `EventColor`): `#6FA8FF · #34D1C4 · #6FDC8C · #FFB000 · #FF8A3D · #FF5A5F · #C084FC ·
 #F472B6 · #8B8FFF · #A3E635`. Use the named colours (`EventColor.blue`…) or `EventColor.series(n)` for chart series
 (set `chartForegroundStyleScale` so Swift Charts doesn't pick its own colours). The meaning colours come from the same
-set: success = green, warning = orange, danger = red, info = blue (in Light mode, darker shades of those hues so they
-stay readable as text). Text on an `accent` fill is always `onAccent`, never white (the accent is light amber or blue
+set: success = green, warning = orange, danger = red, info = blue, ai = purple (in Light mode, darker shades of those
+hues, and in Dark mode lighter danger, info and ai, so all of them stay readable as text, ≥ 4.5:1). Text on a warning
+fill is `onWarning`. Readable text uses `textPrimary`, `textSecondary` or `textMuted` only: never `.tertiary` and
+never a lowered opacity (a past event is shown in `textSecondary` with a checkmark, not dimmed). Text on an `accent` fill is always `onAccent`, never white (the accent is light amber or blue
 in Terminal and Orbit). Meaning colours are for meanings only: a source label or a neutral count stays neutral.
 Reserved in calendar/schedule blocks: **green = free time**, **blue = sleep** (`EventColor.isSleep`), and red is never
 given to an activity automatically; other activities and classes use teal, amber, orange, purple, pink, indigo, lime.
@@ -66,6 +68,8 @@ given to an activity automatically; other activities and classes use teal, amber
 | `.overline` | Uppercase labels inside detail views (`Overline("Findings")`) |
 | `.metric` / `.metricSmall` | Big numbers / numbers in rows (monospaced digits) |
 | `.badge` | Status badges |
+| `.smallText` | The smallest text: chart axes, hour labels |
+| `.display` | One hero number per card (the temperature) |
 
 The page title itself lives in the window toolbar (`.navigationTitle`).
 
@@ -74,7 +78,7 @@ The page title itself lives in the window toolbar (`.navigationTitle`).
   (0 and 1 pt hairlines are fine). A value between two steps takes the larger one.
 - `Layout.page` 24 (page margins), `Layout.gap` 16 (between cards), `Layout.cardPadding` 16,
   `Layout.listColumn` 300 (list in list + detail pages), `Layout.actionsHeight` 52,
-  `Layout.maxContent` 1280: overview pages (`PageScroll`, Dashboard) stop there and sit centred on wide windows;
+  `Layout.readingWidth` 560 (longest line for paragraphs such as AI summaries), `Layout.maxContent` 1280: overview pages (`PageScroll`, Dashboard) stop there and sit centred on wide windows;
   give their `PageActions` `.pageWidth()` too so the buttons line up. List + detail pages and the calendar use the full width.
 - `Radius`: `xs 2` (tiny marks: bars, heatmap cells) · `sm 6` (chips, small tiles) · `md 8` (rows, inputs, banners) · `lg 12` (cards; `Layout.radius`).
 - `IconSize`: `small 11` · `regular 14` · `large 20` · `empty 30`; icon-only buttons are 26 × 26.
@@ -94,7 +98,7 @@ The Dashboard is the one page with an in-page heading (greeting + date) instead 
 ## Components
 | Component | Use |
 |---|---|
-| `Card` | Every boxed section |
+| `Card` | Every boxed section; `plain: true` inside a popover (the popover is the surface) |
 | `PageActions`, `PageTabs`, `PageScroll` | Page frame (see above) |
 | `SectionHeader`, `Overline` | Headings inside pages and detail views |
 | `StatTile`, `StatRow` | Numbers with a label (optional icon, ring, note, value colour) |
@@ -149,6 +153,11 @@ go there, not on toolbar buttons, so they can be found and work from any page.
 
 ## Keyboard and VoiceOver
 - Everything clickable is reachable without a mouse: controls are `Button`s, drawn items use `.pressable`.
+- A focusable sidebar draws no ring around the whole list; its selected row gets the system focus-ring outline
+  (`SidebarRow(focused:)`) while the list has keyboard focus.
+- Nothing is only in a hover tooltip (`.help`): text that matters is shown (wrapped, or a second line); `.help` may
+  repeat a cut-off title. Charts get a VoiceOver summary, or are hidden from VoiceOver when a list beside them says
+  the same.
 - Actions shown only on hover also appear on keyboard focus, and in a context menu or `.accessibilityAction`.
 - Colour is never the only signal: VoiceOver labels say the state ("done", "clashes with another event").
 
@@ -160,8 +169,12 @@ go there, not on toolbar buttons, so they can be found and work from any page.
 - Keep motion short (under 0.3 s) and only for a change of state the Owner caused or is waiting on.
 
 ## States
-- Loading: `LoadingState` for areas, `ProgressView().controlSize(.small)` inside buttons.
+- Loading: `LoadingState` for areas, `ProgressView().controlSize(.small)` inside buttons. Until the data has loaded,
+  show `LoadingState`, never an empty state: "No tasks" must mean there are none, not that nothing loaded yet.
 - Empty: `EmptyState` with a next step (button) when there is one.
-- Errors: `ErrorBanner` near the place it happened, dismissible.
+- Errors: `ErrorBanner` near the place it happened, dismissible, with `onRetry:` ("Try Again") whenever the failed
+  action can be run again. The message says what failed and what to do next, then the system detail in brackets:
+  "Couldn’t mark “Pay rent” done. Try again in a moment. (…)". VoiceOver reads banners out when they appear.
+- Lists that show only the first few items say how many more there are ("3 more in Goals").
 - Disabled: native disabled controls; custom content uses `Theme.disabledOpacity`.
 - Motion: only system transitions and `contentTransition(.numericText())` for changing numbers.

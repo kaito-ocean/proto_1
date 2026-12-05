@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — Dashboard and sidebar: interface review fixes
+- **Honest loading:** the Dashboard shows "Loading…" until today's data arrives, instead of "No open tasks" or
+  "Nothing scheduled" while it loads; if it can't load, it says so with **Try Again**. Analytics never show another
+  range's numbers, and also offer Try Again.
+- **Clear errors:** every Dashboard error says what failed and what to do next, and banners have Try Again where it
+  helps. VoiceOver reads them out.
+- **Readable colours:** the Agent badge, AI purple, info blue and red are readable in Dark mode; earlier events and
+  small notes are no longer faded below readable contrast; "Now" is blue, not red.
+- **Nothing hidden:** weather alerts show their headline, Agent activity shows what happened, long titles wrap, and
+  lists say how many more there are. Habit days use ✓ / × / ○ shapes, not only colours.
+- **Keyboard:** the sidebar shows the focus ring on the selected row (no frame around the whole list).
+- The weather card reflows in narrow windows; the four numbers go 4 → 2 × 2 → 1; fonts, corners and surfaces use
+  the design system everywhere on the Dashboard; the Local AI and Telegram popovers drop their extra frame.
+
 ## Unreleased — Fit and finish (Impeccable adapt, colorize, clarify, optimize, animate, layout, polish)
 - **Settings** stays a page in the main window; sudoAI › Settings… (⌘,) opens it. The main window keeps room for the Reminders
   panel; To-Do and the weather card fit narrow windows; arrow keys move through the sidebar.

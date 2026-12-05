@@ -17,10 +17,10 @@ struct WeatherCard: View {
     var body: some View {
         Card(title: "Weather", icon: "cloud.sun", actionTitle: report?.location?.name, action: openSettings) {
             if loading && report == nil {
-                HStack { ProgressView().controlSize(.small); Text("Getting the forecast…").foregroundStyle(.secondary) }
+                LoadingState(text: "Getting the forecast…")
             } else if let error {
                 EmptyState(icon: "icloud.slash", title: "Weather unavailable",
-                           message: error + " No forecast is shown rather than a guess.", actionTitle: "Try again") {
+                           message: error + " No forecast is shown rather than a guess.", actionTitle: "Try Again") {
                     Task { await load() }
                 }
             } else if let r = report {
@@ -63,18 +63,18 @@ struct WeatherCard: View {
                 hours(r, perRow: 6)
             }
         }
-        HStack(spacing: Space.lg) {
+        // Wraps onto more lines in a narrow card instead of being cut off.
+        FlowLayout(spacing: Space.lg) {
             fact("thermometer.high", c.high.map { "High \($0)°" })
             fact("thermometer.low", c.low.map { "Low \($0)°" })
             fact("drop", c.precipProb.map { "Rain \($0)%" })
             fact("wind", "Wind \(c.wind)")
             fact("humidity", "Humidity \(c.humidity)%")
             if let uv = c.uv { fact("sun.max", "UV \(Int(uv.rounded()))") }
-            Spacer(minLength: 0)
-            if r.stale == true {
-                Label("Last forecast · service unreachable", systemImage: "clock.badge.exclamationmark")
-                    .font(.caption).foregroundStyle(Theme.warning)
-            }
+        }
+        if r.stale == true {
+            Label("Last forecast · service unreachable", systemImage: "clock.badge.exclamationmark")
+                .font(.captionText).foregroundStyle(Theme.textSecondary)
         }
 
         Divider()
@@ -86,19 +86,21 @@ struct WeatherCard: View {
                 Text("Tomorrow").tag("tomorrow")
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
-            Spacer(minLength: 8)
-            Button { withAnimation(Motion.or(.easeInOut(duration: 0.2))) { expanded.toggle() } } label: {
+            Spacer(minLength: Space.sm)
+            Button { withAnimation(Motion.or(.snappy(duration: 0.25))) { expanded.toggle() } } label: {
                 Label(expanded ? "Less" : "More", systemImage: expanded ? "chevron.up" : "chevron.down")
-                    .font(.callout)
+                    .font(.secondaryText)
             }
             .buttonStyle(.borderless)
         }
         if let a = r.analysis {
-            Text(a.summary).font(.callout).foregroundStyle(a.available ? .primary : .secondary)
+            Text(a.summary).font(.secondaryText).foregroundStyle(a.available ? .primary : .secondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: Layout.readingWidth, alignment: .leading)
         }
         if let a = r.analysis, a.available {
-            HStack(alignment: .top, spacing: Space.md) {
+            // Three panels side by side, or stacked when the card is too narrow for three readable columns.
+            AdaptiveColumns(minColumnWidth: 180, spacing: Space.md) {
                 panel("What to wear", icon: "tshirt") {
                     ForEach(a.wear ?? [], id: \.self) { w in
                         Label { Text(w).fixedSize(horizontal: false, vertical: true) } icon: {
@@ -140,60 +142,63 @@ struct WeatherCard: View {
                     HStack(spacing: Space.md) {
                         ForEach(segs, id: \.self) { s in
                             VStack(spacing: Space.xs) {
-                                Text(s.name).font(.caption).foregroundStyle(.secondary)
+                                Text(s.name).font(.captionText).foregroundStyle(.secondary)
                                 Image(systemName: s.symbol).symbolRenderingMode(.multicolor).font(.title3).frame(height: 24)
-                                Text(s.temp).font(.callout.monospacedDigit())
-                                Text(s.condition).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                Text(s.temp).font(.secondaryText.monospacedDigit())
+                                Text(s.condition).font(.smallText).foregroundStyle(.secondary).lineLimit(1).help(s.condition)
                             }
                             .frame(maxWidth: .infinity)
-                            .padding(Space.sm).background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: Layout.smallRadius))
+                            .padding(Space.sm).insetBackground(radius: Layout.smallRadius)
                         }
                     }
                 }
-                HStack(spacing: Space.md) {
-                    ForEach(r.daily ?? [], id: \.self) { d in
-                        HStack(spacing: Space.sm) {
-                            Image(systemName: d.symbol).symbolRenderingMode(.multicolor)
-                            Text(dayLabel(d.date)).frame(width: 74, alignment: .leading)
-                            Text("\(d.high)° / \(d.low)°").monospacedDigit()
-                            Text("\(d.precipProb)%").foregroundStyle(Theme.info).font(.caption)
-                        }
-                        .font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                // The next days in a row, or one per line when the card is too narrow for that.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Space.lg) {
+                        ForEach(r.daily ?? [], id: \.self) { d in dayCell(d).fixedSize() }
+                        Spacer(minLength: 0)
+                    }
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        ForEach(r.daily ?? [], id: \.self) { d in dayCell(d) }
                     }
                 }
                 Text("Gusts \(c.gust) · Source: \(r.provider ?? "weather service")"
-                     + (r.location?.source == "device" ? " · your Mac's location" : ""))
-                    .font(.caption).foregroundStyle(.secondary)
+                     + (r.location?.source == "device" ? " · your Mac’s location" : ""))
+                    .font(.captionText).foregroundStyle(.secondary)
             }
         }
     }
 
     // MARK: Pieces
 
-    /// Short, readable alert: the event and when it ends; the full text on hover.
+    /// The alert: the event and when it ends, then the headline (wrapped, so it can be read without a mouse).
     private func alertBanner(_ a: WeatherReport.Alert) -> some View {
         let severe = ["Extreme", "Severe"].contains(a.severity ?? "")
         let tint: Color = severe ? Theme.danger : Theme.warning
-        return HStack(spacing: Space.sm) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(tint)
-            Text(a.event ?? "Weather alert").fontWeight(.semibold)
-            if let until = alertEnd(a.ends) { Text("until \(until)").foregroundStyle(.secondary) }
-            Spacer(minLength: 0)
-            Text("National Weather Service").font(.caption).foregroundStyle(.tertiary)
+        return VStack(alignment: .leading, spacing: Space.xs) {
+            HStack(spacing: Space.sm) {
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(tint)
+                Text(a.event ?? "Weather alert").fontWeight(.semibold)
+                if let until = alertEnd(a.ends) { Text("until \(until)").foregroundStyle(.secondary) }
+                Spacer(minLength: 0)
+                Text("National Weather Service").font(.captionText).foregroundStyle(Theme.textMuted)
+            }
+            if let h = a.headline, !h.isEmpty {
+                Text(h).font(.captionText).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .font(.callout)
+        .font(.secondaryText)
         .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
-        .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Layout.smallRadius))
-        .overlay(RoundedRectangle(cornerRadius: Layout.smallRadius).strokeBorder(tint.opacity(0.35), lineWidth: 1))
-        .help(a.headline ?? "")
+        .tintedPanel(tint, radius: Layout.smallRadius)
+        .accessibilityElement(children: .combine)
     }
 
     private func now(_ c: WeatherReport.Current) -> some View {
         HStack(alignment: .center, spacing: Space.md) {
             Image(systemName: c.symbol).symbolRenderingMode(.multicolor).font(.system(size: 46))
             VStack(alignment: .leading, spacing: Space.xxs) {
-                Text("\(c.temp)°").font(.system(size: 42, weight: .semibold)).monospacedDigit()
-                Text("Feels \(c.feels)° · \(c.condition)").font(.callout).foregroundStyle(.secondary)
+                Text("\(c.temp)°").font(.display)
+                Text("Feels \(c.feels)° · \(c.condition)").font(.secondaryText).foregroundStyle(.secondary)
             }
         }
     }
@@ -208,41 +213,51 @@ struct WeatherCard: View {
             }
         }
         .padding(.vertical, Space.sm).padding(.horizontal, Space.sm)
-        .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: Layout.smallRadius))
+        .insetBackground(radius: Layout.smallRadius)
     }
 
     private func hourRow(_ hours: [WeatherReport.HourF]) -> some View {
         HStack(spacing: 0) {
             ForEach(hours, id: \.self) { h in
                 VStack(spacing: Space.xs) {
-                    Text(hourLabel(h.time)).font(.caption2).foregroundStyle(.secondary)
+                    Text(hourLabel(h.time)).font(.smallText).foregroundStyle(.secondary)
                     Image(systemName: h.symbol).symbolRenderingMode(.multicolor).font(.title3).frame(height: 22)
-                    Text("\(h.temp)°").font(.callout.monospacedDigit())
+                    Text("\(h.temp)°").font(.secondaryText.monospacedDigit())
                     HStack(spacing: Space.xxs) {
                         if h.precipProb >= 10 { Text("\(h.precipProb)%").foregroundStyle(Theme.info) }
                         if h.windy { Image(systemName: "wind").foregroundStyle(.secondary) }
                     }
-                    .font(.caption2.monospacedDigit()).frame(height: 12)
+                    .font(.smallText.monospacedDigit()).frame(height: 12)
                 }
                 .frame(minWidth: 40, maxWidth: .infinity)  // narrower than this and the numbers collide
             }
         }
     }
 
+    private func dayCell(_ d: WeatherReport.DayF) -> some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: d.symbol).symbolRenderingMode(.multicolor)
+            Text(dayLabel(d.date))
+            Text("\(d.high)° / \(d.low)°").monospacedDigit()
+            Text("\(d.precipProb)%").foregroundStyle(Theme.info).font(.captionText)
+        }
+        .font(.secondaryText)
+    }
+
     @ViewBuilder private func fact(_ icon: String, _ text: String?) -> some View {
         if let text {
-            Label(text, systemImage: icon).font(.caption).foregroundStyle(.secondary)
+            Label(text, systemImage: icon).font(.captionText).foregroundStyle(.secondary)
         }
     }
 
     private func panel<C: View>(_ title: String, icon: String, @ViewBuilder content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: Space.sm) {
-            Label(title, systemImage: icon).font(.subheadline.weight(.semibold))
-            VStack(alignment: .leading, spacing: Space.sm) { content() }.font(.callout)
+            Label(title, systemImage: icon).font(.label)
+            VStack(alignment: .leading, spacing: Space.sm) { content() }.font(.secondaryText)
         }
         .padding(Space.md)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: Layout.smallRadius))
+        .insetBackground(radius: Layout.smallRadius)
     }
 
     /// "2026-11-29T19:00:00-08:00" → "7:00 PM" (or "Mon 7:00 PM" when not today).
@@ -294,7 +309,7 @@ struct WeatherCard: View {
             error = nil
         } catch is CancellationError {
         } catch {
-            self.error = error.localizedDescription
+            self.error = "Couldn’t get the forecast. Check your internet connection, then try again. (\(error.localizedDescription))"
         }
     }
 }
@@ -305,7 +320,7 @@ private struct FlowChips: View {
     var body: some View {
         FlowLayout(spacing: Space.sm) {
             ForEach(items, id: \.self) { b in
-                Text(b).font(.caption.weight(.medium))
+                Text(b).font(.captionText.weight(.medium))
                     .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
                     .background(Theme.accent.opacity(0.18), in: Capsule())
             }
@@ -314,7 +329,7 @@ private struct FlowChips: View {
 }
 
 struct FlowLayout: SwiftUI.Layout {
-    var spacing: CGFloat = 6
+    var spacing: CGFloat = Space.sm
     func sizeThatFits(proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? .infinity
         var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0

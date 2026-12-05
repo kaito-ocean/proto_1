@@ -18,6 +18,7 @@ struct ProductivitySection: View {
 
     @AppStorage("dashboardRange") private var range: Range = .week
     @State private var data: Productivity?
+    @State private var loadedDays: Int?   // which range `data` is for: charts never show another range's numbers
     @State private var failed = false
 
     var body: some View {
@@ -25,8 +26,16 @@ struct ProductivitySection: View {
             SectionHeader(title: "Your productivity", subtitle: subtitle) {
                 PageTabs(selection: $range, tabs: Range.allCases, label: "Time range")
             }
-            if failed && data == nil {
-                Card { CardEmpty(icon: "chart.bar.xaxis", text: "Couldn't load your analytics. They'll retry on the next refresh.") }
+            if loadedDays != range.days {
+                Card {
+                    if failed {
+                        EmptyState(icon: "chart.bar.xaxis", title: "Couldn’t load your analytics",
+                                   message: "Check that sudoAI’s backend is running, then try again.",
+                                   actionTitle: "Try Again") { Task { await load() } }
+                    } else {
+                        LoadingState()
+                    }
+                }
             } else {
                 AdaptiveColumns(minColumnWidth: 340) { focusCard; tasksCard }
                 timeCard
@@ -44,9 +53,11 @@ struct ProductivitySection: View {
 
     private func load() async {
         guard let api else { return }
+        let days = range.days
+        failed = false
         do {
-            data = try await api.get("/dashboard/productivity", query: ["days": "\(range.days)"])
-            failed = false
+            data = try await api.get("/dashboard/productivity", query: ["days": "\(days)"])
+            loadedDays = days
         } catch is CancellationError {
         } catch { failed = true }
     }
@@ -143,7 +154,7 @@ struct ProductivitySection: View {
             if let t = data?.time {
                 let shown = t.slices.filter { $0.minutes > 0 }
                 let colors = timeSliceColors(shown)
-                Text("Your calendar over the last \(data?.days ?? 7) days: \(hours(t.busyMinutes)) scheduled · \(hours(t.freeMinutes)) free. All-day and “free” events aren't counted.")
+                Text("Your calendar over the last \(data?.days ?? 7) days: \(hours(t.busyMinutes)) scheduled · \(hours(t.freeMinutes)) free. All-day and “free” events aren’t counted.")
                     .font(.captionText).foregroundStyle(.secondary)
                 HStack(alignment: .top, spacing: Space.xl) {
                     DonutChart(slices: shown.map { .init(label: $0.label, value: Double($0.minutes), color: colors[$0.label] ?? Theme.textMuted) },
@@ -155,10 +166,10 @@ struct ProductivitySection: View {
                             let share = Double(sl.minutes) / Double(max(1, t.totalMinutes))
                             HStack(spacing: Space.sm) {
                                 Circle().fill(colors[sl.label] ?? Theme.textMuted).frame(width: 8, height: 8)
-                                Text(sl.label).font(.callout).lineLimit(1).frame(minWidth: 120, maxWidth: 200, alignment: .leading)
+                                Text(sl.label).font(.secondaryText).lineLimit(1).frame(minWidth: 120, maxWidth: 200, alignment: .leading)
                                 ProgressBar(value: share, tint: colors[sl.label] ?? Theme.textMuted)
-                                Text(hours(sl.minutes)).font(.callout.monospacedDigit()).frame(width: 70, alignment: .trailing)
-                                Text("\(Int((share * 100).rounded()))%").font(.caption.monospacedDigit())
+                                Text(hours(sl.minutes)).font(.secondaryText.monospacedDigit()).frame(width: 70, alignment: .trailing)
+                                Text("\(Int((share * 100).rounded()))%").font(.captionText.monospacedDigit())
                                     .foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
                             }
                             .help("\(sl.label): \(hours(sl.minutes)), about \(hours(sl.minutes / max(1, data?.days ?? 1))) a day")
@@ -185,10 +196,10 @@ struct ProductivitySection: View {
                     let x = DayString.date(d.day) ?? .now
                     BarMark(x: .value("Day", x, unit: .day), y: .value("Hours", Double(d.busyMinutes) / 60))
                         .foregroundStyle(by: .value("Series", "Scheduled"))
-                        .cornerRadius(3)
+                        .cornerRadius(Radius.xs)
                         .annotation(position: .top) {
                             if d.tasksDue > 0 {
-                                Label("\(d.tasksDue)", systemImage: "checklist").font(.caption2).foregroundStyle(.secondary)
+                                Label("\(d.tasksDue)", systemImage: "checklist").font(.smallText).foregroundStyle(.secondary)
                                     .labelStyle(.titleAndIcon)
                             }
                         }
@@ -201,13 +212,13 @@ struct ProductivitySection: View {
                 } }
                 .frame(height: 140)
                 Text("Bars: scheduled hours (classes count as Busy). The number on top: tasks due that day.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.captionText).foregroundStyle(.secondary)
             } else { LoadingState() }
         }
     }
 
     private var openTasksCard: some View {
-        Card(title: "Open tasks", icon: "tray.full", fillHeight: true, actionTitle: "All", action: { openSection(.tasks) }) {
+        Card(title: "Open tasks", icon: "tray.full", fillHeight: true, actionTitle: "To-Do List", action: { openSection(.tasks) }) {
             if openTasks.isEmpty {
                 CardEmpty(icon: "tray", text: "No open tasks.")
             } else {
@@ -220,7 +231,7 @@ struct ProductivitySection: View {
                 DonutChart(slices: slices, center: "\(openTasks.count)", centerLabel: "open")
                 let withDate = openTasks.filter { $0.dueAt != nil }.count
                 Text("\(withDate) with a due date · \(openTasks.count - withDate) without")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.captionText).foregroundStyle(.secondary)
             }
         }
     }

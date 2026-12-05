@@ -35,18 +35,18 @@ private struct StartupErrorView: View {
     var body: some View {
         VStack(spacing: Space.lg) {
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 40)).foregroundStyle(Theme.warning)
-            Text("sudoAI couldn't start its backend").font(.title2.weight(.semibold))
+            Text("sudoAI couldn’t start its backend").font(.pageTitle)
             Text(message)
-                .font(.callout.monospaced()).foregroundStyle(.secondary)
+                .font(.secondaryText.monospaced()).foregroundStyle(.secondary)
                 .textSelection(.enabled).multilineTextAlignment(.leading)
                 .padding(Space.md).frame(maxWidth: 620, alignment: .leading)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Radius.md))
+                .insetBackground()
             HStack {
                 Button("Try Again") { Task { await backend.retry() } }.keyboardShortcut(.defaultAction)
                 Button("Show Logs") { NSWorkspace.shared.activateFileViewerSelecting([backend.logFile]) }
             }
         }
-        .padding(40)
+        .padding(Space.xxl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -111,6 +111,7 @@ struct MainView: View {
     @State private var agentApprovals = 0  // approvals waiting for you (badge on "Agent")
     @State private var selectedNote: Int?
     @AppStorage("remindersPanelOpen") private var remindersOpen = false
+    @FocusState private var sidebarFocused: Bool
 
     var body: some View {
         NavigationSplitView {
@@ -120,14 +121,15 @@ struct MainView: View {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     ForEach(SidebarItem.groups, id: \.0) { title, items in
                         Text(title)
-                            .font(.caption.weight(.semibold)).foregroundStyle(Theme.textMuted)
+                            .font(.overline).foregroundStyle(Theme.textMuted)
                             .padding(.horizontal, Space.sm)
                             .padding(.top, title == SidebarItem.groups.first?.0 ? Space.xs : Space.md)
                             .padding(.bottom, Space.xxs)
                             .accessibilityAddTraits(.isHeader)
                         ForEach(items) { item in
                             SidebarRow(title: item.title, icon: item.icon, selected: selection == item,
-                                       badge: item == .agent ? agentApprovals : 0) { selection = item }
+                                       badge: item == .agent ? agentApprovals : 0,
+                                       focused: sidebarFocused && selection == item) { selection = item }
                         }
                     }
                 }
@@ -135,7 +137,9 @@ struct MainView: View {
                 .padding(.vertical, Space.xs)
                 // Like a system sidebar: Tab to it, then ↑/↓ moves between pages.
                 .focusable()
-                .focusEffectDisabled()  // no ring around the whole list; the selected row already shows where you are
+                .focused($sidebarFocused)
+                // No ring around the whole list: while it has keyboard focus, the selected row gets the ring instead.
+                .focusEffectDisabled()
                 .onMoveCommand(perform: moveSelection)
                 Spacer(minLength: 0)
             }
@@ -162,7 +166,7 @@ struct MainView: View {
                     ToolbarItem(placement: .principal) {
                         Button { showQuickAdd = true } label: {
                             HStack(spacing: Space.sm) {
-                                Text("Create new")
+                                Text("Create New")
                                 Image(systemName: "plus")
                             }
                             .padding(.horizontal, Space.sm)

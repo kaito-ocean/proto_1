@@ -36,6 +36,8 @@ struct SettingsView: View {
 
     @AppStorage("settingsPage") private var page: Page = .general
 
+    @FocusState private var listFocused: Bool
+
     var body: some View {
         HSplitView {
             ScrollView {  // the app's own rows, so the selection follows the theme
@@ -48,13 +50,15 @@ struct SettingsView: View {
                             .padding(.bottom, Space.xxs)
                             .accessibilityAddTraits(.isHeader)
                         ForEach(pages) { p in
-                            SidebarRow(title: p.rawValue, icon: p.icon, selected: page == p) { page = p }
+                            SidebarRow(title: p.rawValue, icon: p.icon, selected: page == p,
+                                       focused: listFocused && page == p) { page = p }
                         }
                     }
                 }
                 .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
                 .focusable()  // Tab to the list, then ↑/↓ moves between pages
-                .focusEffectDisabled()
+                .focused($listFocused)
+                .focusEffectDisabled()  // the selected row shows the ring instead
                 .onMoveCommand { direction in
                     let all = Page.groups.flatMap(\.1)
                     guard let i = all.firstIndex(of: page) else { return }

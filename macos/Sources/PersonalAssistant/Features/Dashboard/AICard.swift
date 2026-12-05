@@ -21,15 +21,18 @@ struct AIAssistantCard: View {
     private var selectedModel: OllamaModel? { chatModels.first { $0.name == selected } }
 
     var body: some View {
-        Card(title: "AI assistant", icon: "sparkles", fillHeight: true) {
+        Card(title: "Local AI", icon: "sparkles", fillHeight: true, plain: true) {
             statusRow
+            if let detail = statusDetail {  // its own line, wrapped: the list of loaded models can be long
+                Text(detail).font(.captionText).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             if chatModels.isEmpty {
                 Text(running ? "No chat models installed. In Terminal: `ollama pull qwen3.5:4b`."
                              : "Start the AI once to see your installed models.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.captionText).foregroundStyle(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: Space.sm) {
-                    Text(running ? "Model" : "Model to launch").font(.caption).foregroundStyle(.secondary)
+                    Text(running ? "Model" : "Model to launch").font(.captionText).foregroundStyle(.secondary)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: Space.sm)], spacing: Space.sm) {
                         ForEach(chatModels) { tile($0) }
                     }
@@ -51,15 +54,11 @@ struct AIAssistantCard: View {
     private var statusRow: some View {
         HStack(spacing: Space.sm) {
             Circle().fill(statusColor).frame(width: 8, height: 8)
-            Text(statusTitle).font(.headline)
-            if let detail = statusDetail {
-                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            Button { Task { await refresh() } } label: {
-                if phase == .checking { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
-            }
-            .buttonStyle(.borderless).disabled(busy || phase == .checking).help("Check again")
+            Text(statusTitle).font(.rowTitle)
+            Spacer(minLength: Space.xs)
+            if phase == .checking { ProgressView().controlSize(.small) }
+            IconButton(icon: "arrow.clockwise", help: "Check again") { Task { await refresh() } }
+                .disabled(busy || phase == .checking)
             IconButton(icon: "questionmark.circle", help: "How the AI runs") { help.toggle() }
                 .popover(isPresented: $help, arrowEdge: .bottom) { helpText }
         }
@@ -68,7 +67,7 @@ struct AIAssistantCard: View {
     private var statusColor: Color {
         switch phase {
         case .starting, .loading, .stopping, .switching: Theme.warning
-        default: running ? (status?.modelAvailable == true ? Theme.success : Theme.warning) : Color.secondary.opacity(0.6)
+        default: running ? (status?.modelAvailable == true ? Theme.success : Theme.warning) : Theme.textMuted
         }
     }
 
@@ -104,13 +103,13 @@ struct AIAssistantCard: View {
                 HStack(spacing: Space.sm) {
                     Image(systemName: Self.isLight(m) ? "leaf" : "brain")
                         .foregroundStyle(isSelected ? Theme.accent : .secondary)
-                    Text(Self.title(m)).font(.subheadline.weight(.semibold))
+                    Text(Self.title(m)).font(.label)
                     Spacer(minLength: 0)
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(isSelected ? Theme.accent : Color.secondary.opacity(0.5))
+                        .foregroundStyle(isSelected ? Theme.accent : Theme.textMuted)
                 }
                 Text(Self.isLight(m) ? "Faster, keeps the Mac cooler" : "Best for harder questions")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.captionText).foregroundStyle(.secondary).lineLimit(1)
                 HStack(spacing: Space.sm) {
                     if let bytes = m.sizeBytes {
                         Text(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
@@ -119,14 +118,14 @@ struct AIAssistantCard: View {
                         Text("· in memory").foregroundStyle(Theme.success)
                     }
                 }
-                .font(.caption2).foregroundStyle(.tertiary)
+                .font(.smallText).foregroundStyle(Theme.textMuted)
             }
             .padding(Space.md)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Radius.md)
-                .fill(isSelected ? Theme.accent.opacity(0.12) : Theme.surfaceSecondary))
-            .overlay(RoundedRectangle(cornerRadius: Radius.md)
-                .strokeBorder(isSelected ? Theme.accent.opacity(0.8) : Theme.hover, lineWidth: 1))
+            .background(isSelected ? Theme.selected : Theme.surfaceSecondary,
+                        in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                .strokeBorder(isSelected ? Theme.accent : Theme.border, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -140,7 +139,7 @@ struct AIAssistantCard: View {
         let name = selectedModel.map(Self.title) ?? selected ?? "AI"
         if !OllamaControl.isLocal(ollamaURL) {
             Text("Ollama runs on another computer (\(ollamaURL ?? "")); start or stop it there.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.captionText).foregroundStyle(.secondary)
         } else if busy {
             Button {} label: {
                 HStack { ProgressView().controlSize(.small); Text(statusTitle) }.frame(maxWidth: .infinity)
@@ -164,14 +163,14 @@ struct AIAssistantCard: View {
 
     private var helpText: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
-            Text("How the AI runs").font(.headline)
-            Text("sudoAI's AI runs in **Ollama**, a separate app on your Mac. **Start** opens it in the background and loads the model you picked; **Stop AI** quits it and frees the memory.")
+            Text("How the AI runs").font(.cardTitle)
+            Text("sudoAI’s AI runs in **Ollama**, a separate app on your Mac. **Start** opens it in the background and loads the model you picked; **Stop AI** quits it and frees the memory.")
             Text("**Light** models answer faster and keep the Mac cooler. **Full** models are better at long or tricky questions.")
             Text("**Starting by hand:** open **Ollama** from Applications, or run `ollama serve` in Terminal, then press ↻.")
             Text("**Another model:** `ollama pull <name>` in Terminal; it appears here after a check.")
             Text("**Not installed?** Download it from ollama.com/download.")
         }
-        .font(.callout)
+        .font(.secondaryText)
         .textSelection(.enabled)
         .padding(Space.lg)
         .frame(width: 380, alignment: .leading)
@@ -221,7 +220,7 @@ struct AIAssistantCard: View {
                 await checkStatus()
             }
         } catch {
-            self.error = error.localizedDescription
+            self.error = "Couldn’t switch the model. Check that Ollama is running, then try again. (\(error.localizedDescription))"
         }
     }
 
@@ -231,7 +230,7 @@ struct AIAssistantCard: View {
         phase = .starting
         defer { phase = .idle }
         do { try await OllamaControl.start() } catch {
-            self.error = error.localizedDescription
+            self.error = "Couldn’t start Ollama. Try opening it from Applications. (\(error.localizedDescription))"
             return
         }
         for _ in 0..<30 {
@@ -240,7 +239,7 @@ struct AIAssistantCard: View {
             if running { break }
         }
         guard running else {
-            error = "Ollama didn't respond within 30 seconds. Try opening it from Applications."
+            error = "Ollama didn’t respond within 30 seconds. Try opening it from Applications."
             return
         }
         if let list: [OllamaModel] = try? await api.get("/ai/models") {
@@ -248,7 +247,7 @@ struct AIAssistantCard: View {
         }
         phase = .loading
         do { status = try await api.post("/ai/load", [String: String]()) }
-        catch { self.error = error.localizedDescription }
+        catch { self.error = "Ollama started but couldn’t load the model. Press Start again, or pick another model. (\(error.localizedDescription))" }
     }
 
     private func stop() async {
