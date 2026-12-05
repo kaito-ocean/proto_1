@@ -238,11 +238,16 @@ struct ChatView: View {
     @State private var search = ""
     @State private var hovered: Int?
     @State private var deletingConv: Conversation?
+    /// Switches the sidebar (buttons in interactive replies: "Open the To-Do List", "Open the Calendar").
+    var openSection: @MainActor @Sendable (SidebarItem) -> Void = { _ in }
 
     var body: some View {
         HSplitView {
             conversationList.frame(minWidth: 240, idealWidth: Layout.listColumn, maxWidth: 380)
             ChatPane(model: model).frame(minWidth: 480)
+                .environment(\.openUI, OpenUIContext(
+                    ask: { [model] text in if !model.isStreaming { model.send(text) } },
+                    openSection: openSection, conversationId: model.selectedId))
         }
         .navigationTitle("AI Assistant")
         .confirmDelete($deletingConv, title: { "Delete the chat “\($0.title)”?" },
@@ -393,7 +398,7 @@ private struct ChatPane: View {
                     }
                     .padding(.top, Space.xs)
                 } else {
-                    MarkdownView(text: model.streamingText)
+                    ReplyView(text: model.streamingText)
                 }
                 ForEach(model.liveActions) { a in ActionCard(actionId: a.id, model: model) }
             }
@@ -537,11 +542,11 @@ private struct AssistantBlock: View {
                         .padding(.bottom, -6)
                 }
                 if !text.isEmpty {
-                    MarkdownView(text: text)
+                    ReplyView(text: text)
                     HStack(spacing: Space.md) {
                         Button {
                             NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(text, forType: .string)
+                            NSPasteboard.general.setString(ReplyParts.plainText(text), forType: .string)
                             copied = true
                             Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
                         } label: {

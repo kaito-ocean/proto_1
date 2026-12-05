@@ -1,0 +1,322 @@
+"""sudoAI's OpenUI component library: what the model may write, how it's checked, and the data filled in.
+
+The model writes OpenUI Lang (see lang.py); `render()` turns one block into a JSON tree for the Mac app:
+{"type": "Stack", "props": {...}, "children": [...]}. Everything is checked here, in the backend:
+- only known components and actions, with the right kinds of arguments;
+- TaskCard / EventCard take an id and get their data from the database (the model never supplies task data,
+  so a card always shows the real title, due date and status; an unknown id is dropped, never shown);
+- actions that change data carry a `confirm` question; the app asks it before calling `/api/openui/action`,
+  which runs the change through the same tools and permission checks as the chat's Confirm cards.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+from typing import Any
+from urllib.parse import urlparse
+
+from sqlalchemy.orm import Session
+
+from app.db.models import Task
+from app.schemas.tasks import TaskOut
+from app.services import schedule as schedule_svc
+from app.services.common import day_bounds, local_today, user_tz
+from app.services.openui.lang import Call, OpenUIError, Ref, parse
+
+TEXT_SIZES = {"small", "default", "large", "large-heavy"}
+MAX_TEXT = 2000
+MAX_CHILDREN = 40
+
+# name: (positional prop names, required count)
+COMPONENTS: dict[str, tuple[list[str], int]] = {
+    "Stack": (["children", "direction"], 1),
+    "Card": (["children", "variant"], 1),
+    "TextContent": (["text", "size"], 1),
+    "Buttons": (["buttons", "direction"], 1),
+    "Button": (["label", "action", "variant"], 1),
+    "TaskCard": (["taskId"], 1),
+    "EventCard": (["eventId"], 1),
+    "Checklist": (["title", "items"], 2),
+}
+ALIASES = {"Root": "Stack"}
+
+# Actions: name -> (argument names, required count, changes data?)
+ACTIONS: dict[str, tuple[list[str], int, bool]] = {
+    "ToAssistant": (["message", "context"], 1, False),
+    "OpenUrl": (["url"], 1, False),
+    "OpenTask": (["taskId"], 1, False),
+    "OpenCalendar": (["date"], 0, False),
+    "CompleteTask": (["taskId"], 1, True),
+    "StartTimer": (["taskId"], 1, True),
+    "AddTask": (["title", "due"], 1, True),
+}
+
+PROMPT = """\
+## Interactive replies (OpenUI Lang)
+
+This app can show interactive UI in your reply. Write it in a fenced ```openui-lang block; text outside the block \
+is shown as normal chat.
+- Look things up first: write the block only after a tool (get_tasks, get_schedule…) has returned the real ids. \
+Ids are numbers for tasks (TaskCard(12)) and strings for calendar items (EventCard("event-3")). Never invent ids.
+- When you list the user's tasks or calendar items, show them as TaskCard / EventCard (up to 8) instead of a \
+bullet list. Say one short sentence before the block and do NOT repeat the cards' titles, times or priorities in text.
+- Plans, steps and packing lists: a Checklist.
+- Questions with no tasks, events or steps in the answer: text only.
+
+Syntax: one statement per line, `name = Component(args)`. Arguments are positional. Start with `root = Stack([...])` \
+and define every name you use. Strings in double quotes.
+
+Components:
+- Stack(children, direction?) — vertical list (direction "row" for side by side)
+- Card(children) — a box
+- TextContent(text, size?) — size: "small", "default", "large", "large-heavy"
+- TaskCard(taskId) — one of the user's tasks, shown with its real title, due date and buttons (Complete, Start timer)
+- EventCard(eventId) — a calendar item; eventId is the "id" from get_schedule (e.g. "event-12", "google-abc")
+- Checklist(title, items) — items: list of strings; the user can tick them and add them to the To-Do List
+- Buttons(buttons, direction?), Button(label, action, variant?) — variant "primary" or "secondary"
+
+Actions (for Button): @ToAssistant("message"), @OpenTask(taskId), @OpenCalendar("YYYY-MM-DD"), \
+@CompleteTask(taskId), @StartTimer(taskId), @AddTask("title", "YYYY-MM-DDTHH:MM"?), @OpenUrl("https://…"). \
+Actions that change data ask the user to confirm first.
+
+Example (after get_tasks returned tasks 12 and 15 and get_schedule returned "event-3"):
+Here's what's left today:
+```openui-lang
+root = Stack([title, t1, t2, gym, next])
+title = TextContent("Due today", "large-heavy")
+t1 = TaskCard(12)
+t2 = TaskCard(15)
+gym = EventCard("event-3")
+next = Buttons([Button("Plan my evening", @ToAssistant("Plan my evening around these tasks"), "secondary")])
+```
+
+Example (a plan the user can tick off):
+```openui-lang
+root = Stack([plan])
+plan = Checklist("Evening plan", ["Finish the report draft", "30 min reading", "Prepare gym bag"])
+```"""
+
+
+class RenderResult(dict):
+    """{"ok": bool, "tree": node | None, "errors": [str]}"""
+
+
+def render(db: Session, source: str) -> dict:
+    prog = parse(source)
+    errors = list(prog.errors)
+    if not prog.statements:
+        return {"ok": False, "tree": None, "errors": errors or ["empty block"]}
+    root_name = "root" if "root" in prog.statements else prog.order[0]
+    r = _Resolver(db, prog.statements, errors)
+    tree = r.node(prog.statements[root_name], depth=0, path=root_name)
+    if tree is not None and tree["type"] != "Stack":
+        tree = {"type": "Stack", "props": {"direction": "column"}, "children": [tree]}
+    ok = tree is not None and bool(tree.get("children"))
+    return {"ok": ok, "tree": tree if ok else None, "errors": errors[:20]}
+
+
+class _Resolver:
+    def __init__(self, db: Session, statements: dict[str, Any], errors: list[str]):
+        self.db, self.st, self.errors = db, statements, errors
+        self.tz = user_tz(db)
+        self._visiting: set[str] = set()
+        self._schedule: dict[str, Any] | None = None
+
+    def deref(self, v: Any, path: str) -> Any:
+        seen = 0
+        while isinstance(v, Ref):
+            if seen > 20:
+                raise OpenUIError(f"{path}: '{v.name}' refers to itself")
+            if v.name not in self.st:
+                raise OpenUIError(f"{path}: '{v.name}' isn't defined")
+            seen += 1
+            v = self.st[v.name]
+        return v
+
+    def node(self, v: Any, depth: int, path: str) -> dict | None:
+        try:
+            if isinstance(v, Ref):
+                if v.name in self._visiting:
+                    raise OpenUIError(f"{path}: '{v.name}' refers to itself")
+                target = self.deref(v, path)
+                self._visiting.add(v.name)
+                try:
+                    return self.node(target, depth, v.name)
+                finally:
+                    self._visiting.discard(v.name)
+            if depth > 12:
+                raise OpenUIError(f"{path}: nested too deeply")
+            if isinstance(v, str):  # a bare string where a component is expected: show it as text
+                return {"type": "TextContent", "props": {"text": v[:MAX_TEXT], "size": "default"}, "children": []}
+            if not isinstance(v, Call) or v.action:
+                raise OpenUIError(f"{path}: expected a component")
+            name = ALIASES.get(v.name, v.name)
+            if name not in COMPONENTS:
+                raise OpenUIError(f"{path}: unknown component '{v.name}'")
+            names, required = COMPONENTS[name]
+            if len(v.args) > len(names):
+                raise OpenUIError(f"{path}: {name} takes at most {len(names)} arguments")
+            props = dict(zip(names, v.args))
+            for key, val in v.kwargs.items():  # named arguments (outside the spec): accepted when unambiguous
+                if key not in names or key in props:
+                    raise OpenUIError(f"{path}: {name} has no argument '{key}'")
+                props[key] = val
+            if any(n not in props for n in names[:required]):
+                raise OpenUIError(f"{path}: {name} needs {required} argument(s)")
+            return getattr(self, f"_c_{name}")(props, depth, path)
+        except OpenUIError as e:
+            self.errors.append(str(e))
+            return None
+
+    def children(self, value: Any, depth: int, path: str) -> list[dict]:
+        value = self.deref(value, path)
+        if not isinstance(value, list):
+            value = [value]
+        out = []
+        for i, c in enumerate(value[:MAX_CHILDREN]):
+            n = self.node(c, depth + 1, f"{path}[{i}]")
+            if n is not None:
+                out.append(n)
+        return out
+
+    def text(self, v: Any, path: str, field: str) -> str:
+        v = self.deref(v, path)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            v = str(v)
+        if not isinstance(v, str) or not v.strip():
+            raise OpenUIError(f"{path}: {field} must be text")
+        return v.strip()[:MAX_TEXT]
+
+    # ---- components ----
+
+    def _c_Stack(self, p, depth, path):
+        kids = self.children(p["children"], depth, path)
+        direction = "row" if self.deref(p.get("direction"), path) == "row" else "column"
+        return {"type": "Stack", "props": {"direction": direction}, "children": kids} if kids else None
+
+    def _c_Card(self, p, depth, path):
+        kids = self.children(p["children"], depth, path)
+        if kids and all(k["type"] in ("TaskCard", "EventCard", "Card", "Checklist") for k in kids):
+            # Task/event cards are boxes already: no card inside a card.
+            return {"type": "Stack", "props": {"direction": "column"}, "children": kids}
+        return {"type": "Card", "props": {}, "children": kids} if kids else None
+
+    def _c_TextContent(self, p, depth, path):
+        size = self.deref(p.get("size"), path)
+        return {"type": "TextContent", "props": {"text": self.text(p["text"], path, "text"),
+                                                 "size": size if size in TEXT_SIZES else "default"}, "children": []}
+
+    def _c_Buttons(self, p, depth, path):
+        kids = [k for k in self.children(p["buttons"], depth, path) if k["type"] == "Button"]
+        direction = "column" if self.deref(p.get("direction"), path) == "column" else "row"
+        return {"type": "Buttons", "props": {"direction": direction}, "children": kids} if kids else None
+
+    def _c_Button(self, p, depth, path):
+        variant = self.deref(p.get("variant"), path)
+        action = self.action(p.get("action"), path) if p.get("action") is not None else None
+        return {"type": "Button", "props": {"label": self.text(p["label"], path, "label")[:60], "action": action,
+                                            "variant": variant if variant in ("primary", "secondary") else "secondary"},
+                "children": []}
+
+    def _c_TaskCard(self, p, depth, path):
+        task = self.task(p["taskId"], path)
+        return {"type": "TaskCard", "props": {"task": TaskOut.model_validate(task).model_dump(mode="json")},
+                "children": []}
+
+    def _c_EventCard(self, p, depth, path):
+        eid = self.text(p["eventId"], path, "eventId")
+        if self._schedule is None:
+            today = local_today(self.tz)
+            s, _ = day_bounds(today - timedelta(days=7), self.tz)
+            _, e = day_bounds(today + timedelta(days=60), self.tz)
+            self._schedule = {i.id: i for i in schedule_svc.get_schedule(self.db, s, e, self.tz)}
+        item = self._schedule.get(eid) or self._schedule.get(f"event-{eid}")
+        if item is None:
+            raise OpenUIError(f"{path}: no calendar item with id '{eid}'")
+        return {"type": "EventCard", "props": {"event": item.model_dump(mode="json")}, "children": []}
+
+    def _c_Checklist(self, p, depth, path):
+        items = self.deref(p["items"], path)
+        if not isinstance(items, list):
+            raise OpenUIError(f"{path}: Checklist items must be a list")
+        texts = []
+        for it in items[:30]:
+            it = self.deref(it, path)
+            if isinstance(it, dict):
+                it = it.get("text") or it.get("label")
+            if isinstance(it, str) and it.strip():
+                texts.append(it.strip()[:200])
+        if not texts:
+            raise OpenUIError(f"{path}: Checklist has no items")
+        return {"type": "Checklist", "props": {"title": self.text(p["title"], path, "title")[:120], "items": texts},
+                "children": []}
+
+    # ---- data ----
+
+    def task(self, v: Any, path: str) -> Task:
+        v = self.deref(v, path)
+        if isinstance(v, str) and v.strip().isdigit():
+            v = int(v)
+        if not isinstance(v, int) or isinstance(v, bool):
+            raise OpenUIError(f"{path}: taskId must be a number")
+        t = self.db.get(Task, v)
+        if t is None:
+            raise OpenUIError(f"{path}: no task with id {v}")
+        return t
+
+    # ---- actions ----
+
+    def action(self, v: Any, path: str) -> list[dict] | None:
+        v = self.deref(v, path)
+        steps = v.args[0] if isinstance(v, Call) and not v.action and v.name == "Action" and v.args else [v]
+        steps = self.deref(steps, path)
+        out = []
+        for s in steps if isinstance(steps, list) else [steps]:
+            s = self.deref(s, path)
+            if not isinstance(s, Call) or not s.action:
+                raise OpenUIError(f"{path}: an action must look like @Name(...)")
+            if s.name not in ACTIONS:
+                raise OpenUIError(f"{path}: unknown action '@{s.name}'")
+            names, required, changes = ACTIONS[s.name]
+            if len(s.args) < required or len(s.args) > len(names):
+                raise OpenUIError(f"{path}: @{s.name} takes {required}–{len(names)} argument(s)")
+            args = [self.deref(a, path) for a in s.args]
+            out.append(self._check_action(s.name, args, changes, path))
+        return out or None
+
+    def _check_action(self, name: str, args: list[Any], changes: bool, path: str) -> dict:
+        step: dict[str, Any] = {"name": name, "args": {}}
+        if name == "ToAssistant":
+            step["args"] = {"message": self.text(args[0], path, "message")[:500]}
+        elif name == "OpenUrl":
+            url = self.text(args[0], path, "url")
+            if urlparse(url).scheme not in ("http", "https"):
+                raise OpenUIError(f"{path}: only http(s) links can be opened")
+            step["args"] = {"url": url}
+        elif name in ("OpenTask", "CompleteTask", "StartTimer"):
+            t = self.task(args[0], path)
+            step["args"] = {"taskId": t.id}
+            if name == "CompleteTask":
+                step["confirm"] = f"Mark “{t.title}” as done?"
+            elif name == "StartTimer":
+                step["confirm"] = f"Start the timer for “{t.title}”?"
+        elif name == "OpenCalendar":
+            d = args[0] if args else None
+            if d is not None:
+                try:
+                    d = date.fromisoformat(str(d)[:10]).isoformat()
+                except ValueError:
+                    raise OpenUIError(f"{path}: @OpenCalendar needs a date like 2026-12-05")
+            step["args"] = {"date": d}
+        elif name == "AddTask":
+            title = self.text(args[0], path, "title")[:200]
+            due = None
+            if len(args) > 1 and args[1] is not None:
+                try:
+                    due = datetime.fromisoformat(str(args[1])).isoformat()
+                except ValueError:
+                    raise OpenUIError(f"{path}: @AddTask due must look like 2026-12-05T18:00")
+            step["args"] = {"title": title, "due": due}
+            step["confirm"] = f"Add the task “{title}”" + (f" (due {due[:16].replace('T', ' ')})" if due else "") + "?"
+        step["changes_data"] = changes
+        return step

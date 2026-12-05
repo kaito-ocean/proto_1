@@ -40,7 +40,13 @@ NUDGE = ("[Automatic check by the app, not the user] Your last reply mentions pr
          "call the tools now. Otherwise reply with one short sentence correcting what you said.")
 
 
+_UI_WORDS = re.compile(r"[^.!?\n]*\b(checklist|card|cards|overview|summary)\b[^.!?\n]*", re.I)
+_UI_BLOCK = re.compile(r"```openui.*?(?:```|\Z)", re.S)
+
+
 def needs_nudge(text: str, proposed_any: bool) -> bool:
+    # "I've created a checklist" (an interactive reply) is not a claimed data change.
+    text = _UI_WORDS.sub("", _UI_BLOCK.sub("", text))
     return not proposed_any and bool(_PROMISE.search(text) or _CLAIM.search(text))
 
 
@@ -194,7 +200,8 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
         if principal.private:
             prompt = system_prompt(general.timezone, memories=memories, user_name=general.user_name,
                                    topics=rule_topics(offered),
-                                   google_calendar=bool(gcal is not None and gcal.auth.connected))
+                                   google_calendar=bool(gcal is not None and gcal.auth.connected),
+                                   openui=principal.telegram_user_id is None)
         else:  # guests and group chats: no memories, no snapshot of the owner's day, nothing personal in the prompt
             prompt = guest_system_prompt(general.timezone, principal, owner_name=general.user_name)
         messages = [{"role": "system", "content": prompt}] + history

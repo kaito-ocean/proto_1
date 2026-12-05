@@ -79,6 +79,11 @@ class ToolArgs(BaseModel):
         return self
 
 
+def _ui(ctx: ToolContext) -> bool:
+    """The Mac app's chat draws interactive cards (OpenUI); Telegram doesn't (yet)."""
+    return ctx.principal.telegram_user_id is None
+
+
 @dataclass
 class Tool:
     name: str
@@ -208,7 +213,11 @@ async def get_tasks(ctx: ToolContext, a: GetTasksArgs) -> dict:
     if a.search and not rows:  # exact phrase not found: try word matching
         pool = tasks_svc.list_tasks(ctx.db, status=status, due_before=due_before, limit=500)
         rows = _fuzzy(pool, lambda t: f"{t.title} {t.description or ''} {t.category or ''}", a.search, a.limit)
-    return {"tasks": [_task_row(ctx, t) for t in rows], "count": len(rows)}
+    out = {"tasks": [_task_row(ctx, t) for t in rows], "count": len(rows)}
+    if rows and _ui(ctx):
+        out["show_as"] = "TaskCard(id) for each task, in an openui-lang block, e.g. " + \
+            ", ".join(f"TaskCard({t.id})" for t in rows[:3])
+    return out
 
 
 class CreateTaskArgs(ToolArgs):
@@ -345,13 +354,18 @@ async def get_schedule(ctx: ToolContext, a: GetScheduleArgs) -> dict:
         free = _future(schedule_svc.free_slots(items, d, ctx.tz))
         days.append({
             "date": d.isoformat(), "weekday": d.strftime("%A"),
-            "items": [{"title": i.title, "start": ctx.fmt(i.start_at, False), "end": ctx.fmt(i.end_at, False),
+            "items": [{"id": i.id, "title": i.title, "start": ctx.fmt(i.start_at, False), "end": ctx.fmt(i.end_at, False),
                        "kind": i.kind, **({"event_id": i.event_id} if i.event_id else {}),
                        **({"conflict": True} if i.conflicts_with else {})} for i in items],
             "free_time": [_slot(s, e) for s, e in free] or ["none left"],
         })
         d += timedelta(days=1)
-    return {"days": days}
+    out = {"days": days}
+    ids = [i["id"] for d in days for i in d.get("items", []) if isinstance(d, dict)]
+    if ids and _ui(ctx):
+        out["show_as"] = 'EventCard("id") for each item, in an openui-lang block, e.g. ' + \
+            ", ".join(f'EventCard("{i}")' for i in ids[:3])
+    return out
 
 
 def _future(slots: list[tuple[datetime, datetime]]) -> list[tuple[datetime, datetime]]:

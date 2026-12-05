@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — Interactive replies (OpenUI), phase 1: chat cards and checklists
+- The **AI Assistant** can answer with interactive cards, written in a subset of OpenUI Lang
+  (github.com/thesysdev/openui, MIT) and drawn natively with the app's own design:
+  - **Task cards** (title, due, priority) with Start timer, Mark as done and Open the To-Do List.
+  - **Event cards** (time, place) with Open the Calendar.
+  - **Checklists** you can tick (kept across restarts) and add to the To-Do List in one go.
+  - Headings, boxes and buttons ("Plan my evening" asks the AI; links open in the browser).
+- Anything that changes your data (complete, start a timer, add tasks) asks first, and the backend checks it again.
+  Cards always show the task's real, current data; ids the model invents are dropped.
+- If a card can't be drawn, the reply's text is shown on its own. While a reply streams, "Building a card…" holds
+  its place. Copy copies the text without the card code.
+- Works with the small local models: task and calendar look-ups tell the model which cards to use, and common
+  slips (named arguments, a box around task cards) are tolerated. Telegram replies stay text for now.
+- Fix: "I've created a checklist" no longer makes the chat think the AI promised a change it didn't make.
+
 ## Unreleased — AI idle mode; Dashboard tweaks
 - **Idle mode for the local AI** (Settings → AI, on by default): after 10 minutes without use (adjustable,
   1–240), sudoAI quits Ollama completely (app, server and model), freeing all its memory. It starts again by itself

@@ -207,7 +207,7 @@ struct MainView: View {
     @ViewBuilder private var detail: some View {
         switch selection ?? .dashboard {
         case .dashboard: DashboardView(openSection: { selection = $0 })
-        case .assistant: ChatView()
+        case .assistant: ChatView(openSection: { selection = $0 })
         case .agent: AgentView()
         case .tasks: TodoView()
         case .settings: SettingsView()

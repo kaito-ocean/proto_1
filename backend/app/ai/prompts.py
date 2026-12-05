@@ -114,7 +114,7 @@ availability; only offer what the tools return. Present the options and ask whic
 
 def system_prompt(tz: str, *, memories: list[str] | None = None, snapshot: str | None = None,
                   tools_enabled: bool = True, user_name: str | None = None, google_calendar: bool = False,
-                  topics: set[str] | None = None) -> str:
+                  topics: set[str] | None = None, openui: bool = False) -> str:
     """topics: which tool groups are offered this time (None = all), so only their rules are included."""
     now = datetime.now(ZoneInfo(tz))
     who = (f"The user's name is {user_name}. Always call them {user_name} (never by another name, "
@@ -136,6 +136,9 @@ def system_prompt(tz: str, *, memories: list[str] | None = None, snapshot: str |
     else:
         parts.append("You have no access to the user's data in this mode and cannot change anything. "
                      "Never claim you did something you didn't.")
+    if openui and tools_enabled:  # interactive replies: only in the Mac app (Telegram shows text)
+        from app.services.openui.library import PROMPT as OPENUI_PROMPT
+        parts.append(OPENUI_PROMPT)
     if memories:
         parts.append("Things the user asked you to remember:\n" + "\n".join(f"- {m}" for m in memories))
     if snapshot:
