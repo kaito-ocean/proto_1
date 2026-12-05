@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — Every page: interface review fixes
+- **Honest loading everywhere:** Chat, Agent, Calendar, To-Do, Habits, Goals, Academics, Notes, Video, Users,
+  Reminders and every Settings page say "Loading…" until their data arrives, and show **Try Again** if it can't
+  load, instead of "nothing here" or a spinner that never stops.
+- **Safer:** deleting schedules, keys, videos, users and reminders asks first and names what will go; saving one
+  Agent setting no longer wipes rules or lists you were still typing.
+- **VoiceOver and keyboard:** every icon button, time picker, day toggle and repeated row button says what it acts
+  on; warnings carry an icon as well as a colour.
+- **Clear errors:** each error says what failed and what to do next; plurals read naturally ("1 item", "2 items").
+- **Narrow windows:** Settings buttons move to their own row or stack instead of being cut off.
+
 ## Unreleased — Dashboard and sidebar: interface review fixes
 - **Honest loading:** the Dashboard shows "Loading…" until today's data arrives, instead of "No open tasks" or
   "Nothing scheduled" while it loads; if it can't load, it says so with **Try Again**. Analytics never show another
