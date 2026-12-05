@@ -14,12 +14,13 @@ from typing import Literal
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.db.models import Priority, Task, TaskStatus, utcnow
+from app.db.models import Goal, Habit, HabitFrequency, Priority, Task, TaskStatus, utcnow
 from app.schemas.schedule import ScheduleItem
 from app.schemas.tasks import TaskOut
 from app.services import academic_filter
 from app.services import focus as focus_svc
 from app.services import analytics
+from app.services import habit_sessions as sessions_svc
 from app.services import habits as habits_svc
 from app.services import schedule as schedule_svc
 from app.services import settings as settings_svc
@@ -70,6 +71,34 @@ class TomorrowPreview(BaseModel):
     tasks_due: int
 
 
+class HabitWeek(BaseModel):
+    """One habit's week at a glance. Rates count only days since the habit was created (None = not enough history).
+    Time is from recorded timer sessions only."""
+    id: int
+    name: str
+    frequency: str
+    streak: int
+    streak_unit: str
+    done_today: bool
+    at_risk: bool
+    risk: str | None            # e.g. "6-day streak · not done yet today"
+    week_done: int
+    week_target: int            # daily: days so far this week; weekly: the habit's target
+    rate_4w: float | None       # 0..1, last 28 days
+    rate_prev_4w: float | None  # 0..1, the 28 days before that
+    week_seconds: int           # recorded timer time this week
+    week_sessions: int
+
+
+class GoalBrief(BaseModel):
+    id: int
+    title: str
+    percent: int
+    target_date: date | None
+    days_left: int | None
+    behind: bool                # progress is behind an even pace toward the target date
+
+
 class DashboardData(BaseModel):
     date: date
     timezone: str
@@ -81,6 +110,8 @@ class DashboardData(BaseModel):
     next_action: NextAction | None
     tomorrow: TomorrowPreview
     habits: list[HabitToday]
+    habit_weeks: list[HabitWeek]
+    goals: list[GoalBrief]      # open goals; empty: the Dashboard shows a small "Add a goal" prompt
     week: DashboardWeek
     focus_today: focus_svc.FocusToday   # real recorded time only
 
@@ -188,6 +219,53 @@ def tomorrow_preview(db: Session, tasks: list[Task], today: date, tz) -> Tomorro
         tasks_due=sum(1 for t in tasks if t.status != TaskStatus.completed and t.due_at and s <= t.due_at < e))
 
 
+def _rate(h: Habit, done: set[date], start: date, end: date) -> float | None:
+    """Share of expected completions in [start, end], counting only days since the habit existed."""
+    created = h.created_at.date() if h.created_at else start
+    if created > start:
+        return None  # not enough history for this window
+    span = (end - start).days + 1
+    n = sum(1 for d in done if start <= d <= end)
+    expected = span if h.frequency == HabitFrequency.daily else max(1.0, h.target_per_period * span / 7)
+    return round(min(1.0, n / expected), 3)
+
+
+def habit_week(db: Session, h: Habit, stats, today: date, week_start_day: date, tz, week_starts_on: str) -> HabitWeek:
+    logs = habits_svc.logs_between(db, h.id, today - timedelta(days=56), today)
+    done = {l.day for l in logs if habits_svc.is_done(h, l)}
+    week_done = sum(1 for d in done if week_start_day <= d <= today)
+    if h.frequency == HabitFrequency.daily:
+        target = (today - week_start_day).days + 1
+        at_risk = stats.current_streak >= 2 and not stats.done_today
+        risk = f"{stats.current_streak}-day streak · not done yet today" if at_risk else None
+    else:
+        target = h.target_per_period
+        left_days = 7 - (today - week_start_day).days        # including today
+        need = max(0, target - week_done)
+        at_risk = stats.current_streak >= 1 and need > 0 and need >= left_days
+        risk = (f"{need} more this week to keep a {stats.current_streak}-week streak · "
+                f"{left_days} day{'s' if left_days != 1 else ''} left") if at_risk else None
+    st = sessions_svc.stats(db, h.id, tz, today, week_starts_on)
+    week_rows = [r for r in sessions_svc._completed(db, h.id)
+                 if week_start_day <= r.started_at.astimezone(tz).date() <= today]
+    four = today - timedelta(days=27)
+    return HabitWeek(
+        id=h.id, name=h.name, frequency=h.frequency.value, streak=stats.current_streak, streak_unit=stats.streak_unit,
+        done_today=stats.done_today, at_risk=at_risk, risk=risk, week_done=week_done, week_target=target,
+        rate_4w=_rate(h, done, four, today), rate_prev_4w=_rate(h, done, four - timedelta(days=28), four - timedelta(days=1)),
+        week_seconds=st.week_seconds, week_sessions=len(week_rows))
+
+
+def goal_briefs(db: Session, today: date) -> list[GoalBrief]:
+    from sqlalchemy import select
+    from app.agent.daily import _behind
+    out = []
+    for g in db.scalars(select(Goal).where(Goal.completed.is_(False)).order_by(Goal.target_date.is_(None), Goal.target_date)):
+        out.append(GoalBrief(id=g.id, title=g.title, percent=int(round((g.progress or 0) * 100)), target_date=g.target_date,
+                             days_left=(g.target_date - today).days if g.target_date else None, behind=_behind(g, today)))
+    return out
+
+
 def build(db: Session) -> DashboardData:
     tz = user_tz(db)
     general = settings_svc.get_general(db)
@@ -203,12 +281,15 @@ def build(db: Session) -> DashboardData:
     tasks = academic_filter.non_academic_tasks(tasks_svc.list_tasks(db, limit=1000))
     ws, _ = day_bounds(habits_svc.week_start(today, general.week_start), tz)
 
-    habits = []
+    habits, weeks = [], []
+    week_start_day = habits_svc.week_start(today, general.week_start)
     for h in habits_svc.list_habits(db):
         logs = habits_svc.logs_between(db, h.id, today - timedelta(days=400), today)
+        stats = habits_svc.compute_stats(h, logs, today, general.week_start)
         habits.append(HabitToday(id=h.id, name=h.name, frequency=h.frequency.value,
                                  target_per_period=h.target_per_period, target_value=h.target_value, unit=h.unit,
-                                 stats=habits_svc.compute_stats(h, logs, today, general.week_start)))
+                                 stats=stats))
+        weeks.append(habit_week(db, h, stats, today, week_start_day, tz, general.week_start))
 
     w = analytics.week_report(db, 0, hide_academic=True)
     return DashboardData(
@@ -217,7 +298,7 @@ def build(db: Session) -> DashboardData:
         priorities=priorities(tasks, now, end, tz),
         next_action=next_action(tasks, gaps, now, end, tz),
         tomorrow=tomorrow_preview(db, tasks, today, tz),
-        habits=habits,
+        habits=habits, habit_weeks=weeks, goals=goal_briefs(db, today),
         week=DashboardWeek(start=w.start, end=w.end, days=w.days, tasks_completed=w.tasks_completed,
                            tasks_created=w.tasks_created, previous_week_tasks_completed=w.previous_week_tasks_completed),
         focus_today=focus_svc.today(db),

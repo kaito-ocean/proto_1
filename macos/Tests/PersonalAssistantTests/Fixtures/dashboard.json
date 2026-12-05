@@ -1,7 +1,7 @@
 {
   "date": "2026-12-05",
   "timezone": "UTC",
-  "generated_at": "2026-12-05T03:32:10.445161Z",
+  "generated_at": "2026-12-05T03:40:47.268159Z",
   "schedule": [
     {
       "id": "busy-0",
@@ -82,8 +82,8 @@
         "status": "not_started",
         "estimated_minutes": null,
         "course_id": null,
-        "created_at": "2026-12-05T03:32:10.408136Z",
-        "updated_at": "2026-12-05T03:32:10.408137Z",
+        "created_at": "2026-12-05T03:40:47.234730Z",
+        "updated_at": "2026-12-05T03:40:47.234731Z",
         "completed_at": null,
         "timer_started_at": null,
         "tracked_seconds": null,
@@ -138,6 +138,25 @@
       }
     }
   ],
+  "habit_weeks": [
+    {
+      "id": 1,
+      "name": "Read",
+      "frequency": "daily",
+      "streak": 0,
+      "streak_unit": "days",
+      "done_today": false,
+      "at_risk": false,
+      "risk": null,
+      "week_done": 0,
+      "week_target": 6,
+      "rate_4w": null,
+      "rate_prev_4w": null,
+      "week_seconds": 0,
+      "week_sessions": 0
+    }
+  ],
+  "goals": [],
   "week": {
     "start": "2026-11-30",
     "end": "2026-12-06",

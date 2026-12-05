@@ -1,7 +1,7 @@
 """Dashboard data service: one response, real numbers, and never any academic information."""
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -199,3 +199,77 @@ def test_tomorrow_preview_counts_busy_time_without_details(c):
     t = c.get("/api/dashboard").json()["tomorrow"]
     assert t["date"] == tomorrow.isoformat() and t["events"] == 2 and t["tasks_due"] == 1
     assert t["first_event_title"] == "Busy" and t["first_event_at"].startswith(f"{tomorrow.isoformat()}T09:00")
+
+
+def _habit_with_history(c, name: str, created_days_ago: int, done_days_ago: list[int], **kw) -> int:
+    from app.db.models import Habit, HabitLog
+    from app.db.session import SessionLocal
+    hid = c.post("/api/habits", json={"name": name, **kw}).json()["id"]
+    today = datetime.now(UTC).date()
+    with SessionLocal() as db:
+        db.get(Habit, hid).created_at = datetime.now(UTC) - timedelta(days=created_days_ago)
+        for n in done_days_ago:
+            db.add(HabitLog(habit_id=hid, day=today - timedelta(days=n)))
+        db.commit()
+    return hid
+
+
+def test_streak_at_risk_and_consistency(c):
+    hid = _habit_with_history(c, "Stretch", 60, [1, 2] + list(range(5, 28, 2)) + [30, 34, 38, 42])
+    _habit_with_history(c, "New habit", 3, [1])
+    weeks = {w["name"]: w for w in c.get("/api/dashboard").json()["habit_weeks"]}
+    w = weeks["Stretch"]
+    assert w["id"] == hid and w["at_risk"] is True and w["risk"] == "2-day streak · not done yet today"
+    assert w["rate_4w"] == round(14 / 28, 3) and w["rate_prev_4w"] == round(4 / 28, 3)
+    new = weeks["New habit"]
+    assert new["rate_4w"] is None and new["rate_prev_4w"] is None   # too new: no made-up rate
+    assert new["at_risk"] is False and new["week_seconds"] == 0 and new["week_sessions"] == 0
+
+    assert c.put(f"/api/habits/{hid}/logs/{datetime.now(UTC).date().isoformat()}", json={}).status_code == 200
+    assert {w["name"]: w for w in c.get("/api/dashboard").json()["habit_weeks"]}["Stretch"]["at_risk"] is False
+
+
+def test_weekly_habit_risk_counts_days_left(c):
+    from types import SimpleNamespace
+    from zoneinfo import ZoneInfo
+    from app.db.models import Habit
+    from app.db.session import SessionLocal
+    from app.services.dashboard_data import habit_week
+    monday = date(2026, 11, 23)
+    hid = c.post("/api/habits", json={"name": "Swim", "frequency": "weekly", "target_per_period": 3}).json()["id"]
+    from app.db.models import HabitLog
+    with SessionLocal() as db:
+        db.add(HabitLog(habit_id=hid, day=monday))
+        db.commit()
+        h = db.get(Habit, hid)
+        stats = SimpleNamespace(current_streak=2, done_today=False, streak_unit="weeks")
+        tz = ZoneInfo("UTC")
+        thursday = habit_week(db, h, stats, monday + timedelta(days=3), monday, tz, "monday")
+        saturday = habit_week(db, h, stats, monday + timedelta(days=5), monday, tz, "monday")
+    assert thursday.week_done == 1 and thursday.week_target == 3 and thursday.at_risk is False   # 2 needed, 4 days left
+    assert saturday.at_risk is True and saturday.risk == "2 more this week to keep a 2-week streak · 2 days left"
+
+
+def test_recorded_habit_time_this_week(c):
+    hid = c.post("/api/habits", json={"name": "Reading"}).json()["id"]
+    sid = c.post(f"/api/habits/{hid}/sessions").json()["id"]
+    c.post(f"/api/habit-sessions/{sid}/stop")
+    c.put(f"/api/habit-sessions/{sid}", json={"duration_seconds": 1500})
+    w = c.get("/api/dashboard").json()["habit_weeks"][0]
+    assert w["week_sessions"] == 1 and w["week_seconds"] == 1500
+
+
+def test_goals_on_dashboard(c):
+    today = datetime.now(UTC).date()
+    assert c.get("/api/dashboard").json()["goals"] == []
+    g = c.post("/api/goals", json={"title": "Run a 10k", "progress": 0.1,
+                                   "target_date": (today + timedelta(days=10)).isoformat()}).json()
+    from app.db.models import Goal
+    from app.db.session import SessionLocal
+    with SessionLocal() as db:
+        db.get(Goal, g["id"]).created_at = datetime.now(UTC) - timedelta(days=30)   # 75 % of the time has passed
+        db.commit()
+    c.post("/api/goals", json={"title": "Done already", "completed": True})
+    goals = c.get("/api/dashboard").json()["goals"]
+    assert [x["title"] for x in goals] == ["Run a 10k"]
+    assert goals[0]["percent"] == 10 and goals[0]["days_left"] == 10 and goals[0]["behind"] is True

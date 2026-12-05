@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased — Dashboard redesign, phase 3 (today overview)
+## Unreleased — Dashboard redesign, phase 4 (habits and goals)
+- **Streak at risk** in Habits today: a daily habit with a streak of 2+ days that isn't done yet today, or a weekly
+  habit that can no longer reach its target unless done on every remaining day.
+- **Consistency** card (replaces "Habit streaks"): each habit's progress this week (days so far, or times of the
+  weekly target), a trend arrow when the last 4 weeks differ from the 4 before by 10 points or more (only when both
+  are known: no made-up rates for new habits), recorded timer time this week, and the 5-week heatmap.
+- **Goals**: with progress bars, days left and a "Behind pace" badge; with no goals, a one-line "Add a goal" prompt
+  instead of an empty card. Goals now come with the Dashboard's single request.
+
 - **Suggested next** at the top of Today's priorities: one task, why it was picked (the To-Do List's "What next"
   rules), and a Start button for its timer.
 - **Today's priorities** now say why each task is there: In progress · Overdue · 2 days · Due today 5:00 PM ·

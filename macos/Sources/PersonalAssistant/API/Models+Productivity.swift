@@ -413,6 +413,8 @@ struct DashboardData: Codable, Sendable {
     var nextAction: NextAction?
     var tomorrow: TomorrowPreview
     var habits: [HabitToday]
+    var habitWeeks: [HabitWeek]
+    var goals: [GoalBrief]
     var week: DashboardWeek
     var focusToday: FocusToday
 }
@@ -440,6 +442,34 @@ struct TomorrowPreview: Codable, Hashable, Sendable {
     var firstEventTitle: String?
     var firstEventAt: Date?
     var tasksDue: Int
+}
+
+/// One habit's week: streak (and whether it's at risk), this week's progress, 4-week consistency (nil = too new),
+/// recorded timer time this week.
+struct HabitWeek: Codable, Identifiable, Hashable, Sendable {
+    var id: Int
+    var name: String
+    var frequency: String
+    var streak: Int
+    var streakUnit: String
+    var doneToday: Bool
+    var atRisk: Bool
+    var risk: String?
+    var weekDone: Int
+    var weekTarget: Int
+    var rate4w: Double?
+    var ratePrev4w: Double?
+    var weekSeconds: Int
+    var weekSessions: Int
+}
+
+struct GoalBrief: Codable, Identifiable, Hashable, Sendable {
+    var id: Int
+    var title: String
+    var percent: Int
+    var targetDate: String?
+    var daysLeft: Int?
+    var behind: Bool
 }
 
 /// Real recorded time today: finished task-timer stretches + recorded habit sessions. A running timer is reported
