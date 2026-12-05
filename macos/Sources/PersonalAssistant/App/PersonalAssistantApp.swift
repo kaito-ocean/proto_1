@@ -115,6 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             WeatherLocation.shared.start(api: api)  // the Mac's location for weather, if allowed
             if let s: AllSettings = try? await api.get("/settings") { events.applyTime(s.general) }
             TimeZoneWatcher.start(api: api, events: events)
+            WindowRedraw.start()
         }
         Task { await backend.start() }
     }
@@ -284,6 +285,49 @@ enum TimeZoneWatcher {
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in check() })
         tokens.append(NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in check() })
+    }
+}
+
+/// After the Mac or its display wakes, or screens are connected/rearranged, macOS sometimes leaves parts of a
+/// SwiftUI window undrawn (blank sidebar, missing headers, a stale scroll position) until something else changes.
+/// This asks every window to lay out and redraw itself again at those moments.
+@MainActor
+enum WindowRedraw {
+    private static var tokens: [NSObjectProtocol] = []
+
+    static func start() {
+        guard tokens.isEmpty else { return }
+        let ws = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification,
+                     NSWorkspace.sessionDidBecomeActiveNotification] {
+            tokens.append(ws.addObserver(forName: name, object: nil, queue: .main) { _ in schedule() })
+        }
+        tokens.append(NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in schedule() })
+        tokens.append(NotificationCenter.default.addObserver(
+            forName: NSWindow.didExitFullScreenNotification, object: nil, queue: .main) { _ in schedule() })
+        tokens.append(NotificationCenter.default.addObserver(
+            forName: NSWindow.didEnterFullScreenNotification, object: nil, queue: .main) { _ in schedule() })
+    }
+
+    /// Now and again shortly after: right after wake the display may not be ready yet.
+    private static func schedule() {
+        Task { @MainActor in
+            redraw()
+            try? await Task.sleep(for: .seconds(1))
+            redraw()
+        }
+    }
+
+    private static func redraw() {
+        for w in NSApp.windows where w.isVisible {
+            guard let v = w.contentView else { continue }
+            v.needsLayout = true
+            v.setNeedsDisplay(v.bounds)
+            for sub in v.subviews { sub.needsLayout = true; sub.setNeedsDisplay(sub.bounds) }
+            w.layoutIfNeeded()
+            w.displayIfNeeded()
+        }
     }
 }
 
