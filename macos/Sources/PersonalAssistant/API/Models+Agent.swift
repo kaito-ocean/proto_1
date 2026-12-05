@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Autonomous agent (backend: /api/agent)
 
-struct AgentStatus: Codable, Sendable {
+struct AgentStatus: Codable, Hashable, Sendable {
     var enabled: Bool
     var mode: String
     var state: String            // off | idle | working | waiting
@@ -16,7 +16,7 @@ struct AgentStatus: Codable, Sendable {
     var brave: Bool?
     var workspace: String
 
-    struct CurrentPage: Codable, Sendable { var url: String?; var label: String?; var taskId: Int? }
+    struct CurrentPage: Codable, Hashable, Sendable { var url: String?; var label: String?; var taskId: Int? }
 }
 
 struct PlanStep: Codable, Hashable, Sendable { var step: String; var done: Bool }

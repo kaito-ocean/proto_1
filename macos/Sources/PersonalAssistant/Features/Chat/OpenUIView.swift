@@ -180,9 +180,16 @@ private struct OpenUIPlaceholder: View {
 
 // MARK: One block
 
+/// Drawn cards, so scrolling back through a chat doesn't ask the backend again. A changed task makes new keys
+/// (tasksVersion), so old entries are dropped once there are too many.
 @MainActor
 private enum OpenUICache {
-    static var results: [String: OpenUIResult] = [:]
+    private static var results: [String: OpenUIResult] = [:]
+    static func get(_ key: String) -> OpenUIResult? { results[key] }
+    static func put(_ key: String, _ r: OpenUIResult) {
+        if results.count >= 200 { results.removeAll(keepingCapacity: true) }
+        results[key] = r
+    }
 }
 
 private struct OpenUIBlock: View {
@@ -215,11 +222,11 @@ private struct OpenUIBlock: View {
 
     private func load() async {
         let key = "\(source.hashValue)-\(events.tasksVersion)"
-        if let cached = OpenUICache.results[key] { result = cached; return }
+        if let cached = OpenUICache.get(key) { result = cached; return }
         guard let api else { return }
         do {
             let r: OpenUIResult = try await api.post("/openui/render", ["source": source])
-            OpenUICache.results[key] = r
+            OpenUICache.put(key, r)
             result = r
         } catch is CancellationError {
         } catch { failed = true }

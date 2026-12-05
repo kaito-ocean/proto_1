@@ -204,8 +204,10 @@ struct MainView: View {
         .task(id: events.dataVersion) {
             while !Task.isCancelled {
                 struct Pending: Decodable { let pendingApprovals: Int }
-                if let p: Pending = try? await api?.get("/agent/status") { agentApprovals = p.pendingApprovals }
-                try? await Task.sleep(for: .seconds(15))
+                if let p: Pending = try? await api?.get("/agent/status"), p.pendingApprovals != agentApprovals {
+                    agentApprovals = p.pendingApprovals
+                }
+                await Poll.wait(15)
             }
         }
     }

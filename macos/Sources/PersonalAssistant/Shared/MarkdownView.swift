@@ -4,7 +4,8 @@ import SwiftUI
 /// Renders the Markdown the AI produces: headings, paragraphs, bullet/numbered lists,
 /// quotes, fenced code blocks (with copy), tables (as a grid), and inline styles
 /// (bold, italic, `code`, links) via Foundation's built-in inline Markdown parser.
-struct MarkdownView: View {
+/// Equatable, so a parent redrawing (e.g. while a reply streams in) doesn't parse unchanged text again.
+struct MarkdownView: View, Equatable {
     let text: String
 
     var body: some View {

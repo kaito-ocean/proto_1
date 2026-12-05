@@ -259,7 +259,7 @@ struct ChatView: View {
             // Live status while this page is open: Ollama may wake (Telegram, a scheduled task) or go idle.
             while !Task.isCancelled {
                 await model.checkAI()
-                try? await Task.sleep(for: .seconds(15))
+                await Poll.wait(15)
             }
         }
         .alert("Rename conversation", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
@@ -357,22 +357,18 @@ private struct ChatPane: View {
             }
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
+                    // Lazy, so a long chat only builds the messages on screen. The finished messages and the reply
+                    // still arriving are separate views: a new word redraws only the live reply.
+                    LazyVStack(alignment: .leading, spacing: 22) {
                         if model.messages.isEmpty && !model.isStreaming { emptyState }
-                        ForEach(model.rows) { row in
-                            switch row.kind {
-                            case .user(let m): UserBubble(text: m.content, date: m.createdAt)
-                            case .assistant(let text, let ids): AssistantBlock(text: text, actionIds: ids, model: model, date: row.date)
-                            }
-                        }
-                        if model.isStreaming { live }
+                        Transcript(model: model)
+                        LiveReply(model: model, proxy: proxy)
                         Color.clear.frame(height: 1).id("bottom")
                     }
                     .padding(.horizontal, 28).padding(.vertical, Space.xl)
                     .frame(maxWidth: 860)
                     .frame(maxWidth: .infinity)
                 }
-                .onChange(of: model.streamingText) { proxy.scrollTo("bottom") }
                 .onChange(of: model.messages) { proxy.scrollTo("bottom") }
                 .onChange(of: model.actions) { proxy.scrollTo("bottom") }
             }
@@ -382,29 +378,6 @@ private struct ChatPane: View {
             inputBar
         }
         .onAppear { inputFocused = true }
-    }
-
-    @ViewBuilder private var live: some View {
-        HStack(alignment: .top, spacing: Space.md) {
-            AssistantAvatar()
-            VStack(alignment: .leading, spacing: Space.sm) {
-                if !model.activity.isEmpty {
-                    FlowChips(items: model.activity.map { ($0.label, $0.ok) })
-                }
-                if model.streamingText.isEmpty {
-                    HStack(spacing: Space.sm) {
-                        TypingDots()
-                        Text(model.isThinking ? "Thinking…" : model.activity.isEmpty ? "Waiting for the model…" : "Working…")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                    .padding(.top, Space.xs)
-                } else {
-                    ReplyView(text: model.streamingText, streaming: true)
-                }
-                ForEach(model.liveActions) { a in ActionCard(actionId: a.id, model: model) }
-            }
-            Spacer(minLength: 0)
-        }
     }
 
     private var emptyState: some View {
@@ -502,6 +475,52 @@ private struct AssistantAvatar: View {
             .frame(width: 26, height: 26)
             .background(LinearGradient(colors: [Theme.accent, EventColor.purple], startPoint: .topLeading, endPoint: .bottomTrailing),
                         in: Circle())
+    }
+}
+
+/// The finished messages. Reads only messages and actions, so it isn't redrawn for each new word of a reply.
+private struct Transcript: View {
+    let model: ChatModel
+
+    var body: some View {
+        ForEach(model.rows) { row in
+            switch row.kind {
+            case .user(let m): UserBubble(text: m.content, date: m.createdAt)
+            case .assistant(let text, let ids): AssistantBlock(text: text, actionIds: ids, model: model, date: row.date)
+            }
+        }
+    }
+}
+
+/// The reply still arriving, with what the assistant looked up so far. Keeps the chat scrolled to the bottom.
+private struct LiveReply: View {
+    let model: ChatModel
+    let proxy: ScrollViewProxy
+
+    var body: some View {
+        if model.isStreaming {
+            HStack(alignment: .top, spacing: Space.md) {
+                AssistantAvatar()
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    if !model.activity.isEmpty {
+                        FlowChips(items: model.activity.map { ($0.label, $0.ok) })
+                    }
+                    if model.streamingText.isEmpty {
+                        HStack(spacing: Space.sm) {
+                            TypingDots()
+                            Text(model.isThinking ? "Thinking…" : model.activity.isEmpty ? "Waiting for the model…" : "Working…")
+                                .font(.callout).foregroundStyle(.secondary)
+                        }
+                        .padding(.top, Space.xs)
+                    } else {
+                        ReplyView(text: model.streamingText, streaming: true)
+                    }
+                    ForEach(model.liveActions) { a in ActionCard(actionId: a.id, model: model) }
+                }
+                Spacer(minLength: 0)
+            }
+            .onChange(of: model.streamingText) { proxy.scrollTo("bottom") }
+        }
     }
 }
 

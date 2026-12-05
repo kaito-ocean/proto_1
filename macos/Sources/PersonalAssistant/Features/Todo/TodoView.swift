@@ -273,12 +273,15 @@ struct TodoWorkspace: View {
         switch store.place {
         case .today:
             guard store.sort == .smart else { return [TodoSection(id: "all", title: nil, tasks: items)] }
-            let overdue = items.filter { $0.isOverdue && !store.justCompleted.contains($0.id) }
-            let rest = items.filter { !overdue.contains($0) }
-            let prio = rest.filter { $0.priority.rank >= Priority.high.rank }
-            let scheduled = rest.filter { $0.priority.rank < Priority.high.rank && !$0.isDateOnly && $0.dueAt != nil }
-                .sorted { ($0.dueAt ?? .distantFuture) < ($1.dueAt ?? .distantFuture) }
-            let anytime = rest.filter { !prio.contains($0) && !scheduled.contains($0) }
+            // One pass sorts each task into its section (was: contains() on lists, slow with many tasks).
+            var overdue: [TaskItem] = [], prio: [TaskItem] = [], scheduled: [TaskItem] = [], anytime: [TaskItem] = []
+            for t in items {
+                if t.isOverdue && !store.justCompleted.contains(t.id) { overdue.append(t) }
+                else if t.priority.rank >= Priority.high.rank { prio.append(t) }
+                else if !t.isDateOnly && t.dueAt != nil { scheduled.append(t) }
+                else { anytime.append(t) }
+            }
+            scheduled.sort { ($0.dueAt ?? .distantFuture) < ($1.dueAt ?? .distantFuture) }
             return [TodoSection(id: "overdue", title: "Overdue", tint: Theme.danger, tasks: overdue),
                     TodoSection(id: "prio", title: "Priorities", tint: Theme.warning, tasks: prio),
                     TodoSection(id: "scheduled", title: "Scheduled Today", tasks: scheduled),

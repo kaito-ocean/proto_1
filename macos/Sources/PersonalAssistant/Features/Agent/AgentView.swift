@@ -251,7 +251,7 @@ private struct AgentOverviewTab: View {
         .task(id: events.dataVersion) { await load() }
         .task {  // live: real state from the backend every few seconds while this page is open
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(4))
+                await Poll.wait(4)
                 await load(light: true)
             }
         }
@@ -328,14 +328,22 @@ private struct AgentOverviewTab: View {
     private func load(light: Bool = false) async {
         guard let api else { return }
         do {
-            status = try await api.get("/agent/status")
-            approvals = try await api.get("/agent/approvals")
+            // All at once rather than one after another; only what changed is assigned (no redraw otherwise).
+            async let s: AgentStatus = api.get("/agent/status")
+            async let a: [AgentApproval] = api.get("/agent/approvals")
+            async let j: [JournalEntry] = api.get("/agent/journal", query: ["day": DayString.from(.now)])
             if !light {
-                recent = try await api.get("/agent/tasks", query: ["status": "completed,failed,canceled", "limit": "8"])
-                discoveries = try await api.get("/agent/discoveries")
+                async let r: [AgentTask] = api.get("/agent/tasks", query: ["status": "completed,failed,canceled", "limit": "8"])
+                async let d: [AgentDiscovery] = api.get("/agent/discoveries")
+                let (rv, dv) = try await (r, d)
+                Array.update(&recent, rv)
+                Array.update(&discoveries, dv)
             }
-            today = try await api.get("/agent/journal", query: ["day": DayString.from(.now)])
-            error = nil
+            let (sv, av, jv) = try await (s, a, j)
+            Optional.update(&status, sv)
+            Array.update(&approvals, av)
+            Array.update(&today, jv)
+            if error != nil { error = nil }
         } catch is CancellationError {
         } catch { if !light { self.error = error.localizedDescription } }
     }
@@ -496,7 +504,7 @@ private struct AgentTasksTab: View {
         }
         .task(id: "\(filter)|\(kind)|\(events.dataVersion)") { await load() }
         .task {
-            while !Task.isCancelled { try? await Task.sleep(for: .seconds(5)); if filter == .active { await load() } }
+            while !Task.isCancelled { await Poll.wait(5); if filter == .active { await load() } }
         }
     }
 
@@ -509,7 +517,7 @@ private struct AgentTasksTab: View {
         case .all: break
         }
         if kind != "all" { q["kind"] = kind }
-        tasks = (try? await api?.get("/agent/tasks", query: q)) ?? tasks
+        if let new: [AgentTask] = try? await api?.get("/agent/tasks", query: q) { Array.update(&tasks, new) }
     }
 }
 
@@ -543,7 +551,7 @@ struct AgentTaskDetail: View {
         .task {
             await load()
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(3))
+                await Poll.wait(3)
                 if t?.isActive == true { await load() }
             }
         }
