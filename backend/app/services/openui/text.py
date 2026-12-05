@@ -49,16 +49,25 @@ def _num(v: float | None) -> str:
     return str(int(v)) if float(v).is_integer() else f"{v:.1f}"
 
 
-def to_markdown(tree: dict | None, tz) -> str:
-    """One OpenUI tree as Markdown lines (buttons are left out: nothing to tap in a text message)."""
+VISUAL = ("Table", "BarChart", "LineChart", "PieChart")
+
+
+def to_markdown(tree: dict | None, tz, skip_visual: bool = False) -> str:
+    """One OpenUI tree as Markdown lines (buttons are left out: nothing to tap in a text message).
+    skip_visual: a picture follows, so tables and charts (and their headings) aren't repeated as text."""
     if not tree:
         return ""
     out: list[str] = []
 
     def walk(n: dict) -> None:
         t, p = n.get("type"), n.get("props") or {}
+        if skip_visual and t in VISUAL:
+            return
         if t in ("Stack", "Card"):
-            for c in n.get("children") or []:
+            kids = n.get("children") or []
+            if skip_visual and kids and all(k.get("type") in VISUAL + ("TextContent", "Buttons") for k in kids):
+                return  # only charts/tables and their titles: all in the picture
+            for c in kids:
                 walk(c)
         elif t == "TextContent":
             text = p.get("text") or ""
@@ -99,9 +108,10 @@ def to_markdown(tree: dict | None, tz) -> str:
     return "\n".join(out)
 
 
-def for_telegram(db: Session, reply: str) -> tuple[str, list[dict]]:
+def for_telegram(db: Session, reply: str, picture: bool = False) -> tuple[str, list[dict]]:
     """A chat reply for Telegram: each UI block replaced by its text version, plus the drawn trees (for a picture).
-    A block that can't be drawn is just dropped (the text around it still answers)."""
+    A block that can't be drawn is just dropped (the text around it still answers). picture: one will be sent,
+    so charts and tables stay out of the text."""
     tz = user_tz(db)
     parts, trees = [], []
     for kind, chunk in lang.split_reply(lang.tidy_reply(reply or "")):
@@ -111,7 +121,7 @@ def for_telegram(db: Session, reply: str) -> tuple[str, list[dict]]:
         r = library.render(db, chunk)
         if r["ok"]:
             trees.append(r["tree"])
-            parts.append(to_markdown(r["tree"], tz))
+            parts.append(to_markdown(r["tree"], tz, skip_visual=picture))
     return "\n\n".join(p for p in parts if p), trees
 
 

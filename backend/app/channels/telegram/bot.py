@@ -522,20 +522,20 @@ class TelegramBot:
         if error:
             reply = (reply + "\n\n" if reply else "") + ("⚠️ " + error if principal.private else
                                                          "⚠️ The assistant isn't available right now.")
-        picture = None
+        png = None
         if reply and "```openui" in reply:  # cards → text lines here, and the same cards as a picture below
             from app.services import assistant
             from app.services.openui import text as openui_text
             with SessionLocal() as db:
-                reply, trees = openui_text.for_telegram(db, reply)
-                picture = assistant.picture_for(db, openui_text.merge(trees)) if principal.private else None
+                _, trees = openui_text.for_telegram(db, reply)
+                req = assistant.picture_for(db, openui_text.merge(trees)) if principal.private else None
+            png = await openui_text.render_png(req) if req else None
+            with SessionLocal() as db:  # charts and tables only in the picture when there is one
+                reply, _ = openui_text.for_telegram(db, reply, picture=png is not None)
         for i, chunk in enumerate(split(md_to_html(reply)) if reply else []):
             await self.client.send(chat_id, (prefix + chunk) if i == 0 else chunk, reply_to=reply_to if i == 0 else None)
-        if picture:
-            from app.services.openui import text as openui_text
-            png = await openui_text.render_png(picture)
-            if png:
-                await self.client.send_photo(chat_id, png)
+        if png:
+            await self.client.send_photo(chat_id, png)
         for a in actions if principal.group_chat_id is None else []:  # (none can exist in groups: writes are denied)
             await self._send_card(chat_id, a)
         if not reply and not actions:

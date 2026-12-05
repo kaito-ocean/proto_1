@@ -132,3 +132,46 @@ def test_briefing_and_report_pictures_are_sent_after_the_text(c, monkeypatch):
         svc.deliver(db, "briefing_evening", "k2", "Good evening", "Done.", picture=pic)
     asyncio.run(svc.flush_telegram(c.app.state))
     assert len(c.bot.photos) == 1 and c.bot.sent[-1] == "<b>Good evening</b>\nDone."
+
+
+def test_telegram_tables_are_aligned():
+    from app.channels.telegram.format import md_to_html
+    out = md_to_html("Week:\n| Day | **Tasks** |\n|---|---|\n| Mon | 2 |\n| Tue | 13 |\n```\nx\n```")
+    assert out == ("Week:\n<pre>Day  Tasks\n───  ─────\nMon      2\nTue     13</pre>\n<pre>x</pre>")
+
+
+def test_asked_for_a_chart_gets_the_real_charts(c):
+    """Seen on Telegram: "Show me chart of my week" answered with a text table and no picture."""
+    llm = c.app.state.llm
+    llm.script = [[("get_weekly_report", {})], "Here's your week:\n| Day | Done |\n|---|---|\n| Mon | 2 |"]
+    conv = c.post("/api/conversations", json={}).json()
+    with c.stream("POST", f"/api/conversations/{conv['id']}/messages", json={"content": "Show me chart of my week"}) as r:
+        body = "".join(r.iter_text())
+    assert "```openui-lang" in body and "BarChart" in body
+    saved = c.get(f"/api/conversations/{conv['id']}").json()["messages"][-1]["content"]
+    from app.services.openui import lang
+    ui = [s for k, s in lang.split_reply(saved) if k == "ui"]
+    assert len(ui) == 1 and render_ok(c, ui[0])
+    # not asked for a chart: left as the model wrote it
+    llm.script = [[("get_weekly_report", {})], "7 tasks done."]
+    conv = c.post("/api/conversations", json={}).json()
+    with c.stream("POST", f"/api/conversations/{conv['id']}/messages", json={"content": "How was my week?"}) as r:
+        assert "openui" not in "".join(r.iter_text())
+
+
+def render_ok(c, src):
+    return c.post("/api/openui/render", json={"source": src}).json()["ok"]
+
+
+def test_with_a_picture_the_text_skips_charts_and_tables(c):
+    t = c.post("/api/tasks", json={"title": "Pay rent"}).json()
+    reply = (f'Your week:\n```openui-lang\nroot = Stack([h, b, tb, t])\nh = TextContent("Week", "large")\n'
+             f'b = BarChart(["Mon"], [1])\ntb = Table([Col("Day", ["Mon"])])\nt = TaskCard({t["id"]})\n```\nNice!')
+    with SessionLocal() as db:
+        full, _ = ou_text.for_telegram(db, reply)
+        short, trees = ou_text.for_telegram(db, reply, picture=True)
+    assert "📊" in full and "| Day |" in full
+    assert short == "Your week:\n\n**Week**\n☐ **Pay rent**\n\nNice!" and len(trees) == 1
+    only_charts = 'Here:\n```openui-lang\nroot = Stack([TextContent("Week", "large"), BarChart(["Mon"], [1])])\n```'
+    with SessionLocal() as db:
+        assert ou_text.for_telegram(db, only_charts, picture=True)[0] == "Here:"

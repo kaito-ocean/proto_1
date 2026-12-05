@@ -46,6 +46,24 @@ _UI_WORDS = re.compile(r"[^.!?\n]*\b(checklist|card|cards|overview|summary)\b[^.
 _UI_BLOCK = re.compile(r"```openui.*?(?:```|\Z)", re.S)
 
 
+CHARTS_HINT = "Charts in an openui-lang block"
+ASKS_FOR_CHART = re.compile(r"\b(charts?|graphs?|plots?|visual(?:i[sz]e)?|pictures?|diagrams?|donut|pie)\b", re.I)
+
+
+def charts_block(chunks: list[str]) -> str:
+    """Ready-made chart lines from tool results as one OpenUI block (names kept unique)."""
+    lines, names = [], []
+    for n, chunk in enumerate(chunks[:2]):
+        for line in chunk.strip().splitlines():
+            if " = " not in line:
+                continue
+            name, expr = line.split(" = ", 1)
+            name = f"{name.strip()}{n or ''}"
+            names.append(name)
+            lines.append(f"{name} = {expr}")
+    return openui_lang.block(f"root = Stack([{', '.join(names)}])\n" + "\n".join(lines))
+
+
 def needs_nudge(text: str, proposed_any: bool) -> bool:
     # "I've created a checklist" (an interactive reply) is not a claimed data change.
     text = _UI_WORDS.sub("", _UI_BLOCK.sub("", text))
@@ -233,6 +251,8 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
         tools = tool_schemas(notion_client is not None, google_on, principal, only=offered)
         ctx = ToolContext(db=db, tz=tz, notion=notion_client, gcal=gcal, gsync=gsync, principal=principal)
         proposed: dict[str, int] = {}  # dedupe identical proposals within one turn
+        ready_charts: list[str] = []  # OpenUI lines tools offered ("show_as"), added if a chart was asked for
+        drew_ui = False
         last_text_id = None
         wrote_text = False  # separates text from different rounds with a blank line
         nudged = False
@@ -256,6 +276,7 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
             finally:
                 content = openui_lang.tidy_reply("".join(text))
                 wrote_text = wrote_text or bool(content.strip())
+                drew_ui = drew_ui or "```openui" in content
                 if content or calls:
                     msg = Message(conversation_id=conv_id, role="assistant", content=content,
                                   tool_calls=[{"function": c["function"]} for c in calls] or None)
@@ -338,6 +359,9 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
                         db.rollback()
                         result = {"error": "That step failed unexpectedly. Tell the user it didn't work; don't retry it."}
                         yield {"type": "tool", "name": name, "status": "error", "label": f"{name}: failed"}
+                show_as = result.get("show_as") if isinstance(result, dict) else None
+                if isinstance(show_as, str) and show_as.startswith(CHARTS_HINT):
+                    ready_charts.append(show_as.split("\n", 1)[1])
                 payload = json.dumps(result, default=str)
                 db.add(Message(conversation_id=conv_id, role="tool", tool_name=name, content=payload))
                 db.commit()
@@ -346,6 +370,21 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
             note = "\n\n*(Stopped: too many tool steps for one message. Try asking in smaller parts.)*"
             db.add(Message(conversation_id=conv_id, role="assistant", content=note))
             yield {"type": "delta", "content": note}
+
+        if ready_charts and not drew_ui and openui_library.enabled_for(principal):
+            asked = db.get(Message, user_msg_id)
+            if asked is not None and ASKS_FOR_CHART.search(asked.content.split(NOTE_PREFIX)[0]):
+                # Asked for a chart, the tools had one ready, but the model wrote text: add the real charts.
+                piece = "\n\n" + charts_block(ready_charts)
+                target = db.get(Message, last_text_id) if last_text_id else None
+                if target is not None:
+                    target.content += piece
+                else:
+                    target = Message(conversation_id=conv_id, role="assistant", content=piece.strip())
+                    db.add(target)
+                    db.flush()
+                    last_text_id = target.id
+                yield {"type": "delta", "content": piece}
 
         conv = db.get(Conversation, conv_id)
         if conv:

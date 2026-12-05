@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Telegram: real charts when you ask for one
+- "Show me a chart of my week" got a text table and no picture: the model ignored the ready-made charts. Now, when
+  you ask for a chart (chart, graph, picture, donut…) and a look-up had real charts ready but the reply has none,
+  sudoAI adds them itself — in Telegram (as a picture) and in the Mac chat.
+- When a picture is sent, the Telegram text no longer repeats the chart numbers or tables (they're in the picture);
+  without a picture it still has everything.
+- Tables in Telegram text are one aligned block (padded columns, numbers on the right) instead of loose
+  "| Mon | 2 |" lines.
+
 ## Unreleased — Interactive replies (OpenUI), phase 4: Telegram text and pictures
 - **Pictures in Telegram**, drawn by the Mac app itself (so they look exactly like the app's cards and charts,
   without buttons): with the **morning briefing** (today's events, tasks due or overdue), the **evening briefing**
