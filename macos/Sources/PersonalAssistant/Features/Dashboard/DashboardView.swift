@@ -19,7 +19,6 @@ struct DashboardView: View {
     @State private var showingAI = false
     @State private var showingTelegram = false
     @State private var aiStatus: AIStatus?
-    @AppStorage("dashboardTimePeriod") private var timePeriod = "today"
 
     var body: some View {
         ScrollView {
@@ -34,12 +33,11 @@ struct DashboardView: View {
                     UserDefaults.standard.set("Weather", forKey: "settingsPage")
                     openSection(.settings)
                 })
-                AdaptiveColumns(minColumnWidth: 280) {
+                if summary?.goals.isEmpty == false {
+                    AdaptiveColumns(weights: [3, 2], minColumnWidth: 340) { habitsCard; goalsCard }
+                } else {
                     habitsCard
-                    consistencyCard
-                    if summary?.goals.isEmpty == false { goalsCard }
                 }
-                if summary?.goals.isEmpty == true { goalPrompt }
                 AdaptiveColumns(minColumnWidth: 280) { busyCard; tasksDoneCard; tasksDonutCard }
                 timeCard
                 statusStrip
@@ -137,6 +135,7 @@ struct DashboardView: View {
                 Text(line).font(.rowTitle).lineLimit(1)
             }
             DayTimeline(items: items, free: summary?.freeSlots ?? [], day: .now)
+            if let t = summary?.timeToday { timeLegend(t) }
             let overlaps = items.filter { !$0.conflictsWith.isEmpty && $0.endAt > .now && $0.allDay != true }.count
             if overlaps > 0 {
                 Label("\(overlaps) upcoming events overlap", systemImage: "exclamationmark.triangle.fill")
@@ -304,39 +303,6 @@ struct DashboardView: View {
         }
     }
 
-    /// How consistent each habit is: this week's progress, the 4-week trend, real timer time, and the 5-week heatmap.
-    private var consistencyCard: some View {
-        Card(title: "Consistency", icon: "square.grid.3x3.fill", fillHeight: true) {
-            let weeks = summary?.habitWeeks ?? []
-            if weeks.isEmpty {
-                CardEmpty(icon: "flame", text: "Add a habit to see how consistent you are.")
-            } else {
-                VStack(alignment: .leading, spacing: Space.sm) {
-                    ForEach(weeks) { w in
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: Space.xs) {
-                                Text(w.name).font(.callout).lineLimit(1)
-                                if let t = trend(w) { Image(systemName: t.icon).font(.caption2.weight(.bold)).foregroundStyle(t.color).help(t.help) }
-                                Spacer()
-                                if w.weekSeconds > 0 {
-                                    Text(hours(w.weekSeconds / 60)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                        .help("Recorded with the timer this week (\(w.weekSessions) session\(w.weekSessions == 1 ? "" : "s"))")
-                                }
-                                Text("\(w.weekDone)/\(w.weekTarget)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                    .help(w.frequency == "daily" ? "Days done this week so far" : "Times done this week, of the weekly target")
-                            }
-                            ProgressBar(value: Double(w.weekDone) / Double(max(1, w.weekTarget)), tint: Theme.success, height: 5)
-                        }
-                    }
-                }
-                if !habitDays.allSatisfy({ $0.total == 0 }) {
-                    Divider()
-                    HabitHeatmap(days: habitDays)
-                }
-            }
-        }
-    }
-
     /// 4-week trend vs the 4 weeks before (only when both are known and they differ by 10 points or more).
     private func trend(_ w: HabitWeek) -> (icon: String, color: Color, help: String)? {
         guard let now = w.rate4w, let before = w.ratePrev4w, abs(now - before) >= 0.1 else { return nil }
@@ -346,13 +312,8 @@ struct DashboardView: View {
 
     /// Where the time goes, by activity (e.g. Sleep), other events, private "Busy" time and free time — today or this week.
     private var timeCard: some View {
-        Card(title: "Where your time goes", icon: "chart.pie") {
+        Card(title: "Your week: where the time goes", icon: "chart.pie") {
             HStack {
-                Picker("", selection: $timePeriod) {
-                    Text("Today").tag("today")
-                    Text("This week").tag("week")
-                }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 220)
                 Spacer()
                 if let t = timeBreakdown {
                     Text("\(hours(t.busyMinutes)) scheduled · \(hours(t.freeMinutes)) free of \(hours(t.totalMinutes))")
@@ -402,8 +363,8 @@ struct DashboardView: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
-        .task(id: "\(timePeriod)|\(events.dataVersion)") {
-            timeBreakdown = try? await api?.get("/dashboard/time", query: ["period": timePeriod])  // classes only as "Busy"
+        .task(id: events.dataVersion) {  // today's breakdown is in the Today card
+            timeBreakdown = try? await api?.get("/dashboard/time", query: ["period": "week"])  // classes only as "Busy"
         }
     }
 
@@ -423,33 +384,81 @@ struct DashboardView: View {
 
     // MARK: Lists
 
-    /// Today's habit checklist, with streaks at risk first (a streak that ends tonight if it isn't done).
+    /// Habits in one compact card: per habit today's check-off (with value, streak, timer, edit), this week as
+    /// seven dots, the week count, recorded timer time and the 4-week trend; a small 5-week heatmap beside it.
+    /// Streaks at risk come first. With no goals yet, a one-line "Add a goal" prompt sits at the bottom.
     private var habitsCard: some View {
-        Card(title: "Habits today", icon: "flame", fillHeight: true, actionTitle: "Habits", action: { openSection(.habits) }) {
+        Card(title: "Habits", icon: "flame", actionTitle: "Habits", action: { openSection(.habits) }) {
             let today = summary?.habits ?? []
+            let weeks = Dictionary((summary?.habitWeeks ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             if today.isEmpty {
                 CardEmpty(icon: "flame", text: "No habits yet.")
             } else {
                 let done = today.filter(\.stats.doneToday).count
-                ProgressView(value: Double(done), total: Double(today.count)) {
-                    Text("\(done) of \(today.count) done").font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: Space.sm) {
+                    Text("\(done) of \(today.count) done today").font(.captionText).foregroundStyle(.secondary)
+                    ProgressBar(value: Double(done) / Double(today.count), tint: Theme.success, height: 5).frame(maxWidth: 160)
                 }
-                .tint(Theme.success)
                 ForEach((summary?.habitWeeks ?? []).filter(\.atRisk)) { w in
                     Label {
                         Text("\(w.name): ").font(.captionText.weight(.semibold)) + Text(w.risk ?? "").font(.captionText)
-                    } icon: {
-                        Image(systemName: "flame.fill")
-                    }
+                    } icon: { Image(systemName: "flame.fill") }
                     .foregroundStyle(Theme.warning)
-                    .help("Streak at risk")
                 }
-                VStack(spacing: 6) {
+                let list = VStack(spacing: Space.xs) {
                     ForEach(today) { h in
-                        HabitCheckRow(habit: h.asHabit, onEdit: { editingHabit = h.asHabit })
+                        HStack(spacing: Space.md) {
+                            HabitCheckRow(habit: h.asHabit, onEdit: { editingHabit = h.asHabit })
+                            if let w = weeks[h.id] { weekColumns(w) }
+                        }
                     }
+                }
+                let heat = HabitHeatmap(days: habitDays, cell: 12, showLegend: false)
+                    .frame(width: 150)
+                    .help("Share of habits done each day, last 5 weeks")
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: Space.lg) {
+                        list.frame(minWidth: 640)
+                        Divider()
+                        heat
+                    }
+                    list
                 }
             }
+            if summary?.goals.isEmpty == true {
+                Divider()
+                HStack(spacing: Space.sm) {
+                    Image(systemName: "target").foregroundStyle(.secondary)
+                    Text("No goals yet. Goals you add show their progress and pace here.")
+                        .font(.captionText).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer()
+                    Button { openSection(.goals) } label: { Label("Add a goal", systemImage: "plus") }.tertiaryAction()
+                }
+            }
+        }
+    }
+
+    /// This week for one habit: seven dots (done / missed / today / not yet), "1/5", timer time, trend arrow.
+    private func weekColumns(_ w: HabitWeek) -> some View {
+        HStack(spacing: Space.sm) {
+            HStack(spacing: 3) {
+                ForEach(Array(w.weekDays.enumerated()), id: \.offset) { _, m in
+                    Circle()
+                        .fill(m == "done" ? Theme.success : m == "missed" ? Theme.textMuted.opacity(0.35) : .clear)
+                        .overlay(Circle().strokeBorder(m == "today" ? Theme.textSecondary : m == "future" ? Theme.textMuted.opacity(0.35) : .clear))
+                        .frame(width: 8, height: 8)
+                }
+            }
+            .help(w.frequency == "daily" ? "This week: \(w.weekDone) of \(w.weekTarget) days so far" : "This week: \(w.weekDone) of \(w.weekTarget)")
+            Text("\(w.weekDone)/\(w.weekTarget)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                .frame(width: 30, alignment: .trailing)
+            Text(w.weekSeconds > 0 ? hours(w.weekSeconds / 60) : "").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                .frame(width: 44, alignment: .trailing)
+                .help(w.weekSeconds > 0 ? "Recorded with the timer this week (\(w.weekSessions) session\(w.weekSessions == 1 ? "" : "s"))" : "")
+            Group {
+                if let t = trend(w) { Image(systemName: t.icon).font(.caption2.weight(.bold)).foregroundStyle(t.color).help(t.help) }
+            }
+            .frame(width: 12)
         }
     }
 
@@ -476,17 +485,6 @@ struct DashboardView: View {
         }
     }
 
-    /// No goals yet: one line instead of an empty card.
-    private var goalPrompt: some View {
-        HStack(spacing: Space.sm) {
-            Image(systemName: "target").foregroundStyle(.secondary)
-            Text("No goals yet. Goals you add show their progress and pace here.").font(.secondaryText).foregroundStyle(.secondary)
-            Spacer()
-            Button { openSection(.goals) } label: { Label("Add a goal", systemImage: "plus") }.secondaryAction()
-        }
-        .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
-        .insetBackground()
-    }
 
     // MARK: System
 
@@ -583,6 +581,22 @@ struct DashboardView: View {
         (summary?.freeSlots ?? []).reduce(0) { sum, f in
             guard let a = f.start, let b = f.end else { return sum }
             return sum + max(0, Int(b.timeIntervalSince(max(a, .now)) / 60))
+        }
+    }
+
+    /// The bar's key: where today's 24 hours go, by activity, with the same colours as the bar.
+    private func timeLegend(_ t: TimeBreakdown) -> some View {
+        let shown = t.slices.filter { $0.minutes > 0 }
+        let colors = sliceColors(shown)
+        return FlowLayout(spacing: Space.md) {
+            ForEach(shown, id: \.label) { sl in
+                HStack(spacing: Space.xs) {
+                    Circle().fill(colors[sl.label] ?? Theme.textMuted).frame(width: 7, height: 7)
+                    Text(sl.label).font(.captionText).lineLimit(1)
+                    Text(hours(sl.minutes)).font(.captionText.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                .help("\(sl.label): \(hours(sl.minutes)), \(Int((Double(sl.minutes) / Double(max(1, t.totalMinutes)) * 100).rounded()))% of today")
+            }
         }
     }
 

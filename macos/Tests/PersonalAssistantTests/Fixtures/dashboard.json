@@ -1,7 +1,7 @@
 {
   "date": "2026-12-05",
   "timezone": "UTC",
-  "generated_at": "2026-12-05T03:40:47.268159Z",
+  "generated_at": "2026-12-05T03:48:04.027124Z",
   "schedule": [
     {
       "id": "busy-0",
@@ -82,8 +82,8 @@
         "status": "not_started",
         "estimated_minutes": null,
         "course_id": null,
-        "created_at": "2026-12-05T03:40:47.234730Z",
-        "updated_at": "2026-12-05T03:40:47.234731Z",
+        "created_at": "2026-12-05T03:48:03.993868Z",
+        "updated_at": "2026-12-05T03:48:03.993869Z",
         "completed_at": null,
         "timer_started_at": null,
         "tracked_seconds": null,
@@ -153,7 +153,16 @@
       "rate_4w": null,
       "rate_prev_4w": null,
       "week_seconds": 0,
-      "week_sessions": 0
+      "week_sessions": 0,
+      "week_days": [
+        "future",
+        "future",
+        "future",
+        "future",
+        "future",
+        "today",
+        "future"
+      ]
     }
   ],
   "goals": [],
@@ -221,5 +230,42 @@
     "total_seconds": 0,
     "timer_running": false,
     "running_title": null
+  },
+  "time_today": {
+    "period": "today",
+    "start": "2026-12-05",
+    "end": "2026-12-05",
+    "total_minutes": 1440,
+    "busy_minutes": 135,
+    "free_minutes": 1305,
+    "slices": [
+      {
+        "label": "Busy",
+        "minutes": 75,
+        "kind": "busy"
+      },
+      {
+        "label": "Gym",
+        "minutes": 60,
+        "kind": "event"
+      },
+      {
+        "label": "Free time",
+        "minutes": 1305,
+        "kind": "free"
+      }
+    ],
+    "by_day": [
+      {
+        "day": "2026-12-05",
+        "label": "Busy",
+        "minutes": 75
+      },
+      {
+        "day": "2026-12-05",
+        "label": "Gym",
+        "minutes": 60
+      }
+    ]
   }
 }

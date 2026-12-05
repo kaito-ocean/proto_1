@@ -88,6 +88,7 @@ class HabitWeek(BaseModel):
     rate_prev_4w: float | None  # 0..1, the 28 days before that
     week_seconds: int           # recorded timer time this week
     week_sessions: int
+    week_days: list[str]        # 7 days from the week start: done | missed | today | future
 
 
 class GoalBrief(BaseModel):
@@ -114,6 +115,7 @@ class DashboardData(BaseModel):
     goals: list[GoalBrief]      # open goals; empty: the Dashboard shows a small "Add a goal" prompt
     week: DashboardWeek
     focus_today: focus_svc.FocusToday   # real recorded time only
+    time_today: analytics.TimeBreakdown  # where today's time goes (classes only as anonymous "Busy")
 
 
 def task_counts(tasks, now: datetime, start: datetime, end: datetime, week_start: datetime) -> DashboardTaskCounts:
@@ -249,11 +251,17 @@ def habit_week(db: Session, h: Habit, stats, today: date, week_start_day: date, 
     week_rows = [r for r in sessions_svc._completed(db, h.id)
                  if week_start_day <= r.started_at.astimezone(tz).date() <= today]
     four = today - timedelta(days=27)
+    created = h.created_at.date() if h.created_at else today
+    marks = []
+    for i in range(7):
+        d = week_start_day + timedelta(days=i)
+        marks.append("done" if d in done else "future" if d > today else "today" if d == today
+                     else "missed" if d >= created else "future")
     return HabitWeek(
         id=h.id, name=h.name, frequency=h.frequency.value, streak=stats.current_streak, streak_unit=stats.streak_unit,
         done_today=stats.done_today, at_risk=at_risk, risk=risk, week_done=week_done, week_target=target,
         rate_4w=_rate(h, done, four, today), rate_prev_4w=_rate(h, done, four - timedelta(days=28), four - timedelta(days=1)),
-        week_seconds=st.week_seconds, week_sessions=len(week_rows))
+        week_seconds=st.week_seconds, week_sessions=len(week_rows), week_days=marks)
 
 
 def goal_briefs(db: Session, today: date) -> list[GoalBrief]:
@@ -302,4 +310,5 @@ def build(db: Session) -> DashboardData:
         week=DashboardWeek(start=w.start, end=w.end, days=w.days, tasks_completed=w.tasks_completed,
                            tasks_created=w.tasks_created, previous_week_tasks_completed=w.previous_week_tasks_completed),
         focus_today=focus_svc.today(db),
+        time_today=analytics.time_breakdown(db, "today", hide_academic=True),
     )

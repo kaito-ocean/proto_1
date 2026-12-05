@@ -58,6 +58,8 @@ def test_dashboard_has_no_academic_information(c):
     assert [p["task"]["title"] for p in d["priorities"]] == ["Pay rent"] and d["priorities"][0]["reason"] == "Urgent"
     assert d["next_action"]["title"] == "Pay rent"
     assert d["task_counts"]["open"] == 1
+    labels = {sl["label"] for sl in d["time_today"]["slices"]}
+    assert "Busy" in labels and "Classes" not in labels and "Gym" in labels
 
 
 def test_free_time_still_counts_class_time_as_busy(c):
@@ -273,3 +275,17 @@ def test_goals_on_dashboard(c):
     goals = c.get("/api/dashboard").json()["goals"]
     assert [x["title"] for x in goals] == ["Run a 10k"]
     assert goals[0]["percent"] == 10 and goals[0]["days_left"] == 10 and goals[0]["behind"] is True
+
+
+def test_habit_week_days_marks(c):
+    from app.services.habits import week_start
+    today = datetime.now(UTC).date()
+    ws = week_start(today, "monday")
+    hid = _habit_with_history(c, "Walk", 30, [(today - ws).days] if today != ws else [])
+    marks = c.get("/api/dashboard").json()["habit_weeks"][0]["week_days"]
+    i = (today - ws).days
+    assert len(marks) == 7 and marks[i] == "today" and all(m == "future" for m in marks[i + 1:])
+    if i > 0:
+        assert marks[0] == "done" and all(m == "missed" for m in marks[1:i])
+    c.put(f"/api/habits/{hid}/logs/{today.isoformat()}", json={})
+    assert c.get("/api/dashboard").json()["habit_weeks"][0]["week_days"][i] == "done"

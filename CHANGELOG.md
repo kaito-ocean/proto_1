@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — Dashboard layout: compact habits, time in Today
+- **Habits** is one compact card: each habit on one row (check-off, value, streak, timer, edit, this week as seven
+  dots, the week count, recorded time, trend), a small 5-week heatmap beside the list, streaks at risk on top, and the
+  "Add a goal" line at the bottom while there are no goals.
+- **Today** shows where today's 24 hours go right under its bar (same colours); the separate card is now the week
+  view only, until the Productivity section replaces it.
+
 ## Unreleased — Dashboard redesign, phase 4 (habits and goals)
 - **Streak at risk** in Habits today: a daily habit with a streak of 2+ days that isn't done yet today, or a weekly
   habit that can no longer reach its target unless done on every remaining day.

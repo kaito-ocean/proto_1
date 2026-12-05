@@ -417,6 +417,7 @@ struct DashboardData: Codable, Sendable {
     var goals: [GoalBrief]
     var week: DashboardWeek
     var focusToday: FocusToday
+    var timeToday: TimeBreakdown
 }
 
 /// A task in Today's priorities with its one reason. kind: in_progress | overdue | due_today | due_soon | high | overlooked
@@ -461,6 +462,7 @@ struct HabitWeek: Codable, Identifiable, Hashable, Sendable {
     var ratePrev4w: Double?
     var weekSeconds: Int
     var weekSessions: Int
+    var weekDays: [String]   // 7 days from the week start: done | missed | today | future
 }
 
 struct GoalBrief: Codable, Identifiable, Hashable, Sendable {

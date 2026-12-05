@@ -20,6 +20,8 @@ private func fixture<T: Decodable>(_ name: String, as: T.Type) throws -> T {
     #expect(d.habits.first?.name == "Read" && d.week.days.count == 7)
     let read = try #require(d.habitWeeks.first)
     #expect(read.name == "Read" && read.weekDone == 0 && read.rate4w == nil && !read.atRisk && d.goals.isEmpty)
+    #expect(read.weekDays.count == 7 && read.weekDays.contains("today"))
+    #expect(d.timeToday.slices.contains { $0.label == "Busy" } && !d.timeToday.slices.contains { $0.kind == "class" })
     #expect(d.focusToday.totalSeconds == 0 && !d.focusToday.timerRunning && d.focusToday.runningTitle == nil)
     let t = try fixture("dashboard_time", as: TimeBreakdown.self)
     #expect(t.slices.contains { $0.label == "Busy" && $0.kind == "busy" })
