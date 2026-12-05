@@ -54,6 +54,7 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
                 .focusable()  // Tab to the list, then ↑/↓ moves between pages
+                .focusEffectDisabled()
                 .onMoveCommand { direction in
                     let all = Page.groups.flatMap(\.1)
                     guard let i = all.firstIndex(of: page) else { return }

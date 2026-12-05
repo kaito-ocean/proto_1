@@ -12,8 +12,9 @@ extension FocusedValues {
     @Entry var appNavigation: AppNavigation? = nil
 }
 
-/// The app's menu bar: File › Create New, Go › each page (⌘1–⌘9), View › Show Sidebar and Reminders. (The app
-/// menu's "Settings…" (⌘,) comes with the Settings scene.) These were only toolbar and sidebar buttons before, so the
+/// The app's menu bar: File › Create New, Go › each page (⌘1–⌘9), View › Show Sidebar and Reminders, and
+/// "Settings…" in the app menu (⌘,), which opens the Settings page in the main window. These were only toolbar and
+/// sidebar buttons before, so the
 /// keyboard shortcuts couldn't be discovered and didn't work from the menu.
 struct AppCommands: Commands {
     @FocusedValue(\.appNavigation) private var nav
@@ -25,6 +26,11 @@ struct AppCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("Create New…") { nav?.createNew() }
                 .keyboardShortcut("n", modifiers: .command)
+                .disabled(nav == nil)
+        }
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { nav?.go(.settings) }
+                .keyboardShortcut(",", modifiers: .command)
                 .disabled(nav == nil)
         }
         SidebarCommands()

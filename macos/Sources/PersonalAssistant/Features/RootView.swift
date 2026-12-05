@@ -106,12 +106,11 @@ struct MainView: View {
     @Environment(DataEvents.self) private var events
     @Environment(HabitTimerStore.self) private var habitTimer
     @State private var selection: SidebarItem? = SidebarItem(rawValue: UserDefaults.standard.string(forKey: "lastSection") ?? "")
-        .flatMap { $0 == .school ? .academics : $0 == .settings ? nil : $0 } ?? .dashboard  // reopen where you left off
+        .flatMap { $0 == .school ? .academics : $0 } ?? .dashboard  // reopen where you left off
     @State private var showQuickAdd = false
     @State private var agentApprovals = 0  // approvals waiting for you (badge on "Agent")
     @State private var selectedNote: Int?
     @AppStorage("remindersPanelOpen") private var remindersOpen = false
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         NavigationSplitView {
@@ -136,6 +135,7 @@ struct MainView: View {
                 .padding(.vertical, Space.xs)
                 // Like a system sidebar: Tab to it, then ↑/↓ moves between pages.
                 .focusable()
+                .focusEffectDisabled()  // no ring around the whole list; the selected row already shows where you are
                 .onMoveCommand(perform: moveSelection)
                 Spacer(minLength: 0)
             }
@@ -145,7 +145,8 @@ struct MainView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 // Pinned below the list so it always sits at the bottom of the sidebar.
                 BottomBarButton(title: SidebarItem.settings.title, icon: SidebarItem.settings.icon,
-                                help: "Settings (⌘,)", background: Theme.sidebar) { openSettings() }
+                                selected: selection == .settings,
+                                help: "Settings (⌘,)", background: Theme.sidebar) { selection = .settings }
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210)
         } detail: {
@@ -222,10 +223,8 @@ struct MainView: View {
         }
     }
 
-    /// Go to a page; Settings opens the Settings window instead.
-    private func show(_ item: SidebarItem) {
-        if item == .settings { openSettings() } else { selection = item }
-    }
+    /// Go to a page (Settings included: it's a page in this window).
+    private func show(_ item: SidebarItem) { selection = item }
 
     @ViewBuilder private var detail: some View {
         switch selection ?? .dashboard {

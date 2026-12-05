@@ -20,15 +20,6 @@ struct PersonalAssistantApp: App {
         }
         .defaultSize(width: 1240, height: 800)
         .commands { AppCommands() }
-        // The standard Settings window (app menu › Settings…, ⌘,), like every Mac app.
-        Settings {
-            SettingsWindow()
-                .environment(delegate.backend)
-                .environment(delegate.events)
-                .environment(delegate.habitTimer)
-                .modifier(AppTimeEnvironment(version: delegate.events.timeVersion))
-                .modifier(StyleEnvironment(appearance: appearance))
-        }
         // Menu bar icon: the assistant keeps working when the window is closed (Settings → Daily Assistant).
         MenuBarExtra {
             MenuBarContent()
@@ -367,19 +358,3 @@ extension EnvironmentValues {
     @Entry var api: APIClient? = nil
 }
 
-/// The Settings window's content: the same pages as before, once the backend is ready.
-private struct SettingsWindow: View {
-    @Environment(BackendManager.self) private var backend
-
-    var body: some View {
-        Group {
-            if case .ready = backend.state, let api = backend.api {
-                SettingsView().environment(\.api, api)
-            } else {
-                LoadingState(text: "Starting…")
-            }
-        }
-        .frame(minWidth: 760, idealWidth: 900, maxWidth: .infinity, minHeight: 520, idealHeight: 660, maxHeight: .infinity)
-        .background(Theme.background)
-    }
-}

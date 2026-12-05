@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased — Fit and finish (Impeccable adapt, colorize, clarify, optimize, animate, layout, polish)
-- **Settings** is a proper Settings window (sudoAI › Settings…, ⌘,). The main window keeps room for the Reminders
+- **Settings** stays a page in the main window; sudoAI › Settings… (⌘,) opens it. The main window keeps room for the Reminders
   panel; To-Do and the weather card fit narrow windows; arrow keys move through the sidebar.
 - **Readability:** text on the blue accent, faint text and the success/warning/danger/info colours are easier to
   read, especially in light mode; orange is no longer used just for decoration.
