@@ -955,6 +955,9 @@ TOOLS.update({t.name: t for t in CALENDAR_TOOLS})
 from app.ai.extra_tools import EXTRA_TOOLS  # noqa: E402
 
 TOOLS.update({t.name: t for t in EXTRA_TOOLS})
+from app.ai.web_tools import WEB_TOOLS  # noqa: E402
+
+TOOLS.update({t.name: t for t in WEB_TOOLS})
 from app.ai.canvas_tools import CANVAS_TOOLS  # noqa: E402
 
 TOOLS.update({t.name: t for t in CANVAS_TOOLS})
@@ -1001,6 +1004,8 @@ TOOL_PERMISSIONS: dict[str, tuple[Perm, Category | None]] = {
     # approved programs: the owner only, always confirmed, never in group chats
     "list_programs": (R, None), "run_program": (Perm.OWNER_EXECUTE, None),
     "start_agent_task": (W, None), "save_video": (W, None),
+    # the internet (through the Agent's web gate): the owner only, never guests
+    "web_search": (R, None), "read_web_page": (R, None),
     # Canvas LMS (read-only). Grades are stripped for anyone but the owner in a private chat. The workload view
     # mixes Canvas with the owner's calendar, so it is owner-only like plan_week.
     "canvas_courses": (A, Category.ACADEMICS), "canvas_assignments": (A, Category.ACADEMICS),

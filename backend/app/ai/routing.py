@@ -50,6 +50,10 @@ GROUPS: dict[str, tuple[set[str], str]] = {
     "groups": ({"list_telegram_groups", "get_group_messages"},
                r"\b(group|chat|telegram|members|what did (they|people|everyone)|summar|групп|чат)"),
     "videos": ({"save_video"}, r"\b(video|youtube|youtu\.?be|watch ?later|watch ?list|clip)\b"),
+    "web": ({"web_search", "read_web_page"},
+            r"\b(search|google|look (it )?up|internet|web\b|online|website|https?://|www\.|\.com\b|news|latest|"
+            r"current(ly)?|right now|price|cost|weather|forecast|score|who (is|was|won)|wikipedia|link|source|"
+            r"найди|поищи|интернет|новост)"),
     "agent": ({"start_agent_task"},
               r"\b(research|investigat|explore|look into|find out (about|everything)|deep dive|in the background|"
               r"agent|browse|search the (web|internet)|online|website|articles?|papers?|youtube|my files|folder)"),
