@@ -1,19 +1,6 @@
 # Changelog
 
-## Unreleased — Dashboard 3
-- **Dashboard 3, new under Today:** a personal command centre built from scratch with OpenUI, next to the two
-  existing dashboards (both unchanged). Greeting with a live clock and quick actions; five key numbers;
-  notifications you can dismiss; today as a timeline with a moving "now" line, overlaps flagged and the free time
-  left; tasks with Start / Pause / Done timers; insights from your local AI (Refresh asks it again); habits with this
-  week's marks, streaks and a tick; weather with the next 12 hours, changes to prepare for and what to wear (from
-  the forecast); productivity for 7/30/90 days (focus time, tasks done vs carried over, where your time went, habit
-  consistency); and what the Agent is doing and has finished. Nothing academic appears on it.
-
-## Unreleased — Dashboard (OpenUI)
-- **Dashboard (OpenUI), new under Today:** the Dashboard rebuilt with OpenUI, beside the original (which is
-  unchanged). Same layout and the same numbers: greeting and actions, four key numbers, today's priorities with
-  Start/Done, insights, today's calendar, weather, Agent activity, habits (tick off), goals, "Your productivity" for
-  7/30/90 days, and the AI/Telegram status. Its buttons open the app's other pages.
+## Unreleased — Web pages match the Dashboard
 - Web pages and chat now use the native Dashboard's sizes, cards and colours; primary buttons are blue.
 
 ## Unreleased — OpenUI web app, phases 2–3: AI Dashboards and Goals

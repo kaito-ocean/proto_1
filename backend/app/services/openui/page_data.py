@@ -297,11 +297,3 @@ def delete_goal(db: Session, args: dict) -> dict:
 
 
 PAGE_ACTIONS: dict[str, Callable[[Session, dict], dict]] = {"update_goal": update_goal, "delete_goal": delete_goal}
-
-
-def _home_actions() -> dict:
-    from app.services.openui import dashboard3, home
-    return {**home.ACTIONS, **dashboard3.ACTIONS}
-
-
-PAGE_ACTIONS.update(_home_actions())

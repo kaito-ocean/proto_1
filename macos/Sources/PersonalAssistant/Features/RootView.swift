@@ -52,12 +52,12 @@ private struct StartupErrorView: View {
 }
 
 enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
-    case dashboard, dashboard2, dashboard3, assistant, dashboards, agent, schedule, tasks, school, academics, notes, video, habits, goals, users, settings
+    case dashboard, assistant, dashboards, agent, schedule, tasks, school, academics, notes, video, habits, goals, users, settings
     var id: String { rawValue }
 
     /// Sidebar sections (Settings is pinned at the bottom; School is folded into Academics).
     static let groups: [(String, [SidebarItem])] = [
-        ("Today", [.dashboard, .dashboard2, .dashboard3, .assistant, .dashboards, .agent]),
+        ("Today", [.dashboard, .assistant, .dashboards, .agent]),
         ("Planning", [.schedule, .tasks, .habits, .goals]),
         ("Knowledge", [.academics, .notes]),
         ("Entertainment", [.video]),
@@ -67,8 +67,6 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .dashboard: "Dashboard"
-        case .dashboard2: "Dashboard (OpenUI)"
-        case .dashboard3: "Dashboard 3"
         case .assistant: "AI Assistant"
         case .dashboards: "AI Dashboards"
         case .agent: "Agent"
@@ -88,8 +86,6 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
     var icon: String {
         switch self {
         case .dashboard: "square.grid.2x2"
-        case .dashboard2: "rectangle.3.group"
-        case .dashboard3: "gauge.with.dots.needle.67percent"
         case .assistant: "sparkles"
         case .dashboards: "chart.bar.xaxis"
         case .agent: "cpu"
@@ -239,10 +235,6 @@ struct MainView: View {
     @ViewBuilder private var detail: some View {
         switch selection ?? .dashboard {
         case .dashboard: DashboardView(openSection: show)
-        // The same Dashboard rebuilt as an OpenUI page (web/src/pages/programs.ts, "home"); the native one is unchanged.
-        case .dashboard2: WebChatView(page: "home", title: "Dashboard (OpenUI)", openSection: show)
-        // A personal command centre built from scratch in OpenUI (web/src/dashboard3); no academics on it.
-        case .dashboard3: WebChatView(page: "dashboard3", title: "Dashboard 3", openSection: show)
         case .assistant: WebChatView()  // the OpenUI web app (web/); ChatView is the previous native chat
         case .dashboards: WebChatView(page: "dashboards", title: "AI Dashboards")
         case .agent: AgentView()

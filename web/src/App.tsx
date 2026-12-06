@@ -1,4 +1,3 @@
-import { Dashboard3 } from "./dashboard3/Dashboard3";
 import { useEffect, useState } from "react";
 import {
   AgentInterface,
@@ -82,8 +81,6 @@ export default function App() {
       <div className="app scroll">
         {route === "dashboards" ? (
           <Dashboards />
-        ) : route === "dashboard3" ? (
-          <Dashboard3 />
         ) : page ? (
           <div className="page">
             <OpenUIPage program={page.program} builtIn />

@@ -9,8 +9,6 @@ import WebKit
 struct WebChatView: View {
     var page: String? = nil
     var title = "AI Assistant"
-    /// Buttons on the page can switch the Mac app to one of its own pages (sudoai://open/<page> in the web app).
-    var openSection: ((SidebarItem) -> Void)? = nil
     @Environment(\.api) private var api
     @State private var phase: Phase = .loading
     @State private var reloadID = 0
@@ -20,8 +18,7 @@ struct WebChatView: View {
     var body: some View {
         if let api {
             ZStack {
-                WebAppView(api: api, path: "app/", fragment: page.map { "/\($0)" }, reloadID: reloadID,
-                           openSection: openSection) { phase = $0 }
+                WebAppView(api: api, path: "app/", fragment: page.map { "/\($0)" }, reloadID: reloadID) { phase = $0 }
                     .opacity(phase == .ready ? 1 : 0)
                 switch phase {
                 case .loading:
@@ -48,7 +45,6 @@ private struct WebAppView: NSViewRepresentable {
     let path: String
     var fragment: String? = nil
     let reloadID: Int
-    var openSection: ((SidebarItem) -> Void)? = nil
     let onPhase: (WebChatView.Phase) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(origin: api.baseURL, onPhase: onPhase) }
@@ -59,9 +55,6 @@ private struct WebAppView: NSViewRepresentable {
         config.userContentController.addUserScript(WKUserScript(source: api.webAppTokenScript,
                                                                 injectionTime: .atDocumentStart,
                                                                 forMainFrameOnly: true))
-        // The page asks to show one of the app's own pages: {open: "schedule"} (a known sidebar item only).
-        config.userContentController.add(context.coordinator, name: "sudoai")
-        context.coordinator.openSection = openSection
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator
@@ -73,7 +66,6 @@ private struct WebAppView: NSViewRepresentable {
 
     func updateNSView(_ web: WKWebView, context: Context) {
         context.coordinator.onPhase = onPhase
-        context.coordinator.openSection = openSection
         if context.coordinator.reloadID != reloadID {
             context.coordinator.reloadID = reloadID
             web.load(URLRequest(url: url))
@@ -86,17 +78,10 @@ private struct WebAppView: NSViewRepresentable {
         return c.url!
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         let origin: URL
         var onPhase: (WebChatView.Phase) -> Void
-        var openSection: ((SidebarItem) -> Void)?
         var reloadID = 0
-
-        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard isOwn(message.frameInfo.request.url), let body = message.body as? [String: Any],
-                  let name = body["open"] as? String, let item = SidebarItem(rawValue: name) else { return }
-            openSection?(item)
-        }
 
         init(origin: URL, onPhase: @escaping (WebChatView.Phase) -> Void) {
             self.origin = origin
