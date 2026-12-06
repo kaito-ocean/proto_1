@@ -7,9 +7,9 @@ import { openuiPromptOptions } from "@openuidev/react-ui/genui-lib/prompt-option
 
 const spec = JSON.parse(readFileSync(new URL("../src/lib/openui.spec.json", import.meta.url)));
 
-// sudoAI shows the user's real data: never let the model make numbers up.
+// proto_1 shows the user's real data: never let the model make numbers up.
 const builtInRules = openuiPromptOptions.additionalRules.filter((r) => !/realistic\/plausible data/i.test(r));
-const sudoaiRules = [
+const proto_1Rules = [
   "Show only data that came from a tool result or from the user in this conversation. Never invent tasks, events, habits, goals, grades, numbers, names or image URLs. If a tool returned nothing, say so in a TextContent or Callout.",
   "When you need the user's data, call the tools first and write nothing before the tool calls; then write the whole reply as one program.",
   "Call as few tools as possible (usually one or two) and never call the same tool again for other weeks or dates: answer with the data you already have. get_habit_progress already covers the last 30 days.",
@@ -23,7 +23,7 @@ const sudoaiRules = [
 
 const prompt = generateSystemPrompt({
   library: spec,
-  promptOptions: { ...openuiPromptOptions, additionalRules: [...builtInRules, ...sudoaiRules] },
+  promptOptions: { ...openuiPromptOptions, additionalRules: [...builtInRules, ...proto_1Rules] },
 });
 const out = new URL("../../backend/app/services/openui/web_prompt.txt", import.meta.url);
 writeFileSync(out, prompt);
@@ -67,7 +67,7 @@ const dataTools = JSON.parse(readFileSync(new URL("../src/lib/data-tools.json", 
 }));
 const dashboardRules = [
   ...builtInRules,
-  "You build a personal dashboard for the user of sudoAI (a planner for tasks, habits, goals and their calendar). It is saved and reopened later, so every number must come from a Query: never type numbers or names yourself.",
+  "You build a personal dashboard for the user of proto_1 (a planner for tasks, habits, goals and their calendar). It is saved and reopened later, so every number must come from a Query: never type numbers or names yourself.",
   "Use only the tools listed here, with the argument names shown. Read fields exactly as in each tool's example output.",
   "Start with `root = ` straight away: no ``` fence, no text before or after the program. Arguments are positional only; never write `name: value` inside a component call.",
   "Keep it focused: a title, a row of key numbers, then two to four sections (charts, lists, cards). Lists of tasks or habits may have a button that runs the matching Mutation and then the Query again, e.g. Action([@Run(toggle), @Run(habits)]).",
@@ -80,7 +80,7 @@ let dashboardPrompt = generateSystemPrompt({
 });
 const noMockData = "If the user asks for functionality that doesn't match any available tool, use realistic mock data instead of fabricating a tool call.";
 if (!dashboardPrompt.includes(noMockData)) throw new Error("OpenUI's prompt changed: update the mock-data rule here");
-dashboardPrompt = dashboardPrompt.replace(noMockData, "If the user asks for something no tool provides, show a Callout saying sudoAI can't show that yet. Never use mock data.");
+dashboardPrompt = dashboardPrompt.replace(noMockData, "If the user asks for something no tool provides, show a Callout saying proto_1 can't show that yet. Never use mock data.");
 const dashOut = new URL("../../backend/app/services/openui/dashboard_prompt.txt", import.meta.url);
 writeFileSync(dashOut, dashboardPrompt);
 console.log(`Wrote ${dashboardPrompt.length} characters to ${dashOut.pathname}`);

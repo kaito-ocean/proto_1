@@ -1,7 +1,7 @@
 # Telegram bot setup
 
-sudoAI can answer you (and people you approve) in Telegram. The bot runs inside sudoAI on your Mac, so it is
-online only while your Mac is on and sudoAI is open. Nothing on the internet connects to your Mac: sudoAI asks
+proto_1 can answer you (and people you approve) in Telegram. The bot runs inside proto_1 on your Mac, so it is
+online only while your Mac is on and proto_1 is open. Nothing on the internet connects to your Mac: proto_1 asks
 Telegram for new messages ("long polling").
 
 ## 1. Create the bot
@@ -9,7 +9,7 @@ Telegram for new messages ("long polling").
 2. Copy the token it gives you. Treat it like a password: don't paste it into chats or files.
 
 ## 2. Connect it
-1. sudoAI → **Settings → Telegram** → paste the token → **Save & Test**. It's stored in the macOS Keychain.
+1. proto_1 → **Settings → Telegram** → paste the token → **Save & Test**. It's stored in the macOS Keychain.
 2. Send your bot any message from your own Telegram account.
 3. Click **Refresh** under *Telegram owner*, then **This is me** next to your name.
    The owner is recognised only by the numeric id Telegram attaches to messages, never by name, and can only be

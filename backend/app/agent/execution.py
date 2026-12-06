@@ -96,7 +96,7 @@ def _check_app(s: AgentSettings, app: str) -> str:
     if s.allowed_apps and app.lower() not in {a.lower() for a in s.allowed_apps}:
         raise ExecError(f"The agent may only control: {', '.join(s.allowed_apps)} (Settings → Agent)")
     if app.lower() in {"terminal", "iterm", "iterm2", "system settings", "system preferences", "keychain access",
-                       "script editor", "automator", "shortcuts", "activity monitor", "disk utility", "sudoai"}:
+                       "script editor", "automator", "shortcuts", "activity monitor", "disk utility", "proto_1"}:
         raise ExecError(f"For safety the agent can't control {app}")
     return app
 
@@ -115,7 +115,7 @@ async def app_action(s: AgentSettings, action: str, app: str, text: str | None =
             raise ExecError(f"Couldn't open {app}: {r['output'][:200]}")
         return {"opened": app}
     if not await accessibility_ok():
-        raise ExecError("macOS hasn't given sudoAI Accessibility access. Allow it in System Settings → Privacy & "
+        raise ExecError("macOS hasn't given proto_1 Accessibility access. Allow it in System Settings → Privacy & "
                         "Security → Accessibility, then try again.")
     script = [f"tell application {_as(app)} to activate", "delay 0.3", 'tell application "System Events"']
     if action == "type":

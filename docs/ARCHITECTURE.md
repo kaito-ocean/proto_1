@@ -1,11 +1,11 @@
-# sudoAI — Architecture
+# proto_1 — Architecture
 
 ## 1. The big picture (plain-language version)
 
-sudoAI is three programs that cooperate, all on your Mac:
+proto_1 is three programs that cooperate, all on your Mac:
 
 ```
-┌─────────────────────────────── sudoAI.app ─────────────────────────────┐
+┌─────────────────────────────── proto_1.app ─────────────────────────────┐
 │                                                                       │
 │  SwiftUI app (all screens, Keychain, BackendManager)                  │
 │     │  starts/stops + JSON over HTTP ▼                                 │
@@ -46,7 +46,7 @@ BackendManager does.
 ## 2. Project structure
 
 ```
-sudoAI/
+proto_1/
 ├── backend/                  Python 3.13, managed with uv
 │   ├── app/
 │   │   ├── main.py           FastAPI app, startup/shutdown, /health
@@ -64,7 +64,7 @@ sudoAI/
 │   │   └── ai/               tool registry (+ calendar/extra tools), routing, agent loop, prompts
 │   ├── tests/
 │   └── run_backend.py        entrypoint used by PyInstaller
-├── macos/                    Swift Package (opens in Xcode); module PersonalAssistant → sudoAI.app
+├── macos/                    Swift Package (opens in Xcode); module PersonalAssistant → proto_1.app
 │   └── PersonalAssistant/
 │       ├── App/              app entry, BackendManager, KeychainStore
 │       ├── API/              APIClient (async/await), Codable models, SSE stream reader
@@ -257,7 +257,7 @@ backend/app/ai/calendar_tools.py            8 assistant tools (shown when releva
 ## 6c. Telegram bot & access control (v2)
 
 - **Transport**: long polling (`getUpdates`), so nothing on the internet connects to the Mac. The bot runs
-  only while sudoAI is open; Disconnect stops it without touching the app's own assistant.
+  only while proto_1 is open; Disconnect stops it without touching the app's own assistant.
 - **Identity**: the numeric Telegram user id only (verified by Telegram). Names and claims mean nothing.
   The owner id is set only from the Mac app.
 - **Roles** (`security/rbac.py`): SUPER_USER (owner), READ_ONLY (approved, deny-by-default categories),
@@ -321,7 +321,7 @@ See [ACADEMIC_SYSTEM.md](ACADEMIC_SYSTEM.md). `backend/app/academic/` (manager, 
 syllabus_facts, documents, retrieval, study, grades, lectures, analytics, jobs, llm, settings), tools in
 `ai/academic_tools.py` (registered by topic group), Telegram commands in `channels/telegram/academic_commands.py`,
 API in `api/academic.py`, Mac screen `Features/Academics/`. Long work runs in `_academic_jobs_loop`. The
-`sudoai-helper` (Swift, Vision OCR) ships in the app's Resources. The backend bundle includes faster-whisper.
+`proto_1-helper` (Swift, Vision OCR) ships in the app's Resources. The backend bundle includes faster-whisper.
 
 ## 7. Native shell & packaging
 
@@ -349,20 +349,20 @@ API in `api/academic.py`, Mac screen `Features/Academics/`. Long work runs in `_
   the most widely used and predictable on Apple Silicon, builds in seconds rather than
   minutes, and FastAPI/uvicorn/SQLAlchemy are well supported. `--onedir` (not `--onefile`)
   avoids unpacking to a temp folder on every launch → faster start, fewer Gatekeeper issues.
-  The folder goes in `sudoAI.app/Contents/Resources/backend/`. `scripts/build_backend.sh`
+  The folder goes in `proto_1.app/Contents/Resources/backend/`. `scripts/build_backend.sh`
   runs the tests, packages, then starts the result once as a smoke test. Verified: it links only macOS
   system libraries and runs with an empty environment.
 - **Data location**: production → `~/Library/Application Support/sudoAI/` (DB, logs);
   survives updates/reinstalls. Development → `backend/data/` (created on first dev run).
 - **Dev vs prod**: In Debug builds, BackendManager runs `backend/.venv/bin/python run_backend.py`
-  with `SUDOAI_RELOAD=1` (hot reload, verbose logs, data in `backend/data/`). It runs the venv
+  with `PROTO_1_RELOAD=1` (hot reload, verbose logs, data in `backend/data/`). It runs the venv
   Python directly rather than `uv run` so no in-between process can be orphaned.
-  Set `SUDOAI_USE_BUNDLED=1` to test the packaged backend from a Debug build. Release builds
+  Set `PROTO_1_USE_BUNDLED=1` to test the packaged backend from a Debug build. Release builds
   run the bundled PyInstaller backend with data in Application Support.
 - **Distribution**: `scripts/build_app.sh` → `.app`; `scripts/make_dmg.sh` → DMG via
   `hdiutil` (built into macOS); `scripts/install_app.sh` copies into /Applications. Signing: an Apple
   Development certificate when present (its Team ID lets Keychain "Always Allow" survive updates), else a
-  self-signed "sudoAI Local Signing" certificate, else ad-hoc. A downloaded copy would need
+  self-signed "proto_1 Local Signing" certificate, else ad-hoc. A downloaded copy would need
   right-click → Open once.
 - **Acceptance tests**: `scripts/acceptance_test.sh` launches the installed app and checks startup,
   chat (incl. a tool call), persistence across restarts, Ollama-failure handling, graceful shutdown,

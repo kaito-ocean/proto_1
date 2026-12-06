@@ -42,7 +42,7 @@ def handler(request: httpx.Request) -> httpx.Response:
     if "duckduckgo.com/html" in url and BOT_CHECK["on"]:
         return httpx.Response(202, text='<html><div class="anomaly-modal">Select all squares…</div></html>')
     if "wikipedia.org/w/api.php" in url:
-        assert "sudoAI-agent" in request.headers["user-agent"]          # official APIs get an honest name
+        assert "proto_1-agent" in request.headers["user-agent"]          # official APIs get an honest name
         return httpx.Response(200, json={"query": {"search": [{"title": "Software agent", "snippet": "An <b>agent</b>"}]}})
     if "duckduckgo.com/html" in url:
         return httpx.Response(200, text=DDG, headers={"content-type": "text/html"})
@@ -56,7 +56,7 @@ def handler(request: httpx.Request) -> httpx.Response:
 @pytest.fixture
 def ws(tmp_path, monkeypatch):
     w = tmp_path / "workspace"
-    monkeypatch.setenv("SUDOAI_AGENT_WORKSPACE", str(w))
+    monkeypatch.setenv("PROTO_1_AGENT_WORKSPACE", str(w))
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
     files.ensure_workspace()
@@ -248,7 +248,7 @@ def test_research_task_end_to_end(c):
                      "conclusions": "Assumption: more sources needed", "next_steps": ["Compare frameworks"]})],
     ]
     t = c.post("/api/agent/tasks", json={"objective": "Research autonomous AI agents and write a report",
-                                         "project": "sudoAI"}).json()
+                                         "project": "proto_1"}).json()
     assert t["kind"] == "research" and t["status"] == "queued"
     assert run(c, t["id"]) == "completed"
     full = task(c, t["id"])
@@ -269,7 +269,7 @@ def test_research_task_end_to_end(c):
     actions = [e["action"] for e in j]
     assert any("Searched the web" in a for a in actions) and any(a.startswith("Completed task") for a in actions)
     assert all(e["status"] in ("completed", "in_progress") for e in j)
-    assert c.get("/api/agent/journal", params={"category": "research", "project": "sudoAI"}).json()
+    assert c.get("/api/agent/journal", params={"category": "research", "project": "proto_1"}).json()
     hits = c.get("/api/agent/search", params={"q": "Agents overview"}).json()
     assert hits["notes"] and hits["tasks"] == [] or hits["notes"]
     assert c.get("/api/agent/memory", params={"category": "agent_task"}).json()["items"]

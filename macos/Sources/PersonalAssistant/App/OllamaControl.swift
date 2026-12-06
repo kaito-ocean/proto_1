@@ -30,7 +30,7 @@ enum OllamaControl {
     static func start() async throws {
         if let app = appURL {
             let config = NSWorkspace.OpenConfiguration()
-            config.activates = false      // stay in sudoAI
+            config.activates = false      // stay in proto_1
             config.addsToRecentItems = false
             _ = try await NSWorkspace.shared.openApplication(at: app, configuration: config)
         } else if let cli = cliPath {
@@ -39,7 +39,7 @@ enum OllamaControl {
             p.arguments = ["serve"]
             p.standardOutput = FileHandle.nullDevice
             p.standardError = FileHandle.nullDevice
-            try p.run()  // keeps running after sudoAI quits (not tied to our lifetime)
+            try p.run()  // keeps running after proto_1 quits (not tied to our lifetime)
         } else {
             throw LaunchError(message: "Ollama isn't installed. Download it from ollama.com/download, open it once, then click Start.")
         }
@@ -47,7 +47,7 @@ enum OllamaControl {
 
     /// Quit Ollama for real. The Ollama app ignores a normal Quit request (it answers "User canceled") and, while
     /// it keeps running, restarts its server whenever anything checks on it — which made the AI "turn itself on"
-    /// when sudoAI opened or the AI Assistant tab checked its status. So: ask nicely, then force-quit the app,
+    /// when proto_1 opened or the AI Assistant tab checked its status. So: ask nicely, then force-quit the app,
     /// then stop any server left over (also one started from Terminal).
     static func stop() async {
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)

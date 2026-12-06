@@ -276,7 +276,7 @@ WRITES["add_habit"] = add_habit
 
 
 # ---------------------------------------------------------------- built-in pages only
-# Editing and deleting, used by sudoAI's own pages (web/src/pages). AI dashboards can't call these: the browser
+# Editing and deleting, used by proto_1's own pages (web/src/pages). AI dashboards can't call these: the browser
 # only gives them the tools in data-tools.json, and these live behind a separate route.
 
 def update_goal(db: Session, args: dict) -> dict:

@@ -35,7 +35,7 @@ private struct StartupErrorView: View {
     var body: some View {
         VStack(spacing: Space.lg) {
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 40)).foregroundStyle(Theme.warning)
-            Text("sudoAI couldn’t start its backend").font(.pageTitle)
+            Text("proto_1 couldn’t start its backend").font(.pageTitle)
             Text(message)
                 .font(.secondaryText.monospaced()).foregroundStyle(.secondary)
                 .textSelection(.enabled).multilineTextAlignment(.leading)

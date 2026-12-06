@@ -29,7 +29,7 @@ UTC = timezone.utc
 @pytest.fixture
 def canvas(tmp_path):
     fake = FakeCanvas()
-    cfg = Config(SUDOAI_DATA_DIR=tmp_path, SUDOAI_AUTH_TOKEN=API_TOKEN, SUDOAI_REMINDERS=False, _env_file=None)
+    cfg = Config(PROTO_1_DATA_DIR=tmp_path, PROTO_1_AUTH_TOKEN=API_TOKEN, PROTO_1_REMINDERS=False, _env_file=None)
     app = create_app(cfg, canvas_transport=fake.transport())
     with TestClient(app, headers={"Authorization": f"Bearer {API_TOKEN}"}) as c:
         app.state.llm = FakeLLM()
@@ -95,7 +95,7 @@ def test_revoked_token_during_sync_keeps_data_and_reports(canvas):
 
 def test_env_credentials(tmp_path):
     fake = FakeCanvas()
-    cfg = Config(SUDOAI_DATA_DIR=tmp_path, SUDOAI_AUTH_TOKEN=API_TOKEN, SUDOAI_REMINDERS=False, _env_file=None,
+    cfg = Config(PROTO_1_DATA_DIR=tmp_path, PROTO_1_AUTH_TOKEN=API_TOKEN, PROTO_1_REMINDERS=False, _env_file=None,
                  CANVAS_BASE_URL=BASE, CANVAS_API_TOKEN=TOKEN)
     app = create_app(cfg, canvas_transport=fake.transport())
     with TestClient(app, headers={"Authorization": f"Bearer {API_TOKEN}"}) as c:

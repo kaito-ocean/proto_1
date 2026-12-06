@@ -104,7 +104,7 @@ struct GoalsView: View {
         } catch {
             self.error = loaded
                 ? "Couldn’t refresh your goals; showing what loaded earlier. Try again in a moment. (\(error.localizedDescription))"
-                : "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+                : "Check that proto_1’s backend is running, then try again. (\(error.localizedDescription))"
             retry = { Task { await load() } }
         }
     }

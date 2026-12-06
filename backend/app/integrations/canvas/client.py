@@ -6,7 +6,7 @@
 - Retries throttling (Canvas answers 403 "Rate Limit Exceeded", sometimes 429), server errors (5xx) and network
   failures with exponential backoff.
 - Errors become CanvasError with a `kind` and a message that is safe to show (never the token).
-- Only GET is exposed. Nothing in sudoAI can submit, edit, enroll or message through this client.
+- Only GET is exposed. Nothing in proto_1 can submit, edit, enroll or message through this client.
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ class CanvasClient:
         self.per_page = per_page
         self._host = urlsplit(self.base_url).netloc.lower()
         self._http = httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(30, connect=10),
-                                       headers={"Accept": "application/json", "User-Agent": "sudoAI-local-assistant"})
+                                       headers={"Accept": "application/json", "User-Agent": "proto_1-local-assistant"})
         self.requests = 0  # counted for tests and sync history
 
     async def aclose(self) -> None:
@@ -111,9 +111,9 @@ class CanvasClient:
         if r.status_code == 401:
             if "expired" in text:
                 return CanvasError("Your Canvas access token has expired. Create a new one in Canvas (Account → "
-                                   "Settings → New Access Token) and save it in sudoAI Settings → Canvas.", "auth", 401)
+                                   "Settings → New Access Token) and save it in proto_1 Settings → Canvas.", "auth", 401)
             return CanvasError("Canvas rejected the access token (it may be wrong, expired or revoked). Create a new "
-                               "one in Canvas → Account → Settings and save it in sudoAI Settings → Canvas.", "auth", 401)
+                               "one in Canvas → Account → Settings and save it in proto_1 Settings → Canvas.", "auth", 401)
         if CanvasClient._throttled(r):
             return CanvasError("Canvas is limiting requests right now. Try again in a few minutes.", "rate_limited",
                                r.status_code)

@@ -173,7 +173,7 @@ async def draft(db: Session, a: Assignment, tz: ZoneInfo) -> dict:
         each = max(15, info["estimated_minutes"] // len(titles))
         steps = [{"title": t, "detail": None, "minutes": each, "depends_on": [i - 1] if i else []}
                  for i, t in enumerate(titles)]
-        source, note = "template", ("This assignment has no instructions in sudoAI or Canvas, so these are general "
+        source, note = "template", ("This assignment has no instructions in proto_1 or Canvas, so these are general "
                                     f"steps for a {a.kind}. Edit them to match the real task.")
     steps = schedule_steps(steps, a.due_at, utcnow(), tz)
     did = uuid.uuid4().hex[:8]

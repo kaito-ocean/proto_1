@@ -765,7 +765,7 @@ struct DashboardView: View {
         } catch is CancellationError {
         } catch {
             self.error = summary == nil
-                ? "sudoAI’s backend didn’t answer (\(error.localizedDescription))."
+                ? "proto_1’s backend didn’t answer (\(error.localizedDescription))."
                 : "Couldn’t refresh the Dashboard; showing what loaded earlier. (\(error.localizedDescription))"
         }
     }

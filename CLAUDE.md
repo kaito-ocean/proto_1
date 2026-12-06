@@ -1,6 +1,6 @@
-# sudoAI — notes for Claude
+# proto_1 — notes for Claude
 
-Local-first Mac app: SwiftUI front end (`macos/`) + FastAPI backend (`backend/`), packaged into /Applications/sudoAI.app.
+Local-first Mac app: SwiftUI front end (`macos/`) + FastAPI backend (`backend/`), packaged into /Applications/proto_1.app.
 
 ## Build, test, install
 - `scripts/build_backend.sh && scripts/build_app.sh && scripts/install_app.sh` (backend tests run first and abort on failure).

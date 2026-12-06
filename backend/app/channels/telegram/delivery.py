@@ -1,4 +1,4 @@
-"""Telegram delivery: every Push and Reply sudoAI sends on Telegram goes through here (terms: GLOSSARY.md).
+"""Telegram delivery: every Push and Reply proto_1 sends on Telegram goes through here (terms: GLOSSARY.md).
 
 A message is Markdown that may contain OpenUI blocks (```openui-lang), plus optionally an extra picture tree.
 `prepare` looks the cards up (so a Push shows things as they were when it was written); `send` tries the picture

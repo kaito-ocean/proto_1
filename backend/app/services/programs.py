@@ -51,7 +51,7 @@ def find(db: Session, name: str) -> ApprovedProgram:
     if prog is None:
         names = ", ".join(p.name for p in db.scalars(select(ApprovedProgram))) or "none yet"
         raise NotFound(f"“{name}” isn't an approved program. Approved programs: {names}. "
-                       "The owner can add programs in sudoAI Settings → Programs.")
+                       "The owner can add programs in proto_1 Settings → Programs.")
     return prog
 
 

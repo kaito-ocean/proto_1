@@ -5,20 +5,20 @@
             "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:sudoAI}/macos",
-            "name": "Debug SudoAIHelper (macos)",
-            "target": "SudoAIHelper",
+            "name": "Debug Proto1Helper (macos)",
+            "target": "Proto1Helper",
             "configuration": "debug",
-            "preLaunchTask": "swift: Build Debug SudoAIHelper (macos)"
+            "preLaunchTask": "swift: Build Debug Proto1Helper (macos)"
         },
         {
             "type": "swift",
             "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:sudoAI}/macos",
-            "name": "Release SudoAIHelper (macos)",
-            "target": "SudoAIHelper",
+            "name": "Release Proto1Helper (macos)",
+            "target": "Proto1Helper",
             "configuration": "release",
-            "preLaunchTask": "swift: Build Release SudoAIHelper (macos)"
+            "preLaunchTask": "swift: Build Release Proto1Helper (macos)"
         },
         {
             "type": "swift",

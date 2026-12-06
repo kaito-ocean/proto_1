@@ -1,4 +1,4 @@
-/* sudoAI web app. OpenUI's components bring their own styles and theme (--openui-* variables); this file only lays
+/* proto_1 web app. OpenUI's components bring their own styles and theme (--openui-* variables); this file only lays
    out the page and styles the "waiting for your OK" bar with those same variables. */
 html,
 body,
@@ -7,7 +7,7 @@ body,
   height: 100%;
 }
 
-/* sudoAI's native sizes (macos/.../Shared/Components.swift and docs/DESIGN_SYSTEM.md), so the web pages look like the
+/* proto_1's native sizes (macos/.../Shared/Components.swift and docs/DESIGN_SYSTEM.md), so the web pages look like the
    Mac pages beside them: 13 pt body, 12 callout, headline 13 semibold, title2 17, hero 26; radius 6/8/12; spacing
    4/8/12/16/24. OpenUI reads its type sizes from these variables; they are set on the body by its theme, so setting
    them again one level down (and on its pop-up portals) wins. */

@@ -76,7 +76,7 @@ struct AgentSettingsSection: View {
         } header: {
             Text("Agent")
         } footer: {
-            Text("The agent works in the background on tasks you give it (Agent tab, or ask in the AI chat) and on its schedules. Permissions are checked by sudoAI itself before every action, so instructions inside webpages or files can't change them.")
+            Text("The agent works in the background on tasks you give it (Agent tab, or ask in the AI chat) and on its schedules. Permissions are checked by proto_1 itself before every action, so instructions inside webpages or files can't change them.")
                 .font(.captionText).foregroundStyle(.secondary)
         }
     }
@@ -495,7 +495,7 @@ private struct YouTubeKeySection: View {
             DisclosureGroup("How to get a free key (about 5 minutes)") {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text("1. Open console.cloud.google.com and sign in with a Google account.")
-                    Text("2. Top bar → project menu → New Project (any name, e.g. “sudoAI”) → Create, then select it.")
+                    Text("2. Top bar → project menu → New Project (any name, e.g. “proto_1”) → Create, then select it.")
                     Text("3. Menu → APIs & Services → Library → search “YouTube Data API v3” → Enable.")
                     Text("4. APIs & Services → Credentials → Create Credentials → API key. Copy it.")
                     Text("5. Recommended: Edit the key → API restrictions → Restrict key → YouTube Data API v3 → Save.")
@@ -662,7 +662,7 @@ private struct AgentSchedulesSection: View {
         } header: {
             Text("Schedules")
         } footer: {
-            Text("Schedules are saved and survive restarts. They run while sudoAI is open or in the menu bar and the Mac is awake; a run missed while the Mac slept happens once afterwards. macOS can't run them while the Mac is asleep or sudoAI is quit.")
+            Text("Schedules are saved and survive restarts. They run while proto_1 is open or in the menu bar and the Mac is awake; a run missed while the Mac slept happens once afterwards. macOS can't run them while the Mac is asleep or proto_1 is quit.")
                 .font(.captionText).foregroundStyle(.secondary)
         }
         .task { await load() }

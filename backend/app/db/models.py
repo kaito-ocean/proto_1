@@ -152,7 +152,7 @@ class Course(TimestampMixin, Base):
     schedule: Mapped[list | None] = mapped_column(JSON)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
     # Set when this course is copied from / linked to Canvas (v2.1). canvas_snapshot = the values Canvas last
-    # wrote, so edits made in sudoAI are kept until Canvas itself changes that field.
+    # wrote, so edits made in proto_1 are kept until Canvas itself changes that field.
     canvas_course_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
     canvas_snapshot: Mapped[dict | None] = mapped_column(JSON)
     credits: Mapped[float | None] = mapped_column(Float)          # for GPA (v3.0)
@@ -426,7 +426,7 @@ class SyncRecord(Base):
 # ---------- Google Calendar (local copy; Google is the source of truth) ----------
 
 class GoogleCalendar(Base):
-    """A calendar from the user's Google calendar list. `selected` = shown/used by sudoAI."""
+    """A calendar from the user's Google calendar list. `selected` = shown/used by proto_1."""
 
     __tablename__ = "google_calendars"
     id: Mapped[str] = mapped_column(String(255), primary_key=True)

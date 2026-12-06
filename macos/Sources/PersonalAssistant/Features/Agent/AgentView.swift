@@ -293,7 +293,7 @@ private struct AgentOverviewTab: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
-                Text("Background work runs while sudoAI is open or in the menu bar, and the Mac is awake.")
+                Text("Background work runs while proto_1 is open or in the menu bar, and the Mac is awake.")
                     .font(.captionText).foregroundStyle(Theme.textMuted)
             }
         }
@@ -411,7 +411,7 @@ private struct AgentOverviewTab: View {
             guard !light else { return }  // a missed poll isn't worth a banner; the next one tries again
             self.error = loaded
                 ? "Couldn’t refresh the agent; showing what loaded earlier. (\(error.localizedDescription))"
-                : "sudoAI’s backend didn’t answer. Try again in a moment. (\(error.localizedDescription))"
+                : "proto_1’s backend didn’t answer. Try again in a moment. (\(error.localizedDescription))"
         }
     }
 }
@@ -822,7 +822,7 @@ struct AgentTaskDetail: View {
         } catch is CancellationError {
         } catch {
             loadError = t == nil
-                ? "sudoAI’s backend didn’t answer. Try again in a moment. (\(error.localizedDescription))"
+                ? "proto_1’s backend didn’t answer. Try again in a moment. (\(error.localizedDescription))"
                 : "Couldn’t refresh this task; showing what loaded earlier. (\(error.localizedDescription))"
         }
     }
@@ -914,7 +914,7 @@ struct NewAgentTaskSheet: View {
             dismiss()
             created(t)
         } catch {
-            self.error = "Couldn’t start the task. Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+            self.error = "Couldn’t start the task. Check that proto_1’s backend is running, then try again. (\(error.localizedDescription))"
         }
     }
 }

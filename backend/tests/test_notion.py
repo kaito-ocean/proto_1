@@ -20,7 +20,7 @@ def fake():
 
 @pytest.fixture
 def nclient(tmp_path, fake):
-    cfg = Config(SUDOAI_DATA_DIR=tmp_path, SUDOAI_AUTH_TOKEN=TOKEN, _env_file=None)
+    cfg = Config(PROTO_1_DATA_DIR=tmp_path, PROTO_1_AUTH_TOKEN=TOKEN, _env_file=None)
     app = create_app(cfg, notion_transport=fake.transport)
     with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as c:
         app.state.llm = FakeLLM()
@@ -46,7 +46,7 @@ def test_token_validation_and_never_returned(nclient, tmp_path):
     bad = nclient.put("/api/notion/token", json={"token": "ntn_" + "b" * 40})
     assert bad.status_code == 400 and "rejected the token" in bad.json()["detail"]
     ok = nclient.put("/api/notion/token", json={"token": GOOD_TOKEN}).json()
-    assert ok == {"configured": True, "connected": True, "api_version": "2025-09-03", "bot_name": "sudoAI",
+    assert ok == {"configured": True, "connected": True, "api_version": "2025-09-03", "bot_name": "proto_1",
                   "workspace_name": "My Workspace"}
     assert nclient.get("/api/settings").json()["notion"] == {"configured": True}
     # the token must not appear in any response or in the log

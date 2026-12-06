@@ -4,8 +4,8 @@ was off or asleep happens once at the next opportunity, never as a burst).
 Built-in schedules (follow Settings → Agent): discovery research, the discovery digest, the weekly report,
 the morning deadline check and the evening habit check. The user can add monitoring and custom schedules.
 
-Runs happen inside the backend, which keeps running while sudoAI is in the menu bar (window closed). macOS does
-not run anything while the Mac is asleep or sudoAI is quit, so those runs are delayed, not guaranteed.
+Runs happen inside the backend, which keeps running while proto_1 is in the menu bar (window closed). macOS does
+not run anything while the Mac is asleep or proto_1 is quit, so those runs are delayed, not guaranteed.
 """
 
 from __future__ import annotations

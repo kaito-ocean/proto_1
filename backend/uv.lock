@@ -909,7 +909,7 @@ wheels = [
 ]
 
 [[package]]
-name = "sudoai-backend"
+name = "proto-1-backend"
 version = "3.1.0"
 source = { virtual = "." }
 dependencies = [

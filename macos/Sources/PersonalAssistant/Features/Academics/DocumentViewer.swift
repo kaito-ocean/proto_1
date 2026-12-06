@@ -80,12 +80,12 @@ struct DocumentViewer: View {
             let t: AcadDocumentText = try await api.get("/academic/documents/\(document.id)/text")
             text = t.text
         } catch {
-            self.error = "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+            self.error = "Check that proto_1’s backend is running, then try again. (\(error.localizedDescription))"
         }
     }
 
     private func tempURL() throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "sudoAI-documents", directoryHint: .isDirectory)
+        let dir = FileManager.default.temporaryDirectory.appending(path: "proto_1-documents", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appending(path: document.filename.isEmpty ? "document" : document.filename)
     }

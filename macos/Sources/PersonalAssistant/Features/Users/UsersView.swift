@@ -110,7 +110,7 @@ struct UsersView: View {
         } catch {
             self.error = loaded
                 ? "Couldn’t refresh the list of people. It updates again in a moment. (\(error.localizedDescription))"
-                : "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+                : "Check that proto_1’s backend is running, then try again. (\(error.localizedDescription))"
             retry = { Task { await load() } }
         }
     }
@@ -216,7 +216,7 @@ private struct UserDetail: View {
             historyLoaded = true
         } catch is CancellationError {
         } catch {
-            historyError = "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+            historyError = "Check that proto_1’s backend is running, then try again. (\(error.localizedDescription))"
         }
     }
 
@@ -466,7 +466,7 @@ struct AccessLogSheet: View {
             loaded = true
         } catch is CancellationError {
         } catch {
-            self.error = "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+            self.error = "Check that proto_1’s backend is running, then try again. (\(error.localizedDescription))"
         }
     }
 }

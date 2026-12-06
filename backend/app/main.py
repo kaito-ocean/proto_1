@@ -37,9 +37,9 @@ from app.api import openui as openui_api
 from app.api import openui_web as openui_web_api
 from app.integrations.canvas.state import CanvasState
 
-log = logging.getLogger("sudoai")
+log = logging.getLogger("proto_1")
 
-APP_ID = "sudoai"  # BackendManager checks this to recognise "our" backend on the port
+APP_ID = "proto_1"  # BackendManager checks this to recognise "our" backend on the port
 
 
 async def _reminder_loop(interval: float = 60.0) -> None:
@@ -170,11 +170,11 @@ async def _agent_loop(app) -> None:
 
 
 def _web_dir() -> "Path | None":
-    """Where the built web app is: SUDOAI_WEB_DIR (set by the Mac app for the bundled copy), else web/dist in the
+    """Where the built web app is: PROTO_1_WEB_DIR (set by the Mac app for the bundled copy), else web/dist in the
     repository (development). None when it hasn't been built."""
     import os
     from pathlib import Path
-    env = os.environ.get("SUDOAI_WEB_DIR")
+    env = os.environ.get("PROTO_1_WEB_DIR")
     path = Path(env) if env else Path(__file__).resolve().parents[2] / "web" / "dist"
     return path if (path / "index.html").is_file() else None
 
@@ -223,7 +223,7 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
         from app.integrations.weather.service import WeatherService
         app.state.weather = WeatherService(transport=weather_transport)
         if config.auth_token is None:
-            log.warning("SUDOAI_AUTH_TOKEN not set: API auth disabled (development only)")
+            log.warning("PROTO_1_AUTH_TOKEN not set: API auth disabled (development only)")
         if config.parent_pid:
             start_parent_watchdog(config.parent_pid)
         reminders = asyncio.create_task(_reminder_loop()) if config.reminders else None
@@ -271,7 +271,7 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
         dispose_db()
         log.info("Backend stopped cleanly")
 
-    app = FastAPI(title="sudoAI backend", version=__version__, lifespan=lifespan,
+    app = FastAPI(title="proto_1 backend", version=__version__, lifespan=lifespan,
                   docs_url="/docs" if config.dev else None, redoc_url=None, openapi_url="/openapi.json" if config.dev else None)
     app.state.config = config
 

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Builds sudoAI.app into dist/.
+# Builds proto_1.app into dist/.
 #   scripts/build_app.sh --dev      Debug build; runs the backend from this repo with uv (for testing the app bundle)
-#   scripts/build_app.sh            Release build; requires the packaged backend in backend/dist/sudoai-backend (Phase 7)
+#   scripts/build_app.sh            Release build; requires the packaged backend in backend/dist/proto_1-backend (Phase 7)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MODE="release"
 [[ "${1:-}" == "--dev" ]] && MODE="debug"
 
-APP="$ROOT/dist/app.noindex/sudoAI.app"  # .noindex: Spotlight skips it, so only /Applications shows up
+APP="$ROOT/dist/app.noindex/proto_1.app"  # .noindex: Spotlight skips it, so only /Applications shows up
 rm -rf "$ROOT/dist/PersonalAssistant.app"  # old name (before v1.0)
 echo "==> Building Swift app ($MODE)"
 swift build --package-path "$ROOT/macos" -c "$MODE"
@@ -15,9 +15,9 @@ BIN="$(swift build --package-path "$ROOT/macos" -c "$MODE" --show-bin-path)/Pers
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/sudoAI"
+cp "$BIN" "$APP/Contents/MacOS/proto_1"
 # OCR helper for the backend (Apple Vision; reads photos of notes and scanned PDFs)
-cp "$(dirname "$BIN")/SudoAIHelper" "$APP/Contents/Resources/sudoai-helper"
+cp "$(dirname "$BIN")/Proto1Helper" "$APP/Contents/Resources/proto_1-helper"
 cp "$ROOT/macos/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/macos/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
@@ -33,8 +33,8 @@ else
 fi
 
 if [[ "$MODE" == "release" ]]; then
-  BACKEND="$ROOT/backend/dist/sudoai-backend"
-  if [[ ! -x "$BACKEND/sudoai-backend" ]]; then
+  BACKEND="$ROOT/backend/dist/proto_1-backend"
+  if [[ ! -x "$BACKEND/proto_1-backend" ]]; then
     echo "error: packaged backend not found at $BACKEND (run scripts/build_backend.sh first)" >&2
     exit 1
   fi
@@ -44,20 +44,20 @@ fi
 # Signing, best first:
 # 1. An Apple Development certificate (free with an Apple ID in Xcode). It carries a Team ID, which is what lets
 #    macOS keep Keychain "Always Allow" across updates.
-# 2. The self-signed "sudoAI Local Signing" certificate (see README): stable identity, but macOS may still ask
+# 2. The self-signed "proto_1 Local Signing" certificate (see README): stable identity, but macOS may still ask
 #    for Keychain access after updates.
 # 3. Ad-hoc: works, but each rebuild asks for Keychain access again.
-# Override with SUDOAI_SIGN_IDENTITY="<certificate SHA-1 or name>".
+# Override with PROTO_1_SIGN_IDENTITY="<certificate SHA-1 or name>".
 IDS=$(security find-identity -p codesigning 2>/dev/null)
-HASH="${SUDOAI_SIGN_IDENTITY:-}"
+HASH="${PROTO_1_SIGN_IDENTITY:-}"
 NAME="$HASH"
 if [[ -z "$HASH" ]]; then
   HASH=$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Apple Development: / {print $2; exit}')
   NAME="Apple Development"
 fi
 if [[ -z "$HASH" ]]; then
-  HASH=$(echo "$IDS" | awk '/"sudoAI Local Signing"/ {print $2; exit}')
-  NAME="sudoAI Local Signing"
+  HASH=$(echo "$IDS" | awk '/"proto_1 Local Signing"/ {print $2; exit}')
+  NAME="proto_1 Local Signing"
 fi
 if [[ -n "$HASH" ]]; then
   codesign --force --deep --sign "$HASH" "$APP"

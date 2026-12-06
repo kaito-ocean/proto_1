@@ -18,7 +18,7 @@ def fake():
 
 @pytest.fixture
 def g(tmp_path, fake):
-    cfg = Config(SUDOAI_DATA_DIR=tmp_path, SUDOAI_AUTH_TOKEN=TOKEN, SUDOAI_REMINDERS=False, _env_file=None)
+    cfg = Config(PROTO_1_DATA_DIR=tmp_path, PROTO_1_AUTH_TOKEN=TOKEN, PROTO_1_REMINDERS=False, _env_file=None)
     app = create_app(cfg, google_transport=fake.transport)
     with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as c:
         app.state.llm = FakeLLM()

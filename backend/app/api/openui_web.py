@@ -139,7 +139,7 @@ class ChatRequest(BaseModel):
 
 
 def _chunk(cid: str, delta: dict, finish: str | None = None) -> str:
-    body = {"id": cid, "object": "chat.completion.chunk", "created": int(time.time()), "model": "sudoai",
+    body = {"id": cid, "object": "chat.completion.chunk", "created": int(time.time()), "model": "proto_1",
             "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
     return f"data: {json.dumps(body)}\n\n"
 
@@ -252,7 +252,7 @@ def page_data(name: str, args: dict | None = None, db: Session = Depends(get_db)
 
 @router.post("/page-actions/{name}")
 def page_action(name: str, args: dict | None = None, db: Session = Depends(get_db)):
-    """Edits and deletes for sudoAI's own pages (never offered to AI dashboards)."""
+    """Edits and deletes for proto_1's own pages (never offered to AI dashboards)."""
     from app.services.common import Invalid, NotFound
     from app.services.openui import page_data as data
     fn = data.PAGE_ACTIONS.get(name)

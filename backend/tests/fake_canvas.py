@@ -1,6 +1,6 @@
 """A fake Canvas LMS (/api/v1) for tests: paginated lists, Bearer auth, rate limiting, per-course failures.
 
-Only GET is implemented; any other method fails the test (sudoAI must never write to Canvas).
+Only GET is implemented; any other method fails the test (proto_1 must never write to Canvas).
 """
 
 from __future__ import annotations
@@ -148,7 +148,7 @@ class FakeCanvas:
         url = urlsplit(str(request.url))
         q = parse_qs(url.query)
         self.calls.append((request.method, url.path, q))
-        assert request.method == "GET", f"sudoAI must never {request.method} to Canvas"
+        assert request.method == "GET", f"proto_1 must never {request.method} to Canvas"
         if url.netloc != urlsplit(BASE).netloc:
             return httpx.Response(404)
         if request.headers.get("authorization") != f"Bearer {self.token}":

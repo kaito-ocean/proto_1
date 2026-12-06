@@ -2,7 +2,7 @@ import SwiftUI
 
 extension Notification.Name {
     /// Posted after the chat model changes, so every switcher and status view updates.
-    static let aiModelChanged = Notification.Name("sudoAI.aiModelChanged")
+    static let aiModelChanged = Notification.Name("proto_1.aiModelChanged")
 }
 
 /// Switch between the installed chat models (e.g. the light 4B and the full 9B). Used in Settings, the AI

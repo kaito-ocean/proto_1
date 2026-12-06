@@ -14,7 +14,7 @@ struct AssistantSettingsSection: View {
         Section {
             if let s = state?.settings {
                 Toggle("Assistant works in the background", isOn: bind(\.enabled))
-                    .help("Briefings, suggestions and check-ins while sudoAI is open (also from the menu bar).")
+                    .help("Briefings, suggestions and check-ins while proto_1 is open (also from the menu bar).")
                 if let error { ErrorBanner(message: error) { self.error = nil } }
                 if s.enabled { content(s) }
             } else if let error {
@@ -115,13 +115,13 @@ struct AssistantSettingsSection: View {
                isOn: bind(\.telegramPictures))
             .disabled(state?.settings.telegram != true)
             .padding(.leading, Space.lg)
-            .help("Drawn by this app, the same way the cards look here. Needs sudoAI to be running.")
+            .help("Drawn by this app, the same way the cards look here. Needs proto_1 to be running.")
         Toggle("Show Mac notifications", isOn: bind(\.desktop))
-            .help(DesktopNotifier.available ? "macOS asks once whether sudoAI may show notifications."
+            .help(DesktopNotifier.available ? "macOS asks once whether proto_1 may show notifications."
                                             : "Available in the installed app.")
         Toggle("Keep running in the menu bar when the window is closed", isOn: Binding(
             get: { keepRunning }, set: { keepRunning = $0; BackgroundPrefs.keepRunning = $0 }))
-        Toggle("Open sudoAI when I log in", isOn: Binding(get: { openAtLogin }, set: { setLogin($0) }))
+        Toggle("Open proto_1 when I log in", isOn: Binding(get: { openAtLogin }, set: { setLogin($0) }))
 
         // Status and try-it buttons
         if let st = state?.status {
@@ -223,7 +223,7 @@ struct AssistantSettingsSection: View {
         do {
             try BackgroundPrefs.setOpenAtLogin(on)
         } catch {
-            self.error = "Couldn’t change Open at Login. Add or remove sudoAI in System Settings → General → Login Items instead. (\(error.localizedDescription))"
+            self.error = "Couldn’t change Open at Login. Add or remove proto_1 in System Settings → General → Login Items instead. (\(error.localizedDescription))"
         }
         openAtLogin = BackgroundPrefs.openAtLogin
     }

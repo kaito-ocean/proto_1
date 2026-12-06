@@ -1,6 +1,6 @@
 # Academic Intelligence System (v3.0)
 
-A subsystem of sudoAI that understands courses, assignments, syllabuses, materials, lectures, grades and study
+A subsystem of proto_1 that understands courses, assignments, syllabuses, materials, lectures, grades and study
 time. Built on top of what already exists; nothing existing was replaced.
 
 ## Phase 0 audit (2026-11-27)
@@ -75,10 +75,10 @@ deadlines, syllabus facts and materials, never grades or your calendar details.
 - **Priority** = weighted factors (deadline, grade weight, work left vs. time, difficulty, progress, course
   importance), all adjustable in Settings → Academics; every priority comes with its reasons.
 - **Study plans** fill only free time inside your study hours (Settings → Scheduling), after Google Calendar,
-  sudoAI events, classes and blocked times; sessions of your chosen length with breaks, at most N hours a day, at most
+  proto_1 events, classes and blocked times; sessions of your chosen length with breaks, at most N hours a day, at most
   two sessions per assignment per day, all before the deadline. Nothing is added to a calendar until you approve.
 - **Grades** are computed in Python with the formula shown; syllabus weights are marked unconfirmed until you check
-  them; when weights are unknown sudoAI asks instead of assuming equal weights.
+  them; when weights are unknown proto_1 asks instead of assuming equal weights.
 - **Answers about materials** cite the document and page (or lecture time) and keep "From your materials" apart from
   "Additional explanation". Flashcards and quizzes are made only from your materials and keep their source.
 

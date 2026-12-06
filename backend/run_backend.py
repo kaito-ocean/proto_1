@@ -1,6 +1,6 @@
 """Entry point for the packaged (PyInstaller) backend and for development.
 
-Development (set by the Mac app in Debug builds): SUDOAI_RELOAD=1 restarts the server
+Development (set by the Mac app in Debug builds): PROTO_1_RELOAD=1 restarts the server
 when Python files change.
 """
 
@@ -19,7 +19,7 @@ def main() -> None:
     if cfg.parent_pid:
         start_parent_watchdog(cfg.parent_pid)
     common = dict(host=cfg.host, port=cfg.port, log_config=None, timeout_graceful_shutdown=5)
-    if os.environ.get("SUDOAI_RELOAD") == "1":
+    if os.environ.get("PROTO_1_RELOAD") == "1":
         uvicorn.run("app.main:create_app", factory=True, reload=True, reload_dirs=["app"], **common)
     else:
         from app.main import create_app

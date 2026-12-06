@@ -28,7 +28,7 @@ def test_full_then_incremental_sync(gc, fake):
     assert set(items) == {"Dentist", "Gym"} and items["Dentist"]["location"] == "Main St"
     assert items["Dentist"]["calendar_name"] == "Personal" and items["Dentist"]["writable"]
 
-    # changes made outside sudoAI: one edited, one deleted, one added -> only changes are fetched
+    # changes made outside proto_1: one edited, one deleted, one added -> only changes are fetched
     fake.events["me@example.com"][a["id"]].update(summary="Dentist (moved)", _v=fake.version + 1)
     fake.version += 1
     gym_id = next(e for e in fake.events["me@example.com"].values() if e["summary"] == "Gym")["id"]

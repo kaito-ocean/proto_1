@@ -20,7 +20,7 @@ from tests.test_academic_lectures import FakeEngine
 @pytest.fixture
 def app(tmp_path, monkeypatch):
     fake = FakeCanvas()
-    cfg = Config(SUDOAI_DATA_DIR=tmp_path, SUDOAI_AUTH_TOKEN=API_TOKEN, SUDOAI_REMINDERS=False, _env_file=None)
+    cfg = Config(PROTO_1_DATA_DIR=tmp_path, PROTO_1_AUTH_TOKEN=API_TOKEN, PROTO_1_REMINDERS=False, _env_file=None)
     a = create_app(cfg, canvas_transport=fake.transport())
 
     async def no_embeddings(texts, model, timeout=120):

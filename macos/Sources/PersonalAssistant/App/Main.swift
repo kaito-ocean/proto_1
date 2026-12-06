@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The app's entry point. `sudoAI --render-openui <request.json> <out.png>` draws one interactive reply (an OpenUI
+/// The app's entry point. `proto_1 --render-openui <request.json> <out.png>` draws one interactive reply (an OpenUI
 /// tree from the backend) to a PNG and exits, without opening a window: the backend uses it for Telegram pictures,
 /// so they look exactly like the app. Anything else starts the app normally.
 @main
@@ -52,7 +52,7 @@ enum OpenUIPicture {
                 }
             }
             OpenUINodeView(node: r.tree)
-            Text("sudoAI").font(.caption2).foregroundStyle(.tertiary)
+            Text("proto_1").font(.caption2).foregroundStyle(.tertiary)
         }
         .environment(\.openUIPicture, true)
         .environment(DataEvents())

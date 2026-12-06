@@ -3,7 +3,7 @@
 Allocation (deterministic):
 1. Work items = open assignments due within the planning window (+1 week) or overdue, with remaining minutes
    (unfinished steps, else the estimate). Steps are worked in order (dependencies respected).
-2. Free time per day = gaps inside your study hours (Settings → Scheduling) after Google Calendar, sudoAI events, classes (School + Canvas) and your
+2. Free time per day = gaps inside your study hours (Settings → Scheduling) after Google Calendar, proto_1 events, classes (School + Canvas) and your
    blocked times (Settings → Scheduling), from the existing scheduling engine.
 3. Each free gap is filled with sessions of `session_minutes` (shorter only down to `min_session_minutes`),
    separated by `break_minutes`, up to `max_study_hours_per_day`. Every session goes to the highest-priority item
@@ -169,11 +169,11 @@ async def schedule(db: Session, plan_id: str, gcal=None, gsync=None, session_ids
             from app.integrations.google_calendar import event_service as ev_svc
             item = await ev_svc.create_event(db, gcal, ev_svc.EventCreateIn(
                 title=r.title, start=r.start_at.astimezone(tz), end=r.end_at.astimezone(tz),
-                description="Study session planned by sudoAI"))
+                description="Study session planned by proto_1"))
             r.google_event_id = item.get("id")
         else:
             ev = Event(title=r.title, start_at=r.start_at, end_at=r.end_at, category="study", course_id=r.course_id,
-                       description="Study session planned by sudoAI")
+                       description="Study session planned by proto_1")
             db.add(ev)
             db.flush()
             r.event_id = ev.id
@@ -183,11 +183,11 @@ async def schedule(db: Session, plan_id: str, gcal=None, gsync=None, session_ids
     if google and gsync is not None:
         await gsync.ensure_fresh(force=True)
     return {"added_to_calendar": created, "skipped_past": skipped,
-            "calendar": "Google Calendar" if google else "sudoAI calendar"}
+            "calendar": "Google Calendar" if google else "proto_1 calendar"}
 
 
 async def unschedule(db: Session, session_id: int, gcal=None) -> str:
-    """Remove a session sudoAI created (and its calendar event). Other events are never touched."""
+    """Remove a session proto_1 created (and its calendar event). Other events are never touched."""
     r = db.get(StudySession, session_id)
     if r is None:
         raise LookupError(f"No study session {session_id}")

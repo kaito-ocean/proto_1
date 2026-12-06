@@ -1,7 +1,7 @@
 [project]
-name = "sudoai-backend"
+name = "proto_1-backend"
 version = "3.1.0"
-description = "Local FastAPI backend for sudoAI personal assistant"
+description = "Local FastAPI backend for proto_1 personal assistant"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.115",

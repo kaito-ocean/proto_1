@@ -1,4 +1,4 @@
-"""Copy Canvas courses and assignments into sudoAI's School page (the `courses` / `assignments` tables).
+"""Copy Canvas courses and assignments into proto_1's School page (the `courses` / `assignments` tables).
 
 Runs after every Canvas sync while Settings → Canvas "Copy into School" is on (default on). Then the School page,
 dashboard, reminders, week planner and the assistant's school tools all see your Canvas work.

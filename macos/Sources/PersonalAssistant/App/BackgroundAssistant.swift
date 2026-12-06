@@ -48,12 +48,12 @@ final class DesktopNotifier {
         content.title = item.title
         content.body = item.body
         content.sound = .default
-        let request = UNNotificationRequest(identifier: "sudoai-\(item.id)", content: content, trigger: nil)
+        let request = UNNotificationRequest(identifier: "proto_1-\(item.id)", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
 }
 
-/// "Open sudoAI when I log in" and "Keep running in the menu bar when the window is closed".
+/// "Open proto_1 when I log in" and "Keep running in the menu bar when the window is closed".
 enum BackgroundPrefs {
     static let keepRunningKey = "keepRunningInMenuBar"
 
@@ -64,7 +64,7 @@ enum BackgroundPrefs {
 
     static var openAtLogin: Bool { SMAppService.mainApp.status == .enabled }
 
-    /// Registers sudoAI as a login item. Needs the installed app (/Applications); macOS may ask to allow it.
+    /// Registers proto_1 as a login item. Needs the installed app (/Applications); macOS may ask to allow it.
     static func setOpenAtLogin(_ on: Bool) throws {
         if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
     }

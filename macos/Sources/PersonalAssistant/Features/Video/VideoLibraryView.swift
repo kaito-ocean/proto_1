@@ -215,7 +215,7 @@ struct VideoLibraryView: View {
             loaded = true
         } catch is CancellationError {
         } catch {
-            fail(loaded ? "Couldn’t refresh your videos. Try again in a moment." : "Check that sudoAI’s backend is running, then try again.",
+            fail(loaded ? "Couldn’t refresh your videos. Try again in a moment." : "Check that proto_1’s backend is running, then try again.",
                  error) { Task { await load() } }
         }
     }

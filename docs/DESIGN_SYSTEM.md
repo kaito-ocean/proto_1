@@ -1,4 +1,4 @@
-# sudoAI design system
+# proto_1 design system
 
 One visual language for every screen of the Mac app. Code: `macos/Sources/PersonalAssistant/Shared/Theme.swift`
 (colours) and `Shared/Components.swift` (tokens and components). **New UI uses these; it doesn't style things

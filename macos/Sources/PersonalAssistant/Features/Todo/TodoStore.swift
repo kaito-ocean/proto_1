@@ -114,7 +114,7 @@ final class TodoStore {
         } catch is CancellationError {
         } catch {
             if tasks.isEmpty { loadFailed = true }
-            fail("load your tasks", error, next: "Check that sudoAI’s backend is running, then try again.") { store in
+            fail("load your tasks", error, next: "Check that proto_1’s backend is running, then try again.") { store in
                 Task { await store.load() }
             }
         }

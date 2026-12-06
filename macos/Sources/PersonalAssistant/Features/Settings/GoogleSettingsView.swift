@@ -46,7 +46,7 @@ struct GoogleSettingsSection: View {
                     .fixedSize()
                 }
             }
-            Text("Connecting opens Google in your browser. sudoAI asks only for: your events, your list of calendars, and free/busy. The access key is kept in your Mac's Keychain. Setup guide: docs/GOOGLE_CALENDAR_SETUP.md.")
+            Text("Connecting opens Google in your browser. proto_1 asks only for: your events, your list of calendars, and free/busy. The access key is kept in your Mac's Keychain. Setup guide: docs/GOOGLE_CALENDAR_SETUP.md.")
                 .font(.captionText).foregroundStyle(.secondary)
         } header: {
             Text("Google Calendar")
@@ -55,7 +55,7 @@ struct GoogleSettingsSection: View {
         .confirmationDialog("Disconnect Google Calendar?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) { Task { await disconnect() } }
         } message: {
-            Text("sudoAI's access is revoked at Google and the saved access key is removed. Your Google events are not changed.")
+            Text("proto_1's access is revoked at Google and the saved access key is removed. Your Google events are not changed.")
         }
         .confirmationDialog("Remove the Google client file?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Remove Client File", role: .destructive) { Task { await removeClient() } }
@@ -122,7 +122,7 @@ struct GoogleSettingsSection: View {
                     struct Claim: Decodable { let refreshToken: String }
                     let claim: Claim = try await api.post("/google/claim", [String: String]())
                     guard KeychainStore.save(claim.refreshToken, for: .googleRefreshToken) else {
-                        error = "Connected, but the access key couldn’t be saved to your Keychain, so you’ll need to reconnect after sudoAI restarts. Unlock your login keychain, then reconnect."
+                        error = "Connected, but the access key couldn’t be saved to your Keychain, so you’ll need to reconnect after proto_1 restarts. Unlock your login keychain, then reconnect."
                         return
                     }
                     error = nil

@@ -101,7 +101,7 @@ class BlockedTime(Window):
 
 
 class SchedulingPreferences(BaseModel):
-    """How sudoAI looks for free time. Empty calendar time is NOT automatically available:
+    """How proto_1 looks for free time. Empty calendar time is NOT automatically available:
     only time inside these windows, on these days, minus blocked times, counts."""
     default_calendar_id: str | None = None
     working_hours: Window = Window(start="08:00", end="22:00")

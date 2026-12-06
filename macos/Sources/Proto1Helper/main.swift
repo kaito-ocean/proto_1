@@ -1,5 +1,5 @@
-// sudoai-helper: small local tools the Python backend can't do well on its own.
-//   sudoai-helper ocr <file>     Text from an image or a (scanned) PDF with Apple's Vision framework.
+// proto_1-helper: small local tools the Python backend can't do well on its own.
+//   proto_1-helper ocr <file>     Text from an image or a (scanned) PDF with Apple's Vision framework.
 //                                Prints JSON: [{"page": 1, "text": "..."}, ...]. Runs fully on this Mac.
 import AppKit
 import Foundation
@@ -44,7 +44,7 @@ func ocr(_ path: String, pages: Set<Int>?) throws -> [[String: Any]] {
 
 let args = CommandLine.arguments
 guard args.count >= 3, args[1] == "ocr" else {
-    FileHandle.standardError.write("usage: sudoai-helper ocr <file> [page,page,...]\n".data(using: .utf8)!)
+    FileHandle.standardError.write("usage: proto_1-helper ocr <file> [page,page,...]\n".data(using: .utf8)!)
     exit(64)
 }
 do {

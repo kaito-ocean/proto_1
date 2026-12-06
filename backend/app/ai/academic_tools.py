@@ -124,7 +124,7 @@ def syllabus_facts(ctx: ToolContext, a: FactsArgs) -> dict:
     return {"facts": [sf.fact_out(f, n) for f, n in rows[:40]], "count": len(rows),
             "rule": "Facts marked verified=false were extracted automatically and may be wrong; say so. Quote the "
                     "'quote' text when citing. If a fact isn't listed, the syllabus doesn't state it (as far as "
-                    "sudoAI found)."}
+                    "proto_1 found)."}
 
 
 class CompareArgs(ToolArgs):
@@ -484,7 +484,7 @@ async def schedule_study_plan(ctx: ToolContext, a: SchedulePlanArgs) -> dict:
 
 def describe_schedule_plan(ctx: ToolContext, a: SchedulePlanArgs) -> str:
     rows = [r for r in pl.proposal(ctx.db, a.plan_id) if not a.session_ids or r.id in a.session_ids]
-    where = "Google Calendar" if _google(ctx) else "your sudoAI calendar"
+    where = "Google Calendar" if _google(ctx) else "your proto_1 calendar"
     first = "; ".join(f"{r.start_at.astimezone(ctx.tz):%a %H:%M} {r.title}" for r in rows[:4])
     return f"Add {len(rows)} study sessions to {where} (existing events untouched): {first}" + (
         " …" if len(rows) > 4 else "")
@@ -587,7 +587,7 @@ def exam_readiness(ctx: ToolContext, a: DaysArgs) -> dict:
                 "at risk" if x.remaining_min / 60 > days_left * 2 else "on track")
         out.append({"exam": e.title, "course": e.course_name, "when": actx.when(e.due_at, ctx.tz),
                     "days_left": round(days_left, 1), "assessment": risk, "signals": signals})
-    return {"exams": out, "caveat": "Based only on what sudoAI tracks (logged study, steps, flashcards); it can't "
+    return {"exams": out, "caveat": "Based only on what proto_1 tracks (logged study, steps, flashcards); it can't "
                                     "see studying you didn't log."}
 
 
@@ -601,7 +601,7 @@ register(Tool("schedule_study_plan", "Propose adding a planned set of study sess
               SchedulePlanArgs, "write", safe(schedule_study_plan), describe_schedule_plan), W, None)
 register(Tool("replan_study", "Re-plan after changes (missed sessions, finished work, new or moved deadlines): marks "
               "missed sessions and proposes a new plan.", PlanArgs, "read", safe(replan_study)), R, None)
-register(Tool("remove_study_session", "Propose removing a study session sudoAI planned, with its calendar event "
+register(Tool("remove_study_session", "Propose removing a study session proto_1 planned, with its calendar event "
               "(user confirms).", SessionIdArgs, "write", safe(remove_study_session), describe_remove_session,
               destructive=True), W, None)
 register(Tool("log_study_time", "Propose logging study time (e.g. 'I studied finance for 2 hours') (user confirms).",

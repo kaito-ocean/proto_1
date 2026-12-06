@@ -160,7 +160,7 @@ private struct GeneralSettingsPage: View {
         } header: {
             Text("General")
         } footer: {
-            Text("The assistant calls you by your name. Time zone, date format and week start apply to every screen. With the time zone set automatically, sudoAI follows your Mac's time zone, so when you travel your calendar, reminders and briefings switch to local time on their own. Changes save automatically.")
+            Text("The assistant calls you by your name. Time zone, date format and week start apply to every screen. With the time zone set automatically, proto_1 follows your Mac's time zone, so when you travel your calendar, reminders and briefings switch to local time on their own. Changes save automatically.")
                 .font(.captionText).foregroundStyle(.secondary)
         }
         .task { await load() }
@@ -195,7 +195,7 @@ private struct GeneralSettingsPage: View {
                  ? "Terminal Blue: the Terminal look — monospaced text, dashed outlines, scanlines — in Orbit's deep-space blues. It's always dark."
                  : style == AppStyle.orbit.rawValue
                  ? "Orbit: deep-space navy with glowing blue, rounded cards and a faint starfield. It's always dark."
-                 : "Default is the standard sudoAI look, in dark, light or following your Mac.")
+                 : "Default is the standard proto_1 look, in dark, light or following your Mac.")
                 .font(.captionText).foregroundStyle(.secondary)
         }
     }
@@ -346,7 +346,7 @@ private struct AboutSettingsSection: View {
     @State private var model: String?
 
     var body: some View {
-        Section("About sudoAI") {
+        Section("About proto_1") {
             LabeledContent("App version", value: appVersion)
             LabeledContent("Backend version", value: backendVersion ?? "…")
             LabeledContent("AI model", value: model.map { $0 == "Unknown" ? $0 : "\($0) via Ollama" } ?? "…")

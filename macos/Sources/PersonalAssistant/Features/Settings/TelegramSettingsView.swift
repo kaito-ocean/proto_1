@@ -79,7 +79,7 @@ struct TelegramSettingsSection: View {
                     get: { status?.paused == true },
                     set: { on in Task { await setPaused(on) } }))
             }
-            Text("Create a bot by messaging @BotFather in Telegram (/newbot). The token is saved in your macOS Keychain and given only to the local backend. The bot answers only while your Mac is on and sudoAI is open.")
+            Text("Create a bot by messaging @BotFather in Telegram (/newbot). The token is saved in your macOS Keychain and given only to the local backend. The bot answers only while your Mac is on and proto_1 is open.")
                 .font(.captionText).foregroundStyle(.secondary)
         } header: {
             Text("Telegram")
@@ -209,7 +209,7 @@ struct TelegramSettingsSection: View {
             struct Body: Encodable { let token: String; let validateToken: Bool }
             status = try await api.put("/telegram/token", Body(token: token, validateToken: true))
             guard KeychainStore.save(token, for: .telegramBotToken) else {
-                error = "Connected, but the token couldn’t be saved to your Keychain, so it’ll be forgotten when sudoAI restarts. Unlock your login keychain, then click Save & Test again."
+                error = "Connected, but the token couldn’t be saved to your Keychain, so it’ll be forgotten when proto_1 restarts. Unlock your login keychain, then click Save & Test again."
                 return
             }
             tokenField = ""

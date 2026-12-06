@@ -204,7 +204,7 @@ class Academic:
             return "available" + (f" (from file {s.file_name})" if s.source == "file" and s.file_name else "")
         if s.file_name:
             return (f"a syllabus file exists ({s.file_name}, {s.file_content_type or 'unknown type'}) but its text "
-                    "can't be read by sudoAI; open it in Canvas")
+                    "can't be read by proto_1; open it in Canvas")
         return "no syllabus found in Canvas for this course"
 
     def get_course_syllabus(self, course_id: int | str, topic: str | None = None, question: str | None = None,
@@ -418,8 +418,8 @@ class Academic:
         out = {"class_meetings": [self._event_row(e) for e in rows], "count": len(rows), **self.synced()}
         if not rows:
             out["limitation"] = ("Canvas has no published class meeting times for your courses (many schools don't "
-                                 "put timetables in Canvas). sudoAI won't guess a timetable. You can add class times "
-                                 "to courses on sudoAI's School screen.")
+                                 "put timetables in Canvas). proto_1 won't guess a timetable. You can add class times "
+                                 "to courses on proto_1's School screen.")
         return out
 
     # ---------- workload (for calendar analysis) ----------

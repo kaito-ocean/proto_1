@@ -1,6 +1,6 @@
 # Daily Assistant (v2.2)
 
-While sudoAI is open (window or menu bar), the assistant works through your day. Everything is set in
+While proto_1 is open (window or menu bar), the assistant works through your day. Everything is set in
 **Settings → Daily Assistant**.
 
 ## What it does
@@ -16,7 +16,7 @@ While sudoAI is open (window or menu bar), the assistant works through your day.
 
 - **Check-in frequency:** "Every 3 hours" with − / + in half-hour steps (0.5 to 12 hours). The screen shows how many
   that makes per day. Check-ins happen at the window start + N hours, + 2N…, up to the window end.
-- **Briefing times:** pick any time. A briefing missed by more than 3 hours (Mac asleep, sudoAI closed) is skipped
+- **Briefing times:** pick any time. A briefing missed by more than 3 hours (Mac asleep, proto_1 closed) is skipped
   rather than arriving late. **Send … Now** buttons let you try them.
 - **Quiet hours** (default 22:30–07:00): no suggestions or check-ins, and reminders aren't sent to Telegram or as Mac
   notifications. Briefings still come at the times you chose.
@@ -37,8 +37,8 @@ Nothing is ever changed without you pressing Add / Confirm.
 
 ## Running in the background
 
-- **Keep running in the menu bar when the window is closed** (on by default): closing the window leaves sudoAI
+- **Keep running in the menu bar when the window is closed** (on by default): closing the window leaves proto_1
   in the menu bar (✨ icon) with Open, Briefing now, Check in now and Quit. **Quit** stops everything.
-- **Open sudoAI when I log in**: starts it automatically (macOS may ask you to allow it in System Settings → General →
+- **Open proto_1 when I log in**: starts it automatically (macOS may ask you to allow it in System Settings → General →
   Login Items).
 - Nothing runs while the Mac sleeps or after you quit.

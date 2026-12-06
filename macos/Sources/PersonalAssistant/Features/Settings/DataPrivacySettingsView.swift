@@ -111,7 +111,7 @@ struct DataSettingsSection: View {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     Text("Restore from a backup")
                     if info?.restorePending == true {
-                        Label("A backup is ready. Quit and reopen sudoAI to finish restoring.", systemImage: "exclamationmark.triangle")
+                        Label("A backup is ready. Quit and reopen proto_1 to finish restoring.", systemImage: "exclamationmark.triangle")
                             .font(.captionText).foregroundStyle(Theme.warning)
                     } else {
                         Text("Replaces all current data at the next start. The current data is kept as a backup first.")
@@ -134,7 +134,7 @@ struct DataSettingsSection: View {
                             titleVisibility: .visible) {
             Button("Restore at Next Start", role: .destructive) { if let u = confirmRestore { Task { await restore(u) } } }
         } message: {
-            Text("All current data will be replaced by the backup when sudoAI next starts. Your current data is saved as a backup first, so this can be undone.")
+            Text("All current data will be replaced by the backup when proto_1 next starts. Your current data is saved as a backup first, so this can be undone.")
         }
     }
 
@@ -154,7 +154,7 @@ struct DataSettingsSection: View {
         do {
             let data = try await api.data("/data/export")
             let panel = NSSavePanel()
-            panel.nameFieldStringValue = "sudoAI export \(DayString.from(.now)).json"
+            panel.nameFieldStringValue = "proto_1 export \(DayString.from(.now)).json"
             panel.allowedContentTypes = [.json]
             guard panel.runModal() == .OK, let url = panel.url else { return }
             try data.write(to: url, options: .atomic)
@@ -192,7 +192,7 @@ struct DataSettingsSection: View {
     private func pickBackup() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.data]
-        panel.message = "Choose a sudoAI backup (.db)"
+        panel.message = "Choose a proto_1 backup (.db)"
         if let dir = info?.dataDir { panel.directoryURL = URL(filePath: dir).appending(path: "backups") }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         confirmRestore = url
@@ -209,7 +209,7 @@ struct DataSettingsSection: View {
             message = r.message
             error = nil
             await load()
-        } catch { self.error = "Couldn’t prepare the restore. Choose a sudoAI backup (.db) and try again. (\(error.localizedDescription))" }
+        } catch { self.error = "Couldn’t prepare the restore. Choose a proto_1 backup (.db) and try again. (\(error.localizedDescription))" }
     }
 
     private func cancelRestore() async {
@@ -240,7 +240,7 @@ struct PrivacySettingsSection: View {
         } header: {
             Text("Saved keys")
         } footer: {
-            Text("Keys are stored encrypted in your macOS Keychain and only given to sudoAI's local backend. They are never shown, logged or stored in the database. Remove or replace them on each integration's page.")
+            Text("Keys are stored encrypted in your macOS Keychain and only given to proto_1's local backend. They are never shown, logged or stored in the database. Remove or replace them on each integration's page.")
                 .font(.captionText).foregroundStyle(.secondary)
         }
         .onAppear {

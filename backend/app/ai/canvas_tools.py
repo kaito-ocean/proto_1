@@ -261,8 +261,8 @@ async def academic_workload(ctx: ToolContext, a: WorkloadArgs) -> dict:
     return {"days": days, "heavy_days": heavy,
             "total_deadlines": sum(len(v) for v in deadlines.values()),
             "total_free_hours": busy_view["total_free_hours"], "working_hours": busy_view["working_hours"],
-            "calendar_source": "Google Calendar + sudoAI schedule" if ctx.gcal is not None and getattr(
-                ctx.gcal.auth, "connected", False) else "sudoAI schedule only (Google Calendar not connected)",
+            "calendar_source": "Google Calendar + proto_1 schedule" if ctx.gcal is not None and getattr(
+                ctx.gcal.auth, "connected", False) else "proto_1 schedule only (Google Calendar not connected)",
             "how_to_schedule_study": "Use find_available_slots (activity='study') for study sessions; propose events "
                                      "only after the user picks. Never add Canvas items to the calendar unasked.",
             **ac.synced()}

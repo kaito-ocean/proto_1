@@ -1,4 +1,4 @@
-// sudoAI's built-in pages, written in OpenUI Lang. Every number comes from a Query (fresh on each visit and every
+// proto_1's built-in pages, written in OpenUI Lang. Every number comes from a Query (fresh on each visit and every
 // minute); buttons run small Mutations and then reload what they changed. The data tools are listed in
 // lib/data-tools.json and implemented in backend/app/services/openui/page_data.py.
 

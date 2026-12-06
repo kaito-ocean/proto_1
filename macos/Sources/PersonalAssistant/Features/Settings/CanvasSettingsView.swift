@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Settings → Canvas: school address + access token (Keychain), connection test, sync now, sync interval.
-/// Read-only: sudoAI never submits, edits or messages anything in Canvas.
+/// Read-only: proto_1 never submits, edits or messages anything in Canvas.
 struct CanvasSettingsSection: View {
     @Environment(\.api) private var api
     @State private var status: CanvasStatus?
@@ -74,7 +74,7 @@ struct CanvasSettingsSection: View {
                     }
                 }
             }
-            Text("In Canvas: Account → Settings → Approved Integrations → + New Access Token. The token is saved in your Mac's Keychain and given only to sudoAI's local backend. sudoAI only reads Canvas: it never submits work, changes grades or sends messages. Setup guide: docs/CANVAS_SETUP.md.")
+            Text("In Canvas: Account → Settings → Approved Integrations → + New Access Token. The token is saved in your Mac's Keychain and given only to proto_1's local backend. proto_1 only reads Canvas: it never submits work, changes grades or sends messages. Setup guide: docs/CANVAS_SETUP.md.")
                 .font(.captionText).foregroundStyle(.secondary)
         } header: {
             Text("Canvas LMS")
@@ -149,7 +149,7 @@ struct CanvasSettingsSection: View {
         do {
             status = try await api.put("/canvas/credentials", CanvasSecrets.Body(baseUrl: url, token: token, validate: true))
             guard CanvasSecrets.save(baseURL: status?.baseUrl ?? url, token: token) else {
-                error = "Connected, but the token couldn’t be saved to your Keychain, so it’ll be forgotten when sudoAI restarts. Unlock your login keychain, then click Save & Test again."
+                error = "Connected, but the token couldn’t be saved to your Keychain, so it’ll be forgotten when proto_1 restarts. Unlock your login keychain, then click Save & Test again."
                 return
             }
             tokenField = ""

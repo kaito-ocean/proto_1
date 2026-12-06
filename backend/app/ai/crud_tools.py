@@ -198,7 +198,7 @@ async def delete_assignment(ctx: ToolContext, a: AssignmentIdArgs) -> dict:
 
 def describe_delete_assignment(ctx, a: AssignmentIdArgs) -> str:
     x = _get(ctx, Assignment, a.assignment_id, "assignment")
-    note = " (from sudoAI only: it stays in Canvas and won't be copied back)" if x.canvas_assignment_id else ""
+    note = " (from proto_1 only: it stays in Canvas and won't be copied back)" if x.canvas_assignment_id else ""
     return f"Delete “{x.title}” from {x.course_name}{note}"
 
 
@@ -215,7 +215,7 @@ async def delete_course(ctx: ToolContext, a: CourseIdArgs) -> dict:
 def describe_delete_course(ctx, a: CourseIdArgs) -> str:
     c = _get(ctx, Course, a.course_id, "course")
     note = " It stays in Canvas and won't be copied back." if c.canvas_course_id else ""
-    return f"Delete course “{c.name}” and its {len(c.assignments)} assignment(s) from sudoAI (notes are kept).{note}"
+    return f"Delete course “{c.name}” and its {len(c.assignments)} assignment(s) from proto_1 (notes are kept).{note}"
 
 
 # ======================= notes =======================
@@ -266,7 +266,7 @@ def describe_delete_note(ctx, a: NoteIdArgs) -> str:
     return f"Delete note “{_get(ctx, Note, a.note_id, 'note').title}”"
 
 
-# ======================= local events (sudoAI's own calendar) =======================
+# ======================= local events (proto_1's own calendar) =======================
 
 class UpdateEventArgs(ToolArgs):
     event_id: int = Field(description="event_id from get_schedule")
@@ -335,8 +335,8 @@ CRUD_TOOLS = [
          "from search_notes.", UpdateNoteArgs, "write", update_note, describe_update_note),
     Tool("delete_note", "Propose deleting a note (user confirms).", NoteIdArgs, "write", delete_note,
          describe_delete_note, destructive=True),
-    Tool("update_event", "Propose changing/moving a sudoAI calendar event by event_id (user confirms).",
+    Tool("update_event", "Propose changing/moving a proto_1 calendar event by event_id (user confirms).",
          UpdateEventArgs, "write", update_event, describe_update_event),
-    Tool("delete_event", "Propose deleting a sudoAI calendar event by event_id (user confirms).", EventIdArgs,
+    Tool("delete_event", "Propose deleting a proto_1 calendar event by event_id (user confirms).", EventIdArgs,
          "write", delete_event, describe_delete_event, destructive=True),
 ]

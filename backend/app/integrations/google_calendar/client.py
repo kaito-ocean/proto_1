@@ -61,7 +61,7 @@ class GoogleCalendarClient:
             except (httpx.ConnectError, httpx.TimeoutException, httpx.RemoteProtocolError, httpx.ReadError):
                 if attempt >= self.max_retries:
                     raise GoogleApiError("Couldn't reach Google Calendar. Check your internet connection; "
-                                         "sudoAI keeps showing the last synced events meanwhile.")
+                                         "proto_1 keeps showing the last synced events meanwhile.")
                 attempt += 1
                 await asyncio.sleep(self._delay(attempt))
                 continue

@@ -1,7 +1,7 @@
 # Connecting Google Calendar
 
-sudoAI talks to Google Calendar with Google's official API. Your Google password never touches the app:
-you sign in on Google's own page in your browser, and sudoAI receives a revocable access key that is stored
+proto_1 talks to Google Calendar with Google's official API. Your Google password never touches the app:
+you sign in on Google's own page in your browser, and proto_1 receives a revocable access key that is stored
 in your Mac's **Keychain** (never in the database, never shown to the AI model).
 
 Permissions requested (nothing more):
@@ -12,21 +12,21 @@ Permissions requested (nothing more):
 | `calendar.calendarlist.readonly` | see which calendars you have |
 | `calendar.freebusy` | check when you're busy |
 
-sudoAI deliberately does **not** ask for full calendar access (which could delete whole calendars or change sharing).
+proto_1 deliberately does **not** ask for full calendar access (which could delete whole calendars or change sharing).
 
 ## 1. Google Cloud project (once)
 1. Go to <https://console.cloud.google.com> and create a project (or use your existing one).
 2. **APIs & Services → Library →** search "Google Calendar API" → **Enable**.
 
 ## 2. Consent screen (Google Auth Platform)
-1. **Branding:** app name (e.g. "sudoAI"), your email as support and developer contact.
+1. **Branding:** app name (e.g. "proto_1"), your email as support and developer contact.
 2. **Audience:** *External* (for a personal Google account).
    - **Test users:** add the Google account you'll connect.
    - **Publishing status:**
      - *Testing*: only test users can connect, and **Google expires the connection every 7 days** — you'll
        have to reconnect weekly.
      - *In production* (without verification, fine for personal use): no weekly expiry. When connecting you'll
-       see "Google hasn't verified this app" → **Advanced → Go to sudoAI (unsafe)**. That warning is expected
+       see "Google hasn't verified this app" → **Advanced → Go to proto_1 (unsafe)**. That warning is expected
        for a personal project you created yourself.
 3. **Data access → Add or remove scopes:** add exactly the three scopes above.
 
@@ -41,17 +41,17 @@ Keep this file **out of the project folder and out of git** (the repo ignores `c
 For desktop apps Google doesn't treat the client secret as truly confidential, but don't share it; if it was
 exposed you can add a new secret and delete the old one in the client's page.
 
-## 4. Connect in sudoAI
+## 4. Connect in proto_1
 1. **Settings → Google Calendar → Import Client File…** → choose the downloaded JSON.
    It's validated and saved to your Keychain; you can delete the download afterwards.
 2. **Connect Google Account** → your browser opens Google's sign-in → choose your account → allow all three
-   permissions (leave the checkboxes ticked) → you'll see "Google Calendar connected" → return to sudoAI.
+   permissions (leave the checkboxes ticked) → you'll see "Google Calendar connected" → return to proto_1.
 3. Your calendars appear in **Calendar**; pick which ones to show from the **Calendars** menu.
 
 ## Using it
 - **Calendar** (sidebar): Day, Week and Month views. Google events use their calendar's colour; all-day events
-  sit in a row under the dates. **Calendars** menu: choose which calendars sudoAI shows and uses.
-  The sync button refreshes now; sudoAI also syncs every 5 minutes and whenever you open the calendar or chat.
+  sit in a row under the dates. **Calendars** menu: choose which calendars proto_1 shows and uses.
+  The sync button refreshes now; proto_1 also syncs every 5 minutes and whenever you open the calendar or chat.
 - Click an event for details → **Edit…** / **Delete…** (repeating events ask: this event or the whole series).
 - **New event** (or double-click a time) adds to Google when connected; choose *This Mac only* to keep it local.
 - **Find time**: duration + kind (study / gym / anything) → ranked free slots → **Add…**.
@@ -69,11 +69,11 @@ Free time only counts inside your **working hours** (or **study / gym hours** fo
 default event length, shortest useful free block, and whether the assistant must ask before creating events.
 
 ## If Google is unavailable
-sudoAI keeps working: it shows the last synced events (with a note), finds free time from them, and tells you
+proto_1 keeps working: it shows the last synced events (with a note), finds free time from them, and tells you
 what went wrong. Changes need Google to be reachable and are only reported as done after Google confirms.
 
 ## 5. Disconnect
-**Settings → Google Calendar → Disconnect…** revokes sudoAI's access at Google and removes the key from your
+**Settings → Google Calendar → Disconnect…** revokes proto_1's access at Google and removes the key from your
 Keychain. Your Google events aren't touched. You can also remove access from Google's side at
 <https://myaccount.google.com/permissions>. **Client File → Remove…** also deletes the imported client file.
 
@@ -87,7 +87,7 @@ Keychain. Your Google events aren't touched. You can also remove access from Goo
 | "Google rejected the client file" | The client was deleted or its secret changed. Download the JSON again and **Client File → Replace…**. |
 | "redirect_uri_mismatch" | The client isn't a *Desktop app* client. Create a Desktop app client and import its JSON. |
 | "This is a Web application client" | Same fix: create a **Desktop app** client. |
-| Browser shows "can't connect to localhost" | sudoAI must be running while you sign in; start it and connect again. |
+| Browser shows "can't connect to localhost" | proto_1 must be running while you sign in; start it and connect again. |
 | "Access blocked: admin_policy_enforced" | A school/work account whose admin blocks third-party apps. Use a personal account. |
 
 ## Testing (developers)

@@ -136,7 +136,7 @@ struct ReminderPanel: View {
             loaded = true
         } catch is CancellationError {
         } catch {
-            fail(loaded ? "Couldn’t refresh reminders. Try again in a moment." : "Check that sudoAI’s backend is running, then try again.",
+            fail(loaded ? "Couldn’t refresh reminders. Try again in a moment." : "Check that proto_1’s backend is running, then try again.",
                  error) { Task { await load() } }
         }
     }
@@ -304,7 +304,7 @@ struct NotificationSettingsSection: View {
             error = nil; retry = nil
         } catch is CancellationError {
         } catch {
-            self.error = "Couldn’t load reminder settings. Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+            self.error = "Couldn’t load reminder settings. Check that proto_1’s backend is running, then try again. (\(error.localizedDescription))"
             retry = { Task { await load() } }
         }
     }

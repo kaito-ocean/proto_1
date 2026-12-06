@@ -564,7 +564,7 @@ class TelegramBot:
             text = esc(str(e))
         except Exception:
             log.exception("Upload failed")
-            text = "⚠️ I couldn't save that file. Try again, or upload it in the sudoAI app."
+            text = "⚠️ I couldn't save that file. Try again, or upload it in the proto_1 app."
         for chunk in split(text):
             await self.client.send(chat_id, chunk)
 

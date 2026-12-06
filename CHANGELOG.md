@@ -18,7 +18,7 @@
 - Your existing conversations are all there; older answers show as text.
 - **Changes still need your OK:** when the AI wants to add, change or delete something, a "waiting for your OK" bar
   appears with Confirm and Reject. Nothing changes until you confirm.
-- Links open in your browser; the chat keeps nothing on disk outside sudoAI's own database.
+- Links open in your browser; the chat keeps nothing on disk outside proto_1's own database.
 - Other pages are unchanged for now and will move to the web app one by one.
 
 ## Unreleased — Every page: interface review fixes
@@ -47,7 +47,7 @@
   the design system everywhere on the Dashboard; the Local AI and Telegram popovers drop their extra frame.
 
 ## Unreleased — Fit and finish (Impeccable adapt, colorize, clarify, optimize, animate, layout, polish)
-- **Settings** stays a page in the main window; sudoAI › Settings… (⌘,) opens it. The main window keeps room for the Reminders
+- **Settings** stays a page in the main window; proto_1 › Settings… (⌘,) opens it. The main window keeps room for the Reminders
   panel; To-Do and the weather card fit narrow windows; arrow keys move through the sidebar.
 - **Readability:** text on the blue accent, faint text and the success/warning/danger/info colours are easier to
   read, especially in light mode; orange is no longer used just for decoration.
@@ -55,7 +55,7 @@
   have names that say what they do.
 - **Faster:** a streaming chat reply no longer redraws the whole conversation; long chats load only what's on
   screen; the Agent page checks the backend in parallel and redraws only on change; live checks slow down while
-  sudoAI is in the background.
+  proto_1 is in the background.
 - **Reduce motion** (System Settings › Accessibility) is respected: slides and bounces become a short fade and
   pulsing icons stay still.
 - **Layout:** overview pages stop at 1280 pt and sit centred on big screens; spacing and corners follow the
@@ -93,7 +93,7 @@
 ## Unreleased — Telegram: real charts when you ask for one
 - "Show me a chart of my week" got a text table and no picture: the model ignored the ready-made charts. Now, when
   you ask for a chart (chart, graph, picture, donut…) and a look-up had real charts ready but the reply has none,
-  sudoAI adds them itself — in Telegram (as a picture) and in the Mac chat.
+  proto_1 adds them itself — in Telegram (as a picture) and in the Mac chat.
 - When a picture is sent, the Telegram text no longer repeats the chart numbers or tables (they're in the picture);
   without a picture it still has everything.
 - Tables in Telegram text are one aligned block (padded columns, numbers on the right) instead of loose
@@ -103,7 +103,7 @@
 - **Pictures in Telegram**, drawn by the Mac app itself (so they look exactly like the app's cards and charts,
   without buttons): with the **morning briefing** (today's events, tasks due or overdue), the **evening briefing**
   (tomorrow's events and tasks, tasks done this week), the **weekly report** and **Agent reports** that have cards
-  or charts. Settings → Daily Assistant → "Add pictures" switches them off. Needs sudoAI running (it always is when
+  or charts. Settings → Daily Assistant → "Add pictures" switches them off. Needs proto_1 running (it always is when
   the backend is); if a picture can't be drawn, the text still comes.
 - **Your private Telegram chat** can now get interactive replies too: cards become plain lines (☐ tasks with due
   time and priority, 📅 events, checklists, tables, chart numbers) and the same cards follow as a picture. Ask for
@@ -154,7 +154,7 @@
 
 ## Unreleased — AI idle mode; Dashboard tweaks
 - **Idle mode for the local AI** (Settings → AI, on by default): after 10 minutes without use (adjustable,
-  1–240), sudoAI quits Ollama completely (app, server and model), freeing all its memory. It starts again by itself
+  1–240), proto_1 quits Ollama completely (app, server and model), freeing all its memory. It starts again by itself
   when something needs it: a chat, a Telegram message, a scheduled Agent task, insights, note search. The first
   reply after a quiet spell takes a few seconds longer. Status checks never start it; the Dashboard shows
   "Local AI idle". Only an Ollama on this Mac is started or stopped.
@@ -439,13 +439,13 @@
   syllabuses are read (new dependency: pypdf); Canvas classes and exams count as busy time (switchable); old work
   isn't copied into School; deleted Canvas copies stay deleted.
 - Assistant can create, edit and delete everything the app manages (14 new tools): habits (incl. undo a check-off),
-  goals, School courses and assignments, notes, and sudoAI's own events. Always via Confirm / Delete cards.
+  goals, School courses and assignments, notes, and proto_1's own events. Always via Confirm / Delete cards.
 - Telegram: /courses /assignments /deadlines /overdue /schedule /exams /syllabus (owner + people granted
   Academics), /canvas_sync /canvas_status (owner). Grades only for the owner in private.
 
 ## v2.0.0 — 2026-11-27
 **Telegram bot with owner-controlled access.**
-- Talk to your assistant in Telegram (long polling: works while the Mac and sudoAI are on; token in Keychain).
+- Talk to your assistant in Telegram (long polling: works while the Mac and proto_1 are on; token in Keychain).
 - You are the owner (Super User), recognised by your numeric Telegram id; everyone else waits for approval and
   is read-only with deny-by-default categories. The backend checks permissions before every tool call; the AI
   model is never the authority. Owner commands, Approve/Reject/Block buttons, Confirm/Cancel for changes.
@@ -469,7 +469,7 @@
 - Settings: Google Calendar and Scheduling sections.
 
 ## v1.0.0 — 2026-11-26
-First complete version of sudoAI.
+First complete version of proto_1.
 
 - **Assistant** (Ollama, local): streaming chat, conversations, Markdown, 21 tools that read your
   data; every change is a Confirm/Cancel card. Memory you can review. Calls you by your name.
@@ -482,7 +482,7 @@ First complete version of sudoAI.
 - **Mac app**: native SwiftUI, starts and stops its own backend, installs from a DMG.
 - **Interface**: one background colour with grey section lines; reminders in a resizable side panel;
   "Create new" in the centre of the top bar; page buttons and search inside each page; editors with
-  short labels and hint text; double-clicking the top bar fills the screen; app renamed to sudoAI.
+  short labels and hint text; double-clicking the top bar fills the screen; app renamed to proto_1.
 - **v1 polish**: time zone, week start and date format now apply to every screen (not just the
   assistant); reminder count checked once a minute instead of on every screen switch; About
   section with versions, data folder and logs; Settings pinned to the sidebar bottom; larger send

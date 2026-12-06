@@ -2,8 +2,8 @@
 Used by channels/telegram/delivery.py, which decides which of the two a message gets.
 
 Text: task and event cards become one line each, checklists ☐ lines, tables a monospace table, charts their numbers.
-Pictures: the Mac app draws the same tree it shows on screen (`sudoAI --render-openui`, see macos/App/Main.swift);
-the backend gets the app's path from SUDOAI_RENDERER. Without it (tests, a backend started on its own) there are
+Pictures: the Mac app draws the same tree it shows on screen (`proto_1 --render-openui`, see macos/App/Main.swift);
+the backend gets the app's path from PROTO_1_RENDERER. Without it (tests, a backend started on its own) there are
 simply no pictures, and the text still says everything.
 """
 
@@ -120,7 +120,7 @@ def merge(trees: list[dict]) -> dict | None:
 # ---------- pictures ----------
 
 def renderer() -> str | None:
-    exe = os.environ.get("SUDOAI_RENDERER")
+    exe = os.environ.get("PROTO_1_RENDERER")
     return exe if exe and os.path.exists(exe) else None
 
 

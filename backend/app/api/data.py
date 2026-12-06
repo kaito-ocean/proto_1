@@ -22,7 +22,7 @@ def info(request: Request, db: Session = Depends(get_db)):
 @router.get("/export")
 def export(db: Session = Depends(get_db)):
     return Response(bk.export(db), media_type="application/json",
-                    headers={"Content-Disposition": 'attachment; filename="sudoAI-export.json"'})
+                    headers={"Content-Disposition": 'attachment; filename="proto_1-export.json"'})
 
 
 @router.post("/backup")
@@ -53,7 +53,7 @@ async def restore(request: Request):
     except bk.RestoreError as e:
         raise HTTPException(422, str(e))
     return {"staged": True, "counts": counts,
-            "message": "Quit and reopen sudoAI to finish restoring. Your current data is kept as a backup."}
+            "message": "Quit and reopen proto_1 to finish restoring. Your current data is kept as a backup."}
 
 
 @router.delete("/restore")

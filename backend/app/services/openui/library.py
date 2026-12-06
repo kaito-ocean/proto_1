@@ -1,4 +1,4 @@
-"""sudoAI's OpenUI component library: what the model may write, how it's checked, and the data filled in.
+"""proto_1's OpenUI component library: what the model may write, how it's checked, and the data filled in.
 
 The model writes OpenUI Lang (see lang.py); `render()` turns one block into a JSON tree for the Mac app:
 {"type": "Stack", "props": {...}, "children": [...]}. Everything is checked here, in the backend:
@@ -38,7 +38,7 @@ COMPONENTS: dict[str, tuple[list[str], int]] = {
     "EventCard": (["eventId"], 1),
     "Checklist": (["title", "items"], 2),
     # Phase 2: tables and charts. Table/Col/BarChart follow OpenUI's own signatures; LineChart and PieChart are
-    # sudoAI's, in the same style. Col and Series only appear inside a Table / chart.
+    # proto_1's, in the same style. Col and Series only appear inside a Table / chart.
     "Table": (["columns"], 1),
     "BarChart": (["labels", "series", "variant", "xLabel", "yLabel", "height"], 2),
     "LineChart": (["labels", "series", "xLabel", "yLabel", "height"], 2),

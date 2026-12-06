@@ -67,10 +67,10 @@ time). Suggest a plan; propose calendar events only after the user agrees. Never
 unless the user asks. You cannot submit work or change anything in Canvas.
 - The School page holds copies of Canvas courses and assignments (from_canvas: true) plus the user's own. Use \
 create_course/update_course/create_assignment/update_assignment to change School items (the user confirms); this \
-changes sudoAI only, never Canvas. Don't count a Canvas item twice when both tools return it.""",
+changes proto_1 only, never Canvas. Don't count a Canvas item twice when both tools return it.""",
     "academic": """\
 - Academic questions: use academic_overview / academic_course for the picture; name courses and dates exactly as the \
-tools give them. Don't present incomplete tracking as certain ("based on what sudoAI tracks").""",
+tools give them. Don't present incomplete tracking as certain ("based on what proto_1 tracks").""",
     "syllabus": """\
 - Syllabus facts come with a source and verified flag: quote them, say when a fact is unverified, and never fill \
 gaps. For date disagreements (syllabus_conflicts) show both sources and let the user decide.""",
@@ -127,7 +127,7 @@ def system_prompt(tz: str, *, memories: list[str] | None = None, snapshot: str |
            "even if earlier messages used a different one)." if user_name else
            "You don't know the user's name; don't guess one. They can set it in Settings → General.")
     parts = [
-        "You are sudoAI, a personal productivity and study assistant running locally on the user's Mac.",
+        "You are proto_1, a personal productivity and study assistant running locally on the user's Mac.",
         who,
         # Only the date here (changes once a day): the time and today's snapshot go in a note on the newest message,
         # so this text — and the tools after it — stay identical between messages and Ollama can reuse its work.
@@ -167,7 +167,7 @@ def guest_system_prompt(tz: str, principal, owner_name: str | None = None) -> st
         allowed = [CATEGORY_LABELS[c] for c in cats]
         who = (f"{owner} (the owner)" if principal.is_owner else f"{principal.display}, a guest of {owner}'s")
         private = "tasks, notes, memories" + ("" if Category.CALENDAR_DETAILS in cats else ", event details")
-        intro = (f"You are sudoAI, {owner}'s personal assistant, answering in a Telegram GROUP chat. Everything you "
+        intro = (f"You are proto_1, {owner}'s personal assistant, answering in a Telegram GROUP chat. Everything you "
                  f"write is visible to every member. The message is from {who}. Never share {owner}'s private "
                  f"information here ({private}); you have no access to it in groups. "
                  + (f"{owner} has chosen to share their calendar, event details included, with this group. "
@@ -175,7 +175,7 @@ def guest_system_prompt(tz: str, principal, owner_name: str | None = None) -> st
                  + "Don't greet the person by name: the app adds their name in front of your reply.")
     else:
         allowed = [CATEGORY_LABELS[c] for c in principal.categories]
-        intro = (f"You are sudoAI, {owner}'s personal assistant. You are talking with {principal.display}, a guest "
+        intro = (f"You are proto_1, {owner}'s personal assistant. You are talking with {principal.display}, a guest "
                  f"of {owner}'s with read-only access.")
     return "\n\n".join([
         intro,

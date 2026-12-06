@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The app's visual theme (Settings → General → Appearance). Default is the standard sudoAI look; Terminal is an
+/// The app's visual theme (Settings → General → Appearance). Default is the standard proto_1 look; Terminal is an
 /// amber-on-black retro terminal (monospaced type, dashed outlines, square corners, faint CRT scanlines); Orbit is
 /// deep-space navy with glowing blue (soft glow on cards, rounded corners, a faint starfield and nebula); Terminal Blue
 /// is the Terminal look in Orbit's colours.
@@ -131,7 +131,7 @@ enum Theme {
     private static let _onDanger = dynamic("sudoOnDanger", dark: rgb(0x1E, 0x22, 0x2A), light: .white)
     private static let _danger = dynamic("sudoDanger", dark: rgb(0xFF, 0x6B, 0x76), light: rgb(0xC8, 0x10, 0x2E))
     private static let _info = dynamic("sudoInfo", dark: rgb(0x6F, 0xA8, 0xFF), light: rgb(0x1F, 0x5F, 0xCC))
-    private static let _ai = dynamic("sudoAI", dark: rgb(0xC0, 0x84, 0xFC), light: rgb(0x7E, 0x22, 0xCE))
+    private static let _ai = dynamic("proto_1", dark: rgb(0xC0, 0x84, 0xFC), light: rgb(0x7E, 0x22, 0xCE))
     private static let _hover = dynamic("sudoHover", dark: NSColor(white: 1, alpha: 0.06), light: NSColor(white: 0, alpha: 0.05))
 
     // MARK: helpers

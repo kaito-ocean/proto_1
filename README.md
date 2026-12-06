@@ -27,9 +27,9 @@ ollama pull qwen3.5:9b
 ```
 `nomic-embed-text` is used for searching your notes and class materials. The app never downloads models by itself.
 
-1. Open `dist/sudoAI.dmg` and drag **sudoAI** into **Applications**
+1. Open `dist/proto_1.dmg` and drag **proto_1** into **Applications**
    (or run `scripts/install_app.sh`).
-2. Open **sudoAI** from Applications or Launchpad. A copy built on this Mac opens normally;
+2. Open **proto_1** from Applications or Launchpad. A copy built on this Mac opens normally;
    a copy downloaded from elsewhere needs right-click → **Open** → **Open** once (it's signed for personal use).
 3. The app starts its own backend, checks Ollama, and opens the dashboard. Quitting the app stops everything.
 
@@ -129,25 +129,25 @@ cd ~/Desktop/sudoAI/backend && uv sync
 ```
 Run the app in development mode (backend from source with hot reload, data in `backend/data/`):
 - **Xcode:** File → Open → `macos/Package.swift`, scheme *PersonalAssistant*, ⌘R; or
-- `scripts/build_app.sh --dev`, then open `dist/app.noindex/sudoAI.app`.
+- `scripts/build_app.sh --dev`, then open `dist/app.noindex/proto_1.app`.
 
 > **macOS Desktop permission (development builds only):** because the project is in `~/Desktop`, macOS asks
-> whether *sudoAI* may access the Desktop folder the first time each new development build starts
+> whether *proto_1* may access the Desktop folder the first time each new development build starts
 > its backend. Click **Allow** (if startup seems stuck, look for that dialog). The installed app doesn't need it.
 
-Backend only: `SUDOAI_DEV=1 uv run uvicorn --factory app.main:create_app --port 8765 --reload`
-(API docs at http://127.0.0.1:8765/docs; auth is off when `SUDOAI_AUTH_TOKEN` isn't set).
+Backend only: `PROTO_1_DEV=1 uv run uvicorn --factory app.main:create_app --port 8765 --reload`
+(API docs at http://127.0.0.1:8765/docs; auth is off when `PROTO_1_AUTH_TOKEN` isn't set).
 
 ## Stop Keychain prompts after updates (one-time, optional)
-macOS asks before sudoAI may read its saved keys (Google, Notion, Telegram, Canvas). It remembers **Always Allow** across
+macOS asks before proto_1 may read its saved keys (Google, Notion, Telegram, Canvas). It remembers **Always Allow** across
 updates only when the app is signed with an Apple-issued certificate (one with a Team ID).
 - **Best:** an Apple Development certificate. In Xcode → Settings → Accounts, add your Apple ID and click
   *Manage Certificates → + → Apple Development* (free). `scripts/build_app.sh` uses it automatically.
   After the first launch with it, choose **Always Allow** once.
-- **Fallback:** a self-signed certificate named `sudoAI Local Signing` (Keychain Access → Certificate Assistant →
+- **Fallback:** a self-signed certificate named `proto_1 Local Signing` (Keychain Access → Certificate Assistant →
   Create a Certificate…, type *Code Signing*). Its identity is stable, but macOS may still ask after updates.
 - Without either, builds are signed ad-hoc and every update asks again.
-- To force a specific certificate: `SUDOAI_SIGN_IDENTITY=<SHA-1> scripts/build_app.sh`.
+- To force a specific certificate: `PROTO_1_SIGN_IDENTITY=<SHA-1> scripts/build_app.sh`.
 
 ## Building the release
 ```bash
@@ -157,7 +157,7 @@ Runs the tests, packages the backend with PyInstaller, and smoke-tests the resul
 ```bash
 scripts/build_app.sh
 ```
-Release Swift build + bundled backend + icon + ad-hoc signature → `dist/app.noindex/sudoAI.app` (a folder Spotlight ignores, so only the installed app appears in search).
+Release Swift build + bundled backend + icon + ad-hoc signature → `dist/app.noindex/proto_1.app` (a folder Spotlight ignores, so only the installed app appears in search).
 ```bash
 scripts/install_app.sh
 ```
@@ -165,7 +165,7 @@ Copies the app into /Applications (your data is untouched).
 ```bash
 scripts/make_dmg.sh
 ```
-Creates `dist/sudoAI.dmg`.
+Creates `dist/proto_1.dmg`.
 ```bash
 scripts/acceptance_test.sh
 ```

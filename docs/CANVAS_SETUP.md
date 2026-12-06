@@ -1,6 +1,6 @@
 # Canvas LMS — setup and use (v2.1)
 
-sudoAI can **read** your Canvas courses, assignments, deadlines, calendar and syllabuses so the assistant can
+proto_1 can **read** your Canvas courses, assignments, deadlines, calendar and syllabuses so the assistant can
 answer questions about them and plan your study time. It is **read-only**: it never submits work, changes
 submissions or grades, enrolls you, messages instructors or edits course content.
 
@@ -9,19 +9,19 @@ submissions or grades, enrolls you, messages instructors or edits course content
 1. Open Canvas in your browser and note the address at the top, e.g. `https://yourschool.instructure.com`
    (only this first part; not a link to a course page).
 2. In Canvas: **Account → Settings**, scroll to **Approved Integrations**, click **+ New Access Token**.
-3. Purpose: `sudoAI (read-only)`. Optionally set an expiry date (you'll need a new token after it).
+3. Purpose: `proto_1 (read-only)`. Optionally set an expiry date (you'll need a new token after it).
 4. Click **Generate Token** and copy it right away; Canvas shows it only once.
 
 Some schools turn off personal access tokens. If you don't see **+ New Access Token**, ask your school's IT/Canvas
 support whether personal tokens are allowed; the integration is built so a school-issued OAuth key can be added later.
 
-> Treat the token like a password: it can read everything your Canvas account can. Paste it only into sudoAI's
+> Treat the token like a password: it can read everything your Canvas account can. Paste it only into proto_1's
 > Settings, never into a chat (including with the assistant or in Telegram), an email or a file in the project.
 
-## 2. Connect it in sudoAI
+## 2. Connect it in proto_1
 
 **Settings → Canvas LMS** → enter the address and paste the token → **Save & Test**.
-sudoAI checks the token with Canvas, saves it in your **macOS Keychain**, and runs the first sync.
+proto_1 checks the token with Canvas, saves it in your **macOS Keychain**, and runs the first sync.
 
 - **Sync Now** refreshes assignments, deadlines and calendar events; **Refresh Syllabuses** also re-reads every
   syllabus. **Test Connection** checks the token.
@@ -46,11 +46,11 @@ dashboard, in reminders and in week planning.
 - Removed in Canvas: deleted from School only if you never edited or completed it. Finished courses are archived.
 - Work due more than 2 weeks ago isn't copied in. Past on-paper / in-class items are ticked off automatically
   (Canvas can't tell whether you handed them in).
-- Deleting a Canvas item from the School page (or asking the assistant to) removes it from sudoAI only; it stays
+- Deleting a Canvas item from the School page (or asking the assistant to) removes it from proto_1 only; it stays
   in Canvas and isn't copied back.
 - Priority and weekly class times are yours; Canvas doesn't set them. Ask the assistant e.g. "My finance class is
   Mondays and Wednesdays 1–2:15 in Hall B" and confirm the card.
-- Editing on the School page changes sudoAI only, never Canvas. Removing the Canvas token keeps these School items.
+- Editing on the School page changes proto_1 only, never Canvas. Removing the Canvas token keeps these School items.
 
 **Show Canvas classes and exams in my schedule** (on by default): Canvas calendar events appear in Calendar and
 count as busy time, so "Am I free Wednesday afternoon?" takes them into account. Events that are also in your
@@ -96,12 +96,12 @@ Grades and scores are shown only to you, and only in the Mac app or your private
 | status not available | Canvas sent no submission information |
 
 ## 6. Known limitations
-- **Class meeting times** are only known if your school publishes them as Canvas calendar events. If not, sudoAI
+- **Class meeting times** are only known if your school publishes them as Canvas calendar events. If not, proto_1
   says so (it never guesses a timetable); you can add class times on the School screen.
 - **Exams** are recognised from titles (exam, midterm, final, quiz) and Canvas quizzes. An exam named differently
   is listed as a normal event/assignment.
 - **Syllabus files**: PDF, Word (.docx), HTML and text files are read. Scanned PDFs (images only) and old .doc
-  files can't be read; sudoAI says so and links the file.
+  files can't be read; proto_1 says so and links the file.
 - **Time estimates** for planning are rough: by type (exam 3 h, project 4 h, quiz 30–60 min) and points.
 - Canvas has no "changed since" filter for assignments, so each sync re-reads each course's assignment list
   (one paged request per course) and only writes what changed.

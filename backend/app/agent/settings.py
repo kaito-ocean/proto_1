@@ -14,8 +14,8 @@ from app.services.settings import _load, _save
 
 KEY = "agent"
 def workspace() -> Path:
-    """The agent's own folder (read/write by default). SUDOAI_AGENT_WORKSPACE overrides it (tests)."""
-    return Path(os.environ.get("SUDOAI_AGENT_WORKSPACE") or Path.home() / "Documents" / "sudoAI Agent")
+    """The agent's own folder (read/write by default). PROTO_1_AGENT_WORKSPACE overrides it (tests)."""
+    return Path(os.environ.get("PROTO_1_AGENT_WORKSPACE") or Path.home() / "Documents" / "proto_1 Agent")
 
 Mode = Literal["observer", "assistant", "autonomous", "restricted"]
 Level = Literal["default", "off", "ask", "allow"]

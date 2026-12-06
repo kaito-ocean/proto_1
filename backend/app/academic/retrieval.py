@@ -1,6 +1,6 @@
 """Retrieval for study questions: BM25 keyword ranking + embeddings (when available), merged, with citations.
 
-Sources: indexed documents (uploads, Canvas syllabuses, lecture transcripts) and your sudoAI notes. Results carry
+Sources: indexed documents (uploads, Canvas syllabuses, lecture transcripts) and your proto_1 notes. Results carry
 the document title and page/slide/section (or timestamp for lectures) so answers can cite them. Only passages from
 the asked course are searched when a course is given.
 """

@@ -64,7 +64,7 @@ class FakeWeather:
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.weather.gov":
-            assert request.headers["user-agent"].startswith("sudoAI")
+            assert request.headers["user-agent"].startswith("proto_1")
             return httpx.Response(200, json={"features": [{"properties": a} for a in self.alerts]})
         if "geocoding" in request.url.host:
             return httpx.Response(200, json={"results": [{"name": "Denver", "admin1": "Colorado", "country": "United States",
@@ -128,7 +128,7 @@ def test_event_notes_only_for_outdoor_or_travel():
 def wx(tmp_path):
     today = datetime.now(ZoneInfo(TZ)).date()
     fake = FakeWeather(fake_payload(today, MILD_THEN_COLD, CODES_4_7, RAIN_4_7))
-    cfg = Config(SUDOAI_DATA_DIR=tmp_path, SUDOAI_AUTH_TOKEN=TOKEN, SUDOAI_REMINDERS=False, _env_file=None)
+    cfg = Config(PROTO_1_DATA_DIR=tmp_path, PROTO_1_AUTH_TOKEN=TOKEN, PROTO_1_REMINDERS=False, _env_file=None)
     app = create_app(cfg, weather_transport=httpx.MockTransport(fake))
     with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as c:
         app.state.llm = FakeLLM()

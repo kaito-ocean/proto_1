@@ -7,7 +7,7 @@ struct PersonalAssistantApp: App {
     @AppStorage("remindersPanelOpen") private var remindersOpen = false
 
     var body: some Scene {
-        WindowGroup("sudoAI", id: "main") {
+        WindowGroup("proto_1", id: "main") {
             RootView()
                 .environment(delegate.backend)
                 .environment(delegate.events)
@@ -62,8 +62,29 @@ enum MainWindow {
 /// The menu-bar icon. It exists for the whole life of the app, so it registers the window opener.
 private struct MenuBarIcon: View {
     @Environment(\.openWindow) private var openWindow
+
+    /// The app's robot logo as a menu-bar template image (the system tints it for light/dark menu bars).
+    static let robot: NSImage = {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            let u: CGFloat = 0.18  // 100-unit drawing scaled to 18 pt
+            func r(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> NSRect { NSRect(x: x * u, y: y * u, width: w * u, height: h * u) }
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: r(47, 72, 6, 12), xRadius: 3 * u, yRadius: 3 * u).fill()
+            NSBezierPath(ovalIn: r(42, 82, 16, 16)).fill()
+            NSBezierPath(roundedRect: r(2, 34, 10, 24), xRadius: 4 * u, yRadius: 4 * u).fill()
+            NSBezierPath(roundedRect: r(88, 34, 10, 24), xRadius: 4 * u, yRadius: 4 * u).fill()
+            let face = NSBezierPath(roundedRect: r(10, 14, 80, 62), xRadius: 18 * u, yRadius: 18 * u)
+            face.append(NSBezierPath(ovalIn: r(26, 40, 16, 16)))
+            face.append(NSBezierPath(ovalIn: r(58, 40, 16, 16)))
+            face.windingRule = .evenOdd
+            face.fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
     var body: some View {
-        Image(systemName: "sparkles")
+        Image(nsImage: Self.robot)
             .onAppear { MainWindow.opener = { openWindow(id: "main") } }
     }
 }
@@ -74,7 +95,7 @@ private struct MenuBarContent: View {
     @Environment(DataEvents.self) private var events
 
     var body: some View {
-        Button("Open sudoAI") {
+        Button("Open proto_1") {
             MainWindow.show()
         }
         if events.unreadReminders > 0 { Text("\(events.unreadReminders) unread reminders") }
@@ -82,7 +103,7 @@ private struct MenuBarContent: View {
         Button("Morning Briefing Now") { run("morning") }
         Button("Check In Now") { run("checkin") }
         Divider()
-        Button("Quit sudoAI") { NSApp.terminate(nil) }.keyboardShortcut("q")
+        Button("Quit proto_1") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
 
     private func run(_ what: String) {

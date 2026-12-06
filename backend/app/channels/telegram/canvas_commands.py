@@ -21,7 +21,7 @@ OWNER_COMMANDS = ("canvas_sync", "canvas_status")
 HELP_LINE = ("<b>Canvas</b> (read-only)\n/courses · /assignments · /deadlines · /overdue · /schedule · /exams\n"
              "/syllabus &lt;course&gt; [topic]: e.g. /syllabus accounting late policy")
 OWNER_HELP_LINE = HELP_LINE + "\n/canvas_sync: refresh from Canvas now · /canvas_status: connection and last sync"
-NOT_SET_UP = "Canvas isn't connected yet. The owner can add it in the sudoAI Mac app: Settings → Canvas."
+NOT_SET_UP = "Canvas isn't connected yet. The owner can add it in the proto_1 Mac app: Settings → Canvas."
 MAX_LINES = 40
 
 

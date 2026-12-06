@@ -105,7 +105,7 @@ async def get_calendar_events(ctx: ToolContext, a: GetCalendarEventsArgs) -> dic
         "calendars": [{"name": c.summary, "primary": c.primary, "can_edit": c.writable, "shown": c.selected} for c in cals],
         "events": [{
             **({"event_ref": i.google_ref} if i.google_ref else {}),
-            **({"event_id": i.event_id} if i.event_id else {}),  # sudoAI's own events: update_event/delete_event
+            **({"event_id": i.event_id} if i.event_id else {}),  # proto_1's own events: update_event/delete_event
             "title": i.title,
             # Ready-to-quote text: small models copy this reliably instead of re-deriving dates.
             "when": (f"{i.start_at.astimezone(ctx.tz):%a %b %-d}, all day" if i.all_day else

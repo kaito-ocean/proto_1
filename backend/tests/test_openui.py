@@ -1,4 +1,4 @@
-"""OpenUI Lang (interactive replies): parsing, checking against sudoAI's library, real data, and actions."""
+"""OpenUI Lang (interactive replies): parsing, checking against proto_1's library, real data, and actions."""
 
 from datetime import datetime, timedelta, timezone
 

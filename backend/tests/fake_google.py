@@ -1,4 +1,4 @@
-"""In-memory imitation of Google OAuth + Calendar API v3, enough to test sudoAI without a real account.
+"""In-memory imitation of Google OAuth + Calendar API v3, enough to test proto_1 without a real account.
 
 Covers: token exchange (PKCE checked), refresh, revoke, calendarList, events list (pagination,
 singleEvents expansion of simple RRULEs, syncToken incremental sync incl. 410), get/insert/patch/delete

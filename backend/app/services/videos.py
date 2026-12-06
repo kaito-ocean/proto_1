@@ -28,7 +28,7 @@ log = logging.getLogger(__name__)
 
 THUMB_DIR: Path | None = None             # set at startup (data folder / "videos")
 TRANSPORT: httpx.AsyncBaseTransport | None = None   # tests inject a fake network
-UA = "sudoAI/3.4 (personal video library; httpx)"
+UA = "proto_1/3.4 (personal video library; httpx)"
 
 SEED = ["Technology", "Artificial Intelligence", "Programming", "Finance & Business", "Productivity", "Education",
         "Science", "History", "Philosophy", "Psychology", "Fashion & Style", "Fitness", "Music", "Gaming", "Travel",

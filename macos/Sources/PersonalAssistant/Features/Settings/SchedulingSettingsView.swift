@@ -65,7 +65,7 @@ struct HHMMPicker: View {
     }
 }
 
-/// Settings → Scheduling: how sudoAI looks for free time (also used by the assistant).
+/// Settings → Scheduling: how proto_1 looks for free time (also used by the assistant).
 struct SchedulingSettingsSection: View {
     @Environment(\.api) private var api
     @State private var prefs: SchedulingPreferences?

@@ -90,7 +90,7 @@ def test_approve_schedule_replan_remove(school):
         assert db.scalar(select(Event).where(Event.category == "study")) is None
     _, ev = ask(school, "yes add them", [[("schedule_study_plan", {"plan_id": r["plan_id"]})], "Confirm below."])
     [a] = actions(ev)
-    assert a["summary"].startswith(f"Add {r['session_count']} study sessions to your sudoAI calendar")
+    assert a["summary"].startswith(f"Add {r['session_count']} study sessions to your proto_1 calendar")
     school.post(f"/api/actions/{a['id']}/confirm")
     with SessionLocal() as db:
         sessions = list(db.scalars(select(StudySession).where(StudySession.status == "scheduled")))

@@ -324,7 +324,7 @@ struct OpenUIActionRunner {
             case "OpenTask": context.openSection(.tasks)
             case "OpenCalendar": context.openSection(.schedule)
             default:
-                guard let api else { return "Couldn’t reach sudoAI’s backend. Try again in a moment." }
+                guard let api else { return "Couldn’t reach proto_1’s backend. Try again in a moment." }
                 var args: [String: JSONValue] = [:]
                 if let id = step.args.taskId { args["taskId"] = .int(id) }
                 if let t = step.args.title { args["title"] = .string(t) }

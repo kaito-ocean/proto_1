@@ -142,7 +142,7 @@ def risks(db: Session, tz: ZoneInfo, now: datetime | None = None) -> dict:
     order = {"high": 0, "medium": 1, "low": 2}
     out.sort(key=lambda r: order[r["severity"]])
     return {"risks": out, "falling_behind": "yes" if any(r["severity"] == "high" for r in out) else
-            "some risks" if out else "no signs in what sudoAI tracks",
+            "some risks" if out else "no signs in what proto_1 tracks",
             "coverage": "Based on deadlines, steps, free time in your calendar, logged study and recorded grades. "
                         "Studying you didn't log isn't visible."}
 

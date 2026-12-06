@@ -25,7 +25,7 @@ struct WebChatView: View {
                     LoadingState(text: page == nil ? "Opening the chat…" : "Opening \(title)…")
                 case .failed(let detail):
                     EmptyState(icon: "exclamationmark.bubble", title: page == nil ? "Couldn’t open the chat" : "Couldn’t open \(title)",
-                               message: "Quit and reopen sudoAI. If it keeps happening, rebuild the app with "
+                               message: "Quit and reopen proto_1. If it keeps happening, rebuild the app with "
                                    + "scripts/build_app.sh. (\(detail))",
                                actionTitle: "Try Again") { phase = .loading; reloadID += 1 }
                 case .ready:

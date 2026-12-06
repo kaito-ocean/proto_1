@@ -52,7 +52,7 @@ btn = Buttons([Button("Plan", @ToAssistant("plan"))])'''), ZoneInfo("UTC"))
 
 
 def test_no_renderer_means_no_picture(monkeypatch):
-    monkeypatch.delenv("SUDOAI_RENDERER", raising=False)
+    monkeypatch.delenv("PROTO_1_RENDERER", raising=False)
     assert asyncio.run(ou_text.render_png({"tree": {}})) is None
 
 
@@ -71,7 +71,7 @@ def test_the_mac_app_draws_the_picture(c, monkeypatch):
     exe = _built_app()
     if exe is None:
         pytest.skip("the Mac app isn't built (swift build)")
-    monkeypatch.setenv("SUDOAI_RENDERER", str(exe))
+    monkeypatch.setenv("PROTO_1_RENDERER", str(exe))
     t = tree(c, 'root = Stack([Checklist("Trip", ["Map", "Water"]), BarChart(["a", "b"], [1, 2])])')
     with SessionLocal() as db:
         req = ou_text.picture_request(db, t, "Your day")

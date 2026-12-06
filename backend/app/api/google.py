@@ -92,7 +92,7 @@ async def disconnect(request: Request):
 
 def _page(title: str, body: str, ok: bool) -> HTMLResponse:
     color = "#3fb950" if ok else "#f0883e"
-    return HTMLResponse(f"""<!doctype html><html><head><meta charset="utf-8"><title>sudoAI · {html.escape(title)}</title>
+    return HTMLResponse(f"""<!doctype html><html><head><meta charset="utf-8"><title>proto_1 · {html.escape(title)}</title>
 <style>body{{font:16px -apple-system,system-ui,sans-serif;background:#1e222a;color:#e6e6e6;display:grid;place-items:center;height:100vh;margin:0}}
 .card{{max-width:460px;padding:32px;border:1px solid #ffffff22;border-radius:14px;text-align:center}}
 h1{{font-size:22px;color:{color};margin:0 0 12px}}p{{color:#b8bcc4;line-height:1.5}}</style></head>
@@ -104,9 +104,9 @@ h1{{font-size:22px;color:{color};margin:0 0 12px}}p{{color:#b8bcc4;line-height:1
 async def oauth_callback(request: Request, state: str | None = None, code: str | None = None,
                          error: str | None = None):
     if state is None:
-        return HTMLResponse("sudoAI backend", status_code=404)
+        return HTMLResponse("proto_1 backend", status_code=404)
     try:
         await _auth(request).finish(state, code, error)
     except GoogleAuthError as e:
         return _page("Couldn't connect Google Calendar", str(e), ok=False)
-    return _page("Google Calendar connected", "You can close this tab and return to sudoAI.", ok=True)
+    return _page("Google Calendar connected", "You can close this tab and return to proto_1.", ok=True)

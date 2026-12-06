@@ -139,7 +139,7 @@ async def syllabus_conflicts_cmd(app_state, p, args) -> str:
     return "<b>Date conflicts</b>\n" + "\n".join(
         f"• <b>{esc(x['course'])} {esc(x['item'])}</b>: syllabus says {esc(x['syllabus_says'])}; "
         + "; ".join(f"{esc(e['source'])} says {esc(e['date'])}" for e in x["elsewhere"]) for x in c) + \
-        "\n<i>sudoAI doesn't pick one: check with your instructor.</i>"
+        "\n<i>proto_1 doesn't pick one: check with your instructor.</i>"
 
 
 # ---------- Phase 3: assignments ----------
@@ -533,7 +533,7 @@ async def grades_cmd(app_state, p, args) -> str:
                          f"<i>(Canvas)</i>")
         elif g.get("current_percent") is not None:
             lines.append(f"• <b>{esc(g['course'])}</b>: {g['current_percent']:g}% ({esc(g['current_letter'])}) "
-                         f"<i>(sudoAI, weighted)</i>")
+                         f"<i>(proto_1, weighted)</i>")
         elif g.get("points_percent") is not None:
             lines.append(f"• <b>{esc(g['course'])}</b>: {g['points_percent']:g}% <i>(points only; weights unknown)</i>")
         else:
@@ -581,7 +581,7 @@ async def grade_predictor_cmd(app_state, p, args) -> str:
 
 @command("lecture_upload", perm=Perm.OWNER_WRITE, category=None, help_text=": how to send a lecture recording")
 async def lecture_upload_cmd(app_state, p, args) -> str:
-    return ("Send the recording as an audio file or voice message (up to 20 MB here; bigger files in the sudoAI app), "
+    return ("Send the recording as an audio file or voice message (up to 20 MB here; bigger files in the proto_1 app), "
             "with the course as caption, e.g. “finance lecture 5”. I transcribe it on your Mac and send the summary. "
             "Only record lectures you're allowed to record.")
 

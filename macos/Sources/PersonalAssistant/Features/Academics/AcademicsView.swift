@@ -136,7 +136,7 @@ private struct AcademicOverviewTab: View {
         } catch is CancellationError {
         } catch {
             self.error = data == nil
-                ? "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+                ? "Check that proto_1’s backend is running, then try again. (\(error.localizedDescription))"
                 : "Couldn’t refresh the overview; showing what loaded earlier. Try again in a moment. (\(error.localizedDescription))"
         }
     }
@@ -318,7 +318,7 @@ private struct FlashcardsTab: View {
         } catch is CancellationError {
         } catch {
             self.error = due == nil
-                ? "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+                ? "Check that proto_1’s backend is running, then try again. (\(error.localizedDescription))"
                 : "Couldn’t refresh your flashcards. Try again in a moment. (\(error.localizedDescription))"
             retry = { Task { await load() } }
         }
@@ -453,7 +453,7 @@ private struct GradesTab: View {
         } catch is CancellationError {
         } catch {
             self.error = data == nil
-                ? "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+                ? "Check that proto_1’s backend is running, then try again. (\(error.localizedDescription))"
                 : "Couldn’t refresh your grades. Try again in a moment. (\(error.localizedDescription))"
             retry = { Task { await load() } }
         }

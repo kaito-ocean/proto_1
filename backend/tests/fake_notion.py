@@ -52,7 +52,7 @@ class FakeNotion:
         body = json.loads(req.content) if req.content else {}
 
         if path == "/users/me":
-            return httpx.Response(200, json={"object": "user", "name": "sudoAI", "bot": {"workspace_name": "My Workspace"}})
+            return httpx.Response(200, json={"object": "user", "name": "proto_1", "bot": {"workspace_name": "My Workspace"}})
         if path == "/search":
             q = body.get("query", "").lower()
             kind = (body.get("filter") or {}).get("value")

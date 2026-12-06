@@ -1,7 +1,7 @@
 """Academic Document Manager: store, extract, chunk and index study materials.
 
 Supported: PDF (text layer; scanned pages via OCR), DOCX, PPTX (slides + speaker notes), XLSX (sheets), DOC/RTF/ODT
-(macOS textutil), TXT/MD/CSV, HTML, images (OCR with Apple Vision through the sudoai-helper). No cloud services.
+(macOS textutil), TXT/MD/CSV, HTML, images (OCR with Apple Vision through the proto_1-helper). No cloud services.
 
 - Files are kept in the data folder under documents/<hash>; identical content is stored once (deduplicated).
   A new file with the same name in the same course becomes version 2, 3… (the old version is kept).
@@ -129,13 +129,13 @@ def delete_document(db: Session, doc_id: int) -> str:
 # ---------- OCR helper ----------
 
 def helper_path() -> Path | None:
-    env = os.environ.get("SUDOAI_HELPER")
+    env = os.environ.get("PROTO_1_HELPER")
     candidates = [Path(env)] if env else []
     exe = Path(sys.executable).resolve()
-    candidates.append(exe.parent.parent / "sudoai-helper")            # inside sudoAI.app/Contents/Resources
+    candidates.append(exe.parent.parent / "proto_1-helper")            # inside proto_1.app/Contents/Resources
     repo = Path(__file__).resolve().parents[3] / "macos" / ".build"
-    candidates += [repo / "debug" / "SudoAIHelper", repo / "release" / "SudoAIHelper",
-                   repo / "arm64-apple-macosx" / "debug" / "SudoAIHelper"]
+    candidates += [repo / "debug" / "Proto1Helper", repo / "release" / "Proto1Helper",
+                   repo / "arm64-apple-macosx" / "debug" / "Proto1Helper"]
     return next((c for c in candidates if c.is_file() and os.access(c, os.X_OK)), None)
 
 
@@ -330,7 +330,7 @@ def index(db: Session, doc: AcademicDocument) -> int:
 
 def add_text_document(db: Session, text: str, title: str, *, course_id: int | None, category: str, source: str,
                       lecture_id: int | None = None) -> AcademicDocument:
-    """A document made from text sudoAI already has (Canvas syllabus, lecture transcript); indexed right away."""
+    """A document made from text proto_1 already has (Canvas syllabus, lecture transcript); indexed right away."""
     filename = re.sub(r"[^\w\- .]", "", title)[:80].strip() + ".md"
     doc, _ = add_document(db, text.encode(), filename, course_id=course_id, category=category, title=title,
                           source=source, lecture_id=lecture_id)

@@ -1,4 +1,4 @@
-"""A parser for the subset of OpenUI Lang (github.com/thesysdev/openui, spec v0.5) that sudoAI uses.
+"""A parser for the subset of OpenUI Lang (github.com/thesysdev/openui, spec v0.5) that proto_1 uses.
 
 OpenUI Lang is line-oriented: `identifier = Expression`, one statement per line, `root` is the entry point, forward
 references are allowed, and arguments are positional. Supported expressions: component calls `Name(...)`, action

@@ -26,7 +26,7 @@ import httpx
 
 from app.services.llm.base import LLMError
 
-log = logging.getLogger("sudoai")
+log = logging.getLogger("proto_1")
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 START_TIMEOUT = 45.0

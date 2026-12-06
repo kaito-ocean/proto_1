@@ -1,7 +1,7 @@
 """Exit when the Mac app disappears, so a crashed app never leaves an orphan backend.
 
 Two signals mean "orphaned":
-- the app's process (SUDOAI_PARENT_PID) no longer exists, or
+- the app's process (PROTO_1_PARENT_PID) no longer exists, or
 - our own parent process changed (it died and we were re-parented to launchd).
 """
 

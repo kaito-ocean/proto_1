@@ -54,7 +54,7 @@ struct NotionSettingsSection: View {
         .task { await load() }
         .confirmationDialog("Remove the Notion token?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Remove Token", role: .destructive) { Task { await removeToken() } }
-        } message: { Text("Syncing stops. Nothing is deleted in Notion or in sudoAI.") }
+        } message: { Text("Syncing stops. Nothing is deleted in Notion or in proto_1.") }
         .sheet(item: $editingEntity) { entity in
             NotionMappingEditor(entity: entity, fields: fields[entity.rawValue] ?? [],
                                 existing: mappings.first { $0.entity == entity.rawValue }) { Task { await loadMappings() } }
@@ -149,7 +149,7 @@ struct NotionSettingsSection: View {
             struct Body: Encodable { let token: String; let validate: Bool }
             status = try await api.put("/notion/token", Body(token: token, validate: true))
             guard KeychainStore.save(token, for: .notionToken) else {
-                error = "Connected, but the token couldn’t be saved to your Keychain, so it’ll be forgotten when sudoAI restarts. Unlock your login keychain, then click Save & Test again."
+                error = "Connected, but the token couldn’t be saved to your Keychain, so it’ll be forgotten when proto_1 restarts. Unlock your login keychain, then click Save & Test again."
                 return
             }
             tokenField = ""

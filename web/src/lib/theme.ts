@@ -1,6 +1,6 @@
 import { createTheme } from "@openuidev/react-ui";
 
-// sudoAI's own colours (macos/.../Shared/Theme.swift, default theme), so the web chat matches the rest of the app:
+// proto_1's own colours (macos/.../Shared/Theme.swift, default theme), so the web chat matches the rest of the app:
 // blue-grey dark surfaces, the Mac's system blue accent, and the 10-colour data palette for charts.
 
 /** The data palette, in the app's order: blue, teal, green, amber, orange, red, purple, pink, indigo, lime. */

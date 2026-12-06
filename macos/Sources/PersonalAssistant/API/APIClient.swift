@@ -16,7 +16,7 @@ final class APIClient: Sendable {
     /// loads. The token is never put in a URL.
     var webAppTokenScript: String {
         let quoted = (try? String(data: JSONEncoder().encode(token), encoding: .utf8)) ?? "\"\""
-        return "window.__SUDOAI__ = Object.freeze({ token: \(quoted) });"
+        return "window.__PROTO_1__ = Object.freeze({ token: \(quoted) });"
     }
 
     init(baseURL: URL, token: String) {
@@ -88,7 +88,7 @@ final class APIClient: Sendable {
                                           .notConnectedToInternet, .cannotFindHost].contains(e.code) {
             throw APIError(status: 0, message: e.code == .timedOut
                 ? "The backend took too long to answer. Try again."
-                : "Can't reach the sudoAI backend right now. It may be restarting — try again in a moment.")
+                : "Can't reach the proto_1 backend right now. It may be restarting — try again in a moment.")
         }
     }
 

@@ -26,7 +26,7 @@ from app.db.models import (CanvasAssignment, CanvasCourse, Course, GradeCategory
 
 
 class NeedInfo(Exception):
-    """The calculation needs information sudoAI doesn't have (asked of the user, never assumed)."""
+    """The calculation needs information proto_1 doesn't have (asked of the user, never assumed)."""
 
 
 # ---------- import & categorisation ----------

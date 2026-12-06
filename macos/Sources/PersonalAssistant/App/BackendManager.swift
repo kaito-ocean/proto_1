@@ -87,19 +87,19 @@ final class BackendManager {
         p.arguments = launch.baseArguments
         p.currentDirectoryURL = launch.workingDirectory
         var env = ProcessInfo.processInfo.environment
-        env["SUDOAI_PORT"] = String(port)
-        env["SUDOAI_HOST"] = "127.0.0.1"
-        env["SUDOAI_AUTH_TOKEN"] = token
-        env["SUDOAI_DATA_DIR"] = launch.dataDir.path
-        env["SUDOAI_PARENT_PID"] = String(getpid())
-        env["SUDOAI_DEV"] = launch.isDevelopment ? "1" : "0"
+        env["PROTO_1_PORT"] = String(port)
+        env["PROTO_1_HOST"] = "127.0.0.1"
+        env["PROTO_1_AUTH_TOKEN"] = token
+        env["PROTO_1_DATA_DIR"] = launch.dataDir.path
+        env["PROTO_1_PARENT_PID"] = String(getpid())
+        env["PROTO_1_DEV"] = launch.isDevelopment ? "1" : "0"
         env["PYTHONUNBUFFERED"] = "1"
         // This app, run with --render-openui, draws Telegram pictures of interactive replies (see Main.swift).
-        if let exe = Bundle.main.executablePath { env["SUDOAI_RENDERER"] = exe }
+        if let exe = Bundle.main.executablePath { env["PROTO_1_RENDERER"] = exe }
         // The React web app (web/, OpenUI) bundled with the app; in development the backend finds web/dist itself.
         let web = Bundle.main.resourceURL?.appending(path: "web")
         if let web, FileManager.default.fileExists(atPath: web.appending(path: "index.html").path) {
-            env["SUDOAI_WEB_DIR"] = web.path
+            env["PROTO_1_WEB_DIR"] = web.path
         }
         env.merge(launch.extraEnvironment) { _, new in new }
         p.environment = env
@@ -145,7 +145,7 @@ final class BackendManager {
         p.terminate()
         var hint = ""
         if launch.isDevelopment && launch.workingDirectory?.path.contains("/Desktop/") == true {
-            hint = "\n\nIf macOS asked whether sudoAI may access your Desktop folder, click Allow, then Try Again. "
+            hint = "\n\nIf macOS asked whether proto_1 may access your Desktop folder, click Allow, then Try Again. "
                 + "(Development builds read the project from the Desktop; each rebuild asks once.)"
         }
         throw LaunchError(message: "The backend didn't become ready in time.\(hint)\nDetails: \(outURL.path)")
@@ -225,14 +225,14 @@ final class BackendManager {
 
     // MARK: Helpers
 
-    /// True only if this is a sudoAI backend that accepts our token.
+    /// True only if this is a proto_1 backend that accepts our token.
     private static func isOurBackend(_ client: APIClient) async -> Bool {
         var req = URLRequest(url: client.baseURL.appending(path: "health"))
         req.timeoutInterval = 2
         guard let (data, resp) = try? await URLSession.shared.data(for: req),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let health = try? APIClient.decoder.decode(HealthResponse.self, from: data),
-              health.app == "sudoai" else { return false }
+              health.app == "proto_1" else { return false }
         var authed = client.request("GET", "/settings")
         authed.timeoutInterval = 2
         guard let (_, r2) = try? await URLSession.shared.data(for: authed) else { return false }
@@ -324,17 +324,17 @@ struct LaunchConfig: Sendable {
     let missingExecutableHelp: String
 
     var extraEnvironment: [String: String] {
-        isDevelopment ? ["SUDOAI_RELOAD": "1"] : [:]
+        isDevelopment ? ["PROTO_1_RELOAD": "1"] : [:]
     }
 
     static func current() -> LaunchConfig {
         let env = ProcessInfo.processInfo.environment
         #if DEBUG
-        let useBundled = env["SUDOAI_USE_BUNDLED"] == "1"
+        let useBundled = env["PROTO_1_USE_BUNDLED"] == "1"
         #else
         let useBundled = true
         #endif
-        if useBundled, let bundled = Bundle.main.resourceURL?.appending(path: "backend/sudoai-backend"),
+        if useBundled, let bundled = Bundle.main.resourceURL?.appending(path: "backend/proto_1-backend"),
            FileManager.default.fileExists(atPath: bundled.path) || !isDebugBuild {
             return production(executable: bundled)
         }
@@ -355,7 +355,7 @@ struct LaunchConfig: Sendable {
         return LaunchConfig(
             isDevelopment: false, executable: executable, baseArguments: [], workingDirectory: nil,
             dataDir: support.appending(path: "sudoAI"),
-            missingExecutableHelp: "The app's bundled backend is missing. Please reinstall sudoAI.")
+            missingExecutableHelp: "The app's bundled backend is missing. Please reinstall proto_1.")
     }
 
     /// Debug: run the backend from the repo with uv and hot reload; data in backend/data.
@@ -363,7 +363,7 @@ struct LaunchConfig: Sendable {
         // This source file lives at <repo>/macos/Sources/PersonalAssistant/App/BackendManager.swift
         let repo = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let backend = env["SUDOAI_BACKEND_DIR"].map { URL(filePath: $0) } ?? repo.appending(path: "backend")
+        let backend = env["PROTO_1_BACKEND_DIR"].map { URL(filePath: $0) } ?? repo.appending(path: "backend")
         // Run the project's virtualenv Python directly (not via `uv run`), so the process we
         // start *is* the server: signals reach it directly and nothing in between can be orphaned.
         let python = backend.appending(path: ".venv/bin/python")

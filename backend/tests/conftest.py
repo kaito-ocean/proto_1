@@ -68,7 +68,7 @@ class FakeLLM:
 
 @pytest.fixture
 def client(tmp_path):
-    cfg = Config(SUDOAI_DATA_DIR=tmp_path, SUDOAI_AUTH_TOKEN=TOKEN, OLLAMA_MODEL="qwen3.5:9b", SUDOAI_REMINDERS=False, _env_file=None)
+    cfg = Config(PROTO_1_DATA_DIR=tmp_path, PROTO_1_AUTH_TOKEN=TOKEN, OLLAMA_MODEL="qwen3.5:9b", PROTO_1_REMINDERS=False, _env_file=None)
     app = create_app(cfg)
     with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as c:
         app.state.llm = FakeLLM()

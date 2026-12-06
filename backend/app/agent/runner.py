@@ -83,7 +83,7 @@ def system_prompt(db: Session, task: AgentTask, s: agent_settings.AgentSettings,
     notes = journal.search_notes(db, task.objective, limit=5)
     folders = "; ".join(f"{f.path} ({f.mode})" for f in s.folders)
     parts = [
-        f"You are sudoAI's autonomous agent, working for {name} on their Mac. Now: {now:%A %B %-d, %Y %H:%M} ({tz}).",
+        f"You are proto_1's autonomous agent, working for {name} on their Mac. Now: {now:%A %B %-d, %Y %H:%M} ({tz}).",
         "How you work: think about the objective, follow your plan one step at a time using tools, look at each "
         "result, adjust the plan if needed (update_plan), and call finish when done. Use only the tools you need.",
         "Honesty: never invent results, sources, links or actions. Report only what tool results actually showed. "

@@ -19,7 +19,7 @@ function call(route: string, name: string) {
 /** Query()/Mutation() in an AI dashboard run these: each calls the backend's data tool of the same name. */
 export const toolProvider: Tools = Object.fromEntries(tools.map((t) => [t.name, call("data", t.name)]));
 
-/** sudoAI's own pages also get edit and delete (never handed to AI dashboards). */
+/** proto_1's own pages also get edit and delete (never handed to AI dashboards). */
 export const pageToolProvider: Tools = {
   ...toolProvider,
   update_goal: call("page-actions", "update_goal"),

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Acceptance tests for the packaged app (run after scripts/install_app.sh).
-# Drives /Applications/sudoAI.app like a user would and checks the backend behind it.
+# Drives /Applications/proto_1.app like a user would and checks the backend behind it.
 # Creates one test task and test chats, and deletes them again at the end.
 set -uo pipefail
-APP="${1:-/Applications/sudoAI.app}"
+APP="${1:-/Applications/proto_1.app}"
 DATA="$HOME/Library/Application Support/sudoAI"
 LOCK="$DATA/backend.lock.json"
 PASS=0; FAIL=0
@@ -13,8 +13,8 @@ check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 lock() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['$1'])" "$LOCK" 2>/dev/null; }
 api()  { curl -s -m 300 -H "Authorization: Bearer $(lock token)" -H 'content-type: application/json' \
               -X "$1" "127.0.0.1:$(lock port)/api$2" ${3:+-d "$3"}; }
-backend_procs() { pgrep -f "sudoAI.app/Contents/Resources/backend/sudoai-backend" | wc -l | tr -d ' '; }
-app_procs() { pgrep -f "sudoAI.app/Contents/MacOS/sudoAI" | wc -l | tr -d ' '; }
+backend_procs() { pgrep -f "proto_1.app/Contents/Resources/backend/proto_1-backend" | wc -l | tr -d ' '; }
+app_procs() { pgrep -f "proto_1.app/Contents/MacOS/proto_1" | wc -l | tr -d ' '; }
 wait_ready() {
   for _ in $(seq 1 120); do
     [[ -f "$LOCK" ]] && curl -sf -m 2 "127.0.0.1:$(lock port)/health" >/dev/null && \
@@ -40,7 +40,7 @@ echo "1/2/8/9. Launch from $(dirname "$APP") without starting Python; backend st
 pgrep -fl "uvicorn|run_backend" >/dev/null && echo "  (note: a development backend is running too)"
 open "$APP"
 check "backend became ready" "wait_ready"
-check "health reports sudoAI" "curl -s 127.0.0.1:$(lock port)/health | grep -q '\"app\":\"sudoai\"'"
+check "health reports proto_1" "curl -s 127.0.0.1:$(lock port)/health | grep -q '\"app\":\"proto_1\"'"
 check "backend is the bundled executable inside the app (no system Python)" "[[ $(backend_procs) == 1 ]]"
 check "data stored in Application Support" "[[ -f '$DATA/sudoai.db' ]]"
 check "lock file is private (0600)" "[[ $(stat -f %Lp "$LOCK") == 600 ]]"
@@ -89,7 +89,7 @@ api PATCH /settings/ai "{\"ollama_url\":\"$ORIG\"}" >/dev/null
 check "status recovers after restoring the URL" "api GET /ai/status | grep -q '\"reachable\":true'"
 
 echo "7b. App crash: backend exits by itself"
-APID=$(pgrep -f "sudoAI.app/Contents/MacOS/sudoAI" | head -1)
+APID=$(pgrep -f "proto_1.app/Contents/MacOS/proto_1" | head -1)
 api DELETE "/tasks/$TASK" >/dev/null; api DELETE "/conversations/$CONV" >/dev/null   # clean up first
 kill -9 "$APID"
 for _ in $(seq 1 40); do [[ $(backend_procs) == 0 ]] && break; sleep 0.25; done

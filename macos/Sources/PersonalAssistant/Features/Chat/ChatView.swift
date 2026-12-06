@@ -61,7 +61,7 @@ final class ChatModel {
             conversations = try await api.get("/conversations")
             conversationsLoaded = true
         } catch {
-            fail("Couldn’t load your chats. Check that sudoAI’s backend is running, then try again.", error) {
+            fail("Couldn’t load your chats. Check that proto_1’s backend is running, then try again.", error) {
                 [weak self] in Task { await self?.loadConversations() }
             }
         }
@@ -194,7 +194,7 @@ final class ChatModel {
     private func finishStreaming() {
         if !streamingText.isEmpty {
             messages.append(DisplayMessage(id: UUID().uuidString, role: "assistant", content: streamingText, turn: streamingTurn))
-            AccessibilityNotification.Announcement("sudoAI replied").post()  // VoiceOver: the reply is complete
+            AccessibilityNotification.Announcement("proto_1 replied").post()  // VoiceOver: the reply is complete
         }
         streamingText = ""
         isStreaming = false
@@ -506,7 +506,7 @@ private struct ChatPane: View {
 
     private var inputRow: some View {
         HStack(alignment: .bottom, spacing: Space.sm) {
-            TextField("Message sudoAI…", text: $draft, axis: .vertical)
+            TextField("Message proto_1…", text: $draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .lineLimit(1...8)
                 .focused($inputFocused)
@@ -556,7 +556,7 @@ private struct AssistantAvatar: View {
             .background(LinearGradient(colors: [Theme.accent, Theme.ai], startPoint: .topLeading, endPoint: .bottomTrailing),
                         in: Circle())
             .accessibilityElement()
-            .accessibilityLabel("sudoAI")  // VoiceOver says who wrote the reply that follows
+            .accessibilityLabel("proto_1")  // VoiceOver says who wrote the reply that follows
     }
 }
 

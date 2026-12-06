@@ -2,11 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>sudoAI</string>
-    <key>CFBundleDisplayName</key><string>sudoAI</string>
+    <key>CFBundleName</key><string>proto_1</string>
+    <key>CFBundleDisplayName</key><string>proto_1</string>
     <!-- Kept from the first version so settings, Keychain access and data carry over. -->
     <key>CFBundleIdentifier</key><string>local.sudoai.PersonalAssistant</string>
-    <key>CFBundleExecutable</key><string>sudoAI</string>
+    <key>CFBundleExecutable</key><string>proto_1</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
@@ -16,8 +16,8 @@
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <!-- Weather for where you are. Asked once; you can turn it off in Settings → Weather. -->
-    <key>NSLocationUsageDescription</key><string>sudoAI uses your approximate location to show the weather where you are. It's rounded to about 1 km and only sent to the weather service.</string>
-    <key>NSLocationWhenInUseUsageDescription</key><string>sudoAI uses your approximate location to show the weather where you are. It's rounded to about 1 km and only sent to the weather service.</string>
+    <key>NSLocationUsageDescription</key><string>proto_1 uses your approximate location to show the weather where you are. It's rounded to about 1 km and only sent to the weather service.</string>
+    <key>NSLocationWhenInUseUsageDescription</key><string>proto_1 uses your approximate location to show the weather where you are. It's rounded to about 1 km and only sent to the weather service.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <!-- The backend and Ollama are plain http on this Mac only -->

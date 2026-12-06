@@ -17,7 +17,7 @@ import { Dashboards } from "./Dashboards";
 import { PAGES } from "./pages/programs";
 import { darkTheme, lightTheme } from "./lib/theme";
 
-// Created once. The backend streams OpenAI-style chunks; threads are sudoAI's own conversations.
+// Created once. The backend streams OpenAI-style chunks; threads are proto_1's own conversations.
 const llm = fetchLLM({
   url: "/api/openui-web/chat",
   streamAdapter: openAIAdapter(),
@@ -63,7 +63,7 @@ export default function App() {
     return (
       <div className="app">
         <div className="chat">
-          <AgentInterface llm={llm} storage={storage} componentLibrary={library} agentName="sudoAI" starters={starters} theme={theme} onAction={onAction}>
+          <AgentInterface llm={llm} storage={storage} componentLibrary={library} agentName="proto_1" starters={starters} theme={theme} onAction={onAction}>
             <AgentInterface.Welcome
               title="What can I show you?"
               description="Ask about your tasks, calendar, habits, goals or classes. Answers come as charts, cards and forms, made by the AI on your Mac."

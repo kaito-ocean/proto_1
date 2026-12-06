@@ -126,7 +126,7 @@ struct ClassesTab: View {
         } catch {
             self.error = loaded
                 ? "Couldn’t refresh your classes. Try again in a moment. (\(error.localizedDescription))"
-                : "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+                : "Check that proto_1’s backend is running, then try again. (\(error.localizedDescription))"
         }
     }
 }
@@ -199,7 +199,7 @@ struct AllAssignmentsTab: View {
         } catch {
             self.error = loaded
                 ? "Couldn’t refresh your assignments. Try again in a moment. (\(error.localizedDescription))"
-                : "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+                : "Check that proto_1’s backend is running, then try again. (\(error.localizedDescription))"
         }
     }
 }
@@ -382,7 +382,7 @@ struct ClassPage: View {
         } catch {
             self.error = loaded
                 ? "Couldn’t refresh this class’s assignments. Try again in a moment. (\(error.localizedDescription))"
-                : "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+                : "Check that proto_1’s backend is running, then try again. (\(error.localizedDescription))"
             retry = { Task { await load() } }
         }
     }

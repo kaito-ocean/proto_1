@@ -164,7 +164,7 @@ struct AIAssistantCard: View {
     private var helpText: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             Text("How the AI runs").font(.cardTitle)
-            Text("sudoAI’s AI runs in **Ollama**, a separate app on your Mac. **Start** opens it in the background and loads the model you picked; **Stop AI** quits it and frees the memory.")
+            Text("proto_1’s AI runs in **Ollama**, a separate app on your Mac. **Start** opens it in the background and loads the model you picked; **Stop AI** quits it and frees the memory.")
             Text("**Light** models answer faster and keep the Mac cooler. **Full** models are better at long or tricky questions.")
             Text("**Starting by hand:** open **Ollama** from Applications, or run `ollama serve` in Terminal, then press ↻.")
             Text("**Another model:** `ollama pull <name>` in Terminal; it appears here after a check.")

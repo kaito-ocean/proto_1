@@ -9,7 +9,7 @@ from typing import Protocol
 
 import httpx
 
-USER_AGENT = "sudoAI-personal-assistant (local app)"
+USER_AGENT = "proto_1-personal-assistant (local app)"
 
 
 class WeatherError(Exception):

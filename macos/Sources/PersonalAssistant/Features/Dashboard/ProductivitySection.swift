@@ -30,7 +30,7 @@ struct ProductivitySection: View {
                 Card {
                     if failed {
                         EmptyState(icon: "chart.bar.xaxis", title: "Couldn’t load your analytics",
-                                   message: "Check that sudoAI’s backend is running, then try again.",
+                                   message: "Check that proto_1’s backend is running, then try again.",
                                    actionTitle: "Try Again") { Task { await load() } }
                     } else {
                         LoadingState()

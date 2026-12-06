@@ -1,4 +1,4 @@
-# The sudoAI Agent
+# The proto_1 Agent
 
 The agent works on objectives in the background: it plans, uses tools one step at a time, looks at each result,
 adjusts, and finishes with a summary (plus a research note and a report for bigger tasks). Everything it does is
@@ -32,13 +32,13 @@ backend before every action.
 ## Setup checklist
 1. **Start the AI** on the Dashboard (Ollama). The agent never starts Ollama itself; tasks pause with "the AI isn't
    available" while it's off and continue when you press Resume.
-2. **Settings → Agent:** check the mode (Assistant by default), permissions, folders (only `~/Documents/sudoAI
+2. **Settings → Agent:** check the mode (Assistant by default), permissions, folders (only `~/Documents/proto_1
    Agent` at first) and limits (8 pages, 15 tool calls, 10 minutes per task).
 3. **Optional keys** (stored in the Keychain, never shown to the AI): **Brave Search** for reliable web search,
    **YouTube Data API** for video search (step-by-step instructions are in Settings).
 4. **Optional:** add folders (read-only or read & write), approved scripts in **Settings → Programs**, commands,
    blocked websites, and your rules (personal rules, guidelines, research preferences, priorities, restrictions).
-5. **Optional, App control:** turn it on and allow sudoAI in System Settings → Privacy & Security → Accessibility.
+5. **Optional, App control:** turn it on and allow proto_1 in System Settings → Privacy & Security → Accessibility.
 6. **Telegram approvals** work once the Telegram bot is connected (Settings → Telegram).
 
 ## Permissions
@@ -66,7 +66,7 @@ backend before every action.
   allowed folders, minimal environment, timeout, capped output. Shells, interpreters, network tools and anything
   that deletes, escalates or changes the system can never be allow-listed.
 - App control can't touch Terminal, System Settings, Keychain Access, Script Editor, Automator, Shortcuts,
-  Activity Monitor, Disk Utility or sudoAI itself.
+  Activity Monitor, Disk Utility or proto_1 itself.
 - API keys stay in the Keychain; the backend holds them in memory and never puts them in prompts or logs.
 - Limits stop runaway loops; the third identical tool call is refused.
 
@@ -74,8 +74,8 @@ backend before every action.
 Schedules (Settings → Agent → Schedules) are stored in the database and survive restarts: discovery research
 (every 2 hours by default, outside quiet hours, with the Light model), the discovery digest, a weekly report on
 Sunday, a morning deadline and conflict check, an evening habit check, and your own monitoring topics.
-They run inside the backend, which keeps running while sudoAI is open or in the menu bar. **macOS doesn't run
-anything while the Mac is asleep or sudoAI is quit**, so those runs are delayed (a missed run happens once
+They run inside the backend, which keeps running while proto_1 is open or in the menu bar. **macOS doesn't run
+anything while the Mac is asleep or proto_1 is quit**, so those runs are delayed (a missed run happens once
 afterwards), not guaranteed. Discovery waits if the AI is off or another task is running.
 
 ## Limitations
@@ -84,5 +84,5 @@ afterwards), not guaranteed. Discovery waits if the AI is off or another task is
 - DuckDuckGo sometimes shows a bot check to automated searches; the agent never tries to get around it and falls
   back to Brave Search (with a key) or Wikipedia, which covers less of the web.
 - Pages that need JavaScript or a login can't be read. PDFs are read up to 30 pages.
-- Background work stops while the Mac sleeps or sudoAI is quit.
+- Background work stops while the Mac sleeps or proto_1 is quit.
 - App control is basic (open apps, type, press keys, click menu items) and depends on Accessibility access.

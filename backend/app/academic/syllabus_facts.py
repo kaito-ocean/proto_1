@@ -8,7 +8,7 @@
 - Nothing extracted is treated as verified until you confirm or correct it. Re-extraction never touches facts you
   verified or wrote yourself.
 - Dates in a syllabus ("Oct 15") get a year from the course's term; a syllabus date that differs from Canvas is
-  reported as a conflict with both sources. sudoAI never picks one for you.
+  reported as a conflict with both sources. proto_1 never picks one for you.
 """
 
 from __future__ import annotations
@@ -361,7 +361,7 @@ def conflicts(db: Session) -> list[dict]:
             out.append({"course": name, "item": f.label, "syllabus_says": f.date, "syllabus_source": f.source,
                         "syllabus_words": f.excerpt,
                         "elsewhere": [{"title": t, "date": d, "source": s} for t, d, s in mismatches],
-                        "note": "These disagree. Check with your instructor or Canvas announcements; sudoAI doesn't "
+                        "note": "These disagree. Check with your instructor or Canvas announcements; proto_1 doesn't "
                                 "pick one. Correct the syllabus fact if it's outdated."})
     return out
 

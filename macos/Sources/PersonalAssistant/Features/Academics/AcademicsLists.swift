@@ -126,7 +126,7 @@ struct MaterialsList: View {
         .task(id: "\(courseId ?? -1)|\(events.dataVersion)") { await load(); await pollWhileProcessing() }
         .sheet(item: $opening) { DocumentViewer(document: $0) }
         .confirmDelete($deleting, title: { "Delete “\($0.title)”?" },
-                       message: "The file and its search index are removed from sudoAI.") { d in Task { await delete(d) } }
+                       message: "The file and its search index are removed from proto_1.") { d in Task { await delete(d) } }
     }
 
     private func row(_ d: AcadDocument) -> some View {
@@ -176,7 +176,7 @@ struct MaterialsList: View {
         } catch {
             self.error = loaded
                 ? "Couldn’t refresh your materials. Try again in a moment. (\(error.localizedDescription))"
-                : "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+                : "Check that proto_1’s backend is running, then try again. (\(error.localizedDescription))"
             retry = { Task { await load() } }
         }
     }
@@ -328,7 +328,7 @@ struct LecturesList: View {
         } catch {
             self.error = loaded
                 ? "Couldn’t refresh your lectures. Try again in a moment. (\(error.localizedDescription))"
-                : "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+                : "Check that proto_1’s backend is running, then try again. (\(error.localizedDescription))"
             retry = { Task { await load() } }
         }
     }
@@ -486,7 +486,7 @@ struct LectureDetail: View {
     private func loadAudio() async {
         guard lecture.hasAudio != false, let api else { return }
         guard let data = try? await api.data("/academic/lectures/\(lecture.id)/audio") else { audioFailed = true; return }
-        let dir = FileManager.default.temporaryDirectory.appending(path: "sudoAI-lectures", directoryHint: .isDirectory)
+        let dir = FileManager.default.temporaryDirectory.appending(path: "proto_1-lectures", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appending(path: "lecture-\(lecture.id).m4a")
         guard (try? data.write(to: url, options: .atomic)) != nil else { audioFailed = true; return }
@@ -622,7 +622,7 @@ struct ClassNotesList: View {
         } catch {
             self.error = loaded
                 ? "Couldn’t refresh the notes for this class. Try again in a moment. (\(error.localizedDescription))"
-                : "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+                : "Check that proto_1’s backend is running, then try again. (\(error.localizedDescription))"
             retry = { Task { await load() } }
         }
     }
@@ -756,7 +756,7 @@ struct GradeHistoryCard: View {
         } catch is CancellationError {
         } catch {
             self.error = data == nil
-                ? "Check that sudoAI’s backend is running, then try again. (\(error.localizedDescription))"
+                ? "Check that proto_1’s backend is running, then try again. (\(error.localizedDescription))"
                 : "Couldn’t refresh your grade history. Try again in a moment. (\(error.localizedDescription))"
         }
     }

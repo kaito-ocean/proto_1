@@ -33,7 +33,7 @@ import httpx
 log = logging.getLogger(__name__)
 
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
-API_UA = "sudoAI-agent/3.3 (personal desktop research assistant; httpx)"  # honest name for official APIs
+API_UA = "proto_1-agent/3.3 (personal desktop research assistant; httpx)"  # honest name for official APIs
 MAX_BYTES = 4 * 1024 * 1024
 MAX_TEXT = 12_000          # characters of a page kept for the model
 TIMEOUT = 20.0

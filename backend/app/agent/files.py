@@ -35,8 +35,8 @@ def ensure_workspace() -> None:
         workspace().mkdir(parents=True, exist_ok=True)
         readme = workspace() / "README.txt"
         if not readme.exists():
-            readme.write_text("sudoAI's agent workspace. The agent can create and edit files here.\n"
-                              "Add other folders in sudoAI Settings → Agent → Folders.\n")
+            readme.write_text("proto_1's agent workspace. The agent can create and edit files here.\n"
+                              "Add other folders in proto_1 Settings → Agent → Folders.\n")
     except OSError:
         pass
 

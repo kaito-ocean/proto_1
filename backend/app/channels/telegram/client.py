@@ -96,7 +96,7 @@ class TelegramClient:
             data["reply_parameters"] = json.dumps({"message_id": reply_to, "allow_sending_without_reply": True})
         for attempt in range(2):
             try:
-                r = await self._http.post("/sendPhoto", data=data, files={"photo": ("sudoai.png", png, "image/png")})
+                r = await self._http.post("/sendPhoto", data=data, files={"photo": ("proto_1.png", png, "image/png")})
                 body = r.json()
             except (httpx.TransportError, ValueError):
                 if attempt == 1:

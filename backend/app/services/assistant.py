@@ -1,4 +1,4 @@
-"""The background assistant: works through the day while sudoAI is open.
+"""The background assistant: works through the day while proto_1 is open.
 
 Every minute `tick()` decides, with plain rules, whether anything is due:
 - Morning and evening briefings at the times set in Settings → Daily Assistant (written by the local model from

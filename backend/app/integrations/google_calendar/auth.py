@@ -150,7 +150,7 @@ class GoogleAuth:
     async def finish(self, state: str, code: str | None, error: str | None) -> None:
         flow = self._flows.pop(state, None)
         if flow is None or time.time() - flow.created > FLOW_TTL:
-            raise GoogleAuthError("This sign-in link has expired or was already used. Start again from sudoAI.")
+            raise GoogleAuthError("This sign-in link has expired or was already used. Start again from proto_1.")
         if error:
             raise GoogleAuthError("Access wasn't granted." if error == "access_denied" else f"Google reported: {error}")
         if not code or self.client is None:
