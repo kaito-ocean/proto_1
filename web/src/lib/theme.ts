@@ -5,15 +5,18 @@ import { createTheme } from "@openuidev/react-ui";
 
 /** The data palette, in the app's order: blue, teal, green, amber, orange, red, purple, pink, indigo, lime. */
 const palette = ["#3478F6", "#00A6A6", "#34A853", "#F5B800", "#FF7A24", "#F04452", "#A855F7", "#EC4899", "#6366F1", "#84CC16"];
+// OpenUI hands out chart colours from the middle of the list outwards (one series gets item 5). Rotate the list so
+// that middle item is blue: a single series is blue like the Mac charts, and more series spread over the palette.
+const chartPalette = [...palette.slice(5), ...palette.slice(0, 5)];
 const charts = {
-  defaultChartPalette: palette,
-  barChartPalette: palette,
-  lineChartPalette: palette,
-  areaChartPalette: palette,
-  pieChartPalette: palette,
-  radarChartPalette: palette,
-  radialChartPalette: palette,
-  horizontalBarChartPalette: palette,
+  defaultChartPalette: chartPalette,
+  barChartPalette: chartPalette,
+  lineChartPalette: chartPalette,
+  areaChartPalette: chartPalette,
+  pieChartPalette: chartPalette,
+  radarChartPalette: chartPalette,
+  radialChartPalette: chartPalette,
+  horizontalBarChartPalette: chartPalette,
 };
 
 const font = '-apple-system, BlinkMacSystemFont, system-ui, sans-serif';
@@ -24,7 +27,7 @@ export const darkTheme = createTheme({
   ...charts,
   // Surfaces: window background, cards, raised and sunken areas
   background: "#1E222A",
-  foreground: "#23282F",
+  foreground: "#232831",
   popoverBackground: "#2E343E",
   sunkLight: "#1A1D24",
   sunk: "#1A1D24",

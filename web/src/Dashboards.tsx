@@ -99,32 +99,47 @@ export function Dashboards() {
       <div className="page">
         <div className="toolbar">
           <button className="ghost" onClick={() => setOpen(null)}>‹ All dashboards</button>
-          <h1>{open.title}</h1>
-          <button className="ghost danger-text" onClick={remove}>Delete</button>
         </div>
+        <header className="page-head">
+          <div>
+            <h1>{open.title}</h1>
+            <p>Made by the AI on your Mac. Shows your latest data every time it opens.</p>
+          </div>
+          <button className="danger-text" onClick={remove}>Delete</button>
+        </header>
         {error && <p className="error" role="alert">{error}</p>}
         <OpenUIPage key={open.id + open.updated_at} program={open.program} />
-        <form className="ask" onSubmit={(e) => { e.preventDefault(); void edit(); }}>
-          <input value={change} onChange={(e) => setChange(e.target.value)} placeholder="Change it, e.g. “add a chart of my goals”" aria-label="Change this dashboard" disabled={busy !== ""} />
-          <button className="primary" disabled={busy !== "" || change.trim().length < 3}>{busy === "edit" ? "Changing… (about a minute)" : "Change"}</button>
-        </form>
+        <section className="panel">
+          <h2>Change this dashboard</h2>
+          <form className="ask" onSubmit={(e) => { e.preventDefault(); void edit(); }}>
+            <input value={change} onChange={(e) => setChange(e.target.value)} placeholder="e.g. “add a chart of my goals”" aria-label="Change this dashboard" disabled={busy !== ""} />
+            <button className="primary" disabled={busy !== "" || change.trim().length < 3}>{busy === "edit" ? "Changing… (about a minute)" : "Change"}</button>
+          </form>
+        </section>
       </div>
     );
   }
 
   return (
     <div className="page">
-      <div className="toolbar"><h1>AI Dashboards</h1></div>
-      <p className="muted">Describe a dashboard. The AI on your Mac builds it once; after that it shows your latest data every time you open it.</p>
-      <form className="ask" onSubmit={(e) => { e.preventDefault(); void create(request); }}>
-        <input value={request} onChange={(e) => setRequest(e.target.value)} placeholder="What should it show?" aria-label="Describe a new dashboard" disabled={busy !== ""} />
-        <button className="primary" disabled={busy !== "" || request.trim().length < 3}>{busy === "create" ? "Building… (a minute or two)" : "Build"}</button>
-      </form>
-      <div className="ideas">
-        {IDEAS.map((idea) => (
-          <button key={idea} className="chip" disabled={busy !== ""} onClick={() => { setRequest(idea); void create(idea); }}>{idea}</button>
-        ))}
-      </div>
+      <header className="page-head">
+        <div>
+          <h1>AI Dashboards</h1>
+          <p>Describe a dashboard. The AI on your Mac builds it once; after that it shows your latest data every time you open it.</p>
+        </div>
+      </header>
+      <section className="panel">
+        <h2>New dashboard</h2>
+        <form className="ask" onSubmit={(e) => { e.preventDefault(); void create(request); }}>
+          <input value={request} onChange={(e) => setRequest(e.target.value)} placeholder="What should it show?" aria-label="Describe a new dashboard" disabled={busy !== ""} />
+          <button className="primary" disabled={busy !== "" || request.trim().length < 3}>{busy === "create" ? "Building… (a minute or two)" : "Build"}</button>
+        </form>
+        <div className="ideas">
+          {IDEAS.map((idea) => (
+            <button key={idea} className="chip" disabled={busy !== ""} onClick={() => { setRequest(idea); void create(idea); }}>{idea}</button>
+          ))}
+        </div>
+      </section>
       {error && <p className="error" role="alert">{error}</p>}
       <ul className="cards">
         <li>
@@ -133,23 +148,17 @@ export function Dashboards() {
             <span className="muted">Built in: today, habits and this week</span>
           </button>
         </li>
+        {(list ?? []).map((d) => (
+          <li key={d.id}>
+            <button className="card-button" onClick={() => void show(d.id)}>
+              <strong>{d.title}</strong>
+              <span className="muted">Updated {new Date(/[Z+]/.test(d.updated_at.slice(19)) ? d.updated_at : d.updated_at + "Z").toLocaleDateString()}</span>
+            </button>
+          </li>
+        ))}
       </ul>
-      {list === null ? (
-        <p className="muted">Loading…</p>
-      ) : list.length === 0 ? (
-        <p className="muted">No dashboards yet. Pick an idea above or describe your own.</p>
-      ) : (
-        <ul className="cards">
-          {list.map((d) => (
-            <li key={d.id}>
-              <button className="card-button" onClick={() => void show(d.id)}>
-                <strong>{d.title}</strong>
-                <span className="muted">Updated {new Date(/[Z+]/.test(d.updated_at.slice(19)) ? d.updated_at : d.updated_at + "Z").toLocaleDateString()}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {list === null && <p className="muted">Loading…</p>}
+      {list?.length === 0 && <p className="muted">No dashboards of your own yet. Pick an idea above or describe one.</p>}
     </div>
   );
 }
