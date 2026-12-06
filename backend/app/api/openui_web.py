@@ -265,6 +265,17 @@ def page_action(name: str, args: dict | None = None, db: Session = Depends(get_d
         raise HTTPException(404 if isinstance(e, NotFound) else 422, str(e))
 
 
+@router.post("/page-reads/{name}")
+async def page_read(name: str, request: Request, args: dict | None = None, db: Session = Depends(get_db)):
+    """Reads for sudoAI's own pages that need more than the data tools (the OpenUI copy of the Dashboard)."""
+    from app.services.openui import home
+    if name in home.ASYNC_READS:
+        return await home.ASYNC_READS[name](request, db, args or {})
+    if name in home.READS:
+        return home.READS[name](db, args or {})
+    raise HTTPException(404, f"Unknown page read “{name}”.")
+
+
 # ---------- AI dashboards (written once by the model, live data after that) ----------
 
 class DashboardCreate(BaseModel):

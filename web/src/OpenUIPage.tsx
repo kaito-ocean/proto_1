@@ -3,8 +3,18 @@ import type { ActionEvent, OpenUIError } from "@openuidev/react-lang";
 import { library } from "./lib/openui";
 import { pageToolProvider, toolProvider } from "./lib/data";
 
+type MacBridge = { webkit?: { messageHandlers?: { sudoai?: { postMessage: (m: unknown) => void } } } };
+
 function onAction(event: ActionEvent) {
-  if (event.type === "open_url" && event.params?.url) window.open(String(event.params.url), "_blank", "noopener");
+  if (event.type !== "open_url" || !event.params?.url) return;
+  const url = String(event.params.url);
+  // sudoai://open/<page>: ask the Mac app to switch to one of its own pages (Calendar, To-Do List…).
+  const page = url.match(/^sudoai:\/\/open\/([a-z]+)$/)?.[1];
+  if (page) {
+    (window as unknown as MacBridge).webkit?.messageHandlers?.sudoai?.postMessage({ open: page });
+    return;
+  }
+  window.open(url, "_blank", "noopener");
 }
 
 function logErrors(errors: OpenUIError[]) {

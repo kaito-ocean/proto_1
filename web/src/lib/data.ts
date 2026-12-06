@@ -24,4 +24,7 @@ export const pageToolProvider: Tools = {
   ...toolProvider,
   update_goal: call("page-actions", "update_goal"),
   delete_goal: call("page-actions", "delete_goal"),
+  start_task: call("page-actions", "start_task"),
+  home: call("page-reads", "home"),
+  home_productivity: call("page-reads", "home_productivity"),
 };

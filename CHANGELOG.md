@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — Dashboard (OpenUI)
+- **Dashboard (OpenUI), new under Today:** the Dashboard rebuilt with OpenUI, beside the original (which is
+  unchanged). Same layout and the same numbers: greeting and actions, four key numbers, today's priorities with
+  Start/Done, insights, today's calendar, weather, Agent activity, habits (tick off), goals, "Your productivity" for
+  7/30/90 days, and the AI/Telegram status. Its buttons open the app's other pages.
+- Web pages and chat now use the native Dashboard's sizes, cards and colours; primary buttons are blue.
+
 ## Unreleased — OpenUI web app, phases 2–3: AI Dashboards and Goals
 - **AI Dashboards (new, under Today):** describe a dashboard ("my week: tasks done per day and today's tasks with
   Done buttons") and the AI on your Mac builds it once, in a minute or two. After that it opens instantly and always

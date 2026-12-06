@@ -474,3 +474,32 @@ body {
     transition: none;
   }
 }
+
+/* Primary buttons in the app's accent (OpenUI's primary uses a neutral fill), like .primaryAction() on the Mac. */
+.page-body .openui-button-base-primary:not(:disabled) {
+  background: var(--openui-interactive-accent-default);
+  border-color: transparent;
+  color: var(--openui-text-accent-primary, white);
+  font-weight: 600;
+}
+
+.page-body .openui-button-base-primary:not(:disabled):hover {
+  background: var(--openui-interactive-accent-hover, var(--openui-interactive-accent-default));
+}
+
+/* Card titles: a plain secondary icon before the title, like the native Card (no tinted box). */
+.page-body .openui-card .openui-icon-tag--neutral {
+  background: transparent;
+  color: var(--openui-text-neutral-secondary);
+  width: auto;
+  height: auto;
+}
+
+/* Donut charts at the native size (about 140–180 px), not the full card width. */
+.page-body .openui-chart-with-stacked-legend__chart,
+.page-body .openui-pie-chart-container,
+.page-body .openui-pie-chart-svg-wrapper {
+  width: 180px !important;
+  height: 180px !important;
+  max-width: 180px;
+}
