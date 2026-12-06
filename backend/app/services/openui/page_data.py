@@ -300,8 +300,8 @@ PAGE_ACTIONS: dict[str, Callable[[Session, dict], dict]] = {"update_goal": updat
 
 
 def _home_actions() -> dict:
-    from app.services.openui import home
-    return home.ACTIONS
+    from app.services.openui import dashboard3, home
+    return {**home.ACTIONS, **dashboard3.ACTIONS}
 
 
 PAGE_ACTIONS.update(_home_actions())

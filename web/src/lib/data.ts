@@ -27,4 +27,10 @@ export const pageToolProvider: Tools = {
   start_task: call("page-actions", "start_task"),
   home: call("page-reads", "home"),
   home_productivity: call("page-reads", "home_productivity"),
+  d3_overview: call("page-reads", "d3_overview"),
+  d3_weather: call("page-reads", "d3_weather"),
+  d3_analytics: call("page-reads", "d3_analytics"),
+  d3_task: call("page-actions", "d3_task"),
+  d3_notification_read: call("page-actions", "d3_notification_read"),
+  d3_refresh_insights: call("page-actions", "d3_refresh_insights"),
 };

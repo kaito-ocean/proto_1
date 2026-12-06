@@ -12,6 +12,7 @@ import logging
 import time
 import uuid
 
+from fastapi.concurrency import run_in_threadpool
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -251,15 +252,19 @@ def page_data(name: str, args: dict | None = None, db: Session = Depends(get_db)
 
 
 @router.post("/page-actions/{name}")
-def page_action(name: str, args: dict | None = None, db: Session = Depends(get_db)):
-    """Edits and deletes for sudoAI's own pages (never offered to AI dashboards)."""
+async def page_action(name: str, request: Request, args: dict | None = None, db: Session = Depends(get_db)):
+    """Edits, deletes and other actions for sudoAI's own pages (never offered to AI dashboards)."""
     from app.services.common import Invalid, NotFound
+    from app.services.openui import dashboard3
     from app.services.openui import page_data as data
     fn = data.PAGE_ACTIONS.get(name)
-    if fn is None:
+    afn = dashboard3.ASYNC_ACTIONS.get(name)
+    if fn is None and afn is None:
         raise HTTPException(404, f"Unknown page action “{name}”.")
     try:
-        return fn(db, args or {})
+        if afn is not None:
+            return await afn(request, db, args or {})
+        return await run_in_threadpool(fn, db, args or {})
     except (data.DataError, Invalid, NotFound, ValueError) as e:
         db.rollback()
         raise HTTPException(404 if isinstance(e, NotFound) else 422, str(e))
@@ -268,11 +273,13 @@ def page_action(name: str, args: dict | None = None, db: Session = Depends(get_d
 @router.post("/page-reads/{name}")
 async def page_read(name: str, request: Request, args: dict | None = None, db: Session = Depends(get_db)):
     """Reads for sudoAI's own pages that need more than the data tools (the OpenUI copy of the Dashboard)."""
-    from app.services.openui import home
-    if name in home.ASYNC_READS:
-        return await home.ASYNC_READS[name](request, db, args or {})
-    if name in home.READS:
-        return home.READS[name](db, args or {})
+    from app.services.openui import dashboard3, home
+    async_reads = {**home.ASYNC_READS, **dashboard3.ASYNC_READS}
+    reads = {**home.READS, **dashboard3.READS}
+    if name in async_reads:
+        return await async_reads[name](request, db, args or {})
+    if name in reads:
+        return await run_in_threadpool(reads[name], db, args or {})
     raise HTTPException(404, f"Unknown page read “{name}”.")
 
 
