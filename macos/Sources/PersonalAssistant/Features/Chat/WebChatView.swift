@@ -2,10 +2,13 @@ import AppKit
 import SwiftUI
 import WebKit
 
-/// The AI Assistant page: the React web app (web/, OpenUI) served by the backend at /app, in a web view.
-/// Replies are drawn by OpenUI as charts, cards and forms. The token is handed over in a script before the page
-/// loads (never in the URL); the web view keeps nothing on disk; links to other sites open in the default browser.
+/// A page of the React web app (web/, OpenUI) served by the backend at /app, in a web view: the AI Assistant chat
+/// by default, or another page (`page`: "goals", "dashboards"…, which the web app reads from the address's #).
+/// The token is handed over in a script before the page loads (never in the URL); the web view keeps nothing on
+/// disk; links to other sites open in the default browser.
 struct WebChatView: View {
+    var page: String? = nil
+    var title = "AI Assistant"
     @Environment(\.api) private var api
     @State private var phase: Phase = .loading
     @State private var reloadID = 0
@@ -15,13 +18,13 @@ struct WebChatView: View {
     var body: some View {
         if let api {
             ZStack {
-                WebAppView(api: api, path: "app/", reloadID: reloadID) { phase = $0 }
+                WebAppView(api: api, path: "app/", fragment: page.map { "/\($0)" }, reloadID: reloadID) { phase = $0 }
                     .opacity(phase == .ready ? 1 : 0)
                 switch phase {
                 case .loading:
-                    LoadingState(text: "Opening the chat…")
+                    LoadingState(text: page == nil ? "Opening the chat…" : "Opening \(title)…")
                 case .failed(let detail):
-                    EmptyState(icon: "exclamationmark.bubble", title: "Couldn’t open the chat",
+                    EmptyState(icon: "exclamationmark.bubble", title: page == nil ? "Couldn’t open the chat" : "Couldn’t open \(title)",
                                message: "Quit and reopen sudoAI. If it keeps happening, rebuild the app with "
                                    + "scripts/build_app.sh. (\(detail))",
                                actionTitle: "Try Again") { phase = .loading; reloadID += 1 }
@@ -29,7 +32,8 @@ struct WebChatView: View {
                     EmptyView()
                 }
             }
-            .navigationTitle("AI Assistant")
+            .navigationTitle(title)
+            .id(page)  // a different page gets its own web view
         } else {
             LoadingState(text: "Starting…")
         }
@@ -39,6 +43,7 @@ struct WebChatView: View {
 private struct WebAppView: NSViewRepresentable {
     let api: APIClient
     let path: String
+    var fragment: String? = nil
     let reloadID: Int
     let onPhase: (WebChatView.Phase) -> Void
 
@@ -55,7 +60,7 @@ private struct WebAppView: NSViewRepresentable {
         web.uiDelegate = context.coordinator
         web.setValue(false, forKey: "drawsBackground")  // no white flash before the page paints
         context.coordinator.reloadID = reloadID
-        web.load(URLRequest(url: api.baseURL.appending(path: path)))
+        web.load(URLRequest(url: url))
         return web
     }
 
@@ -63,8 +68,14 @@ private struct WebAppView: NSViewRepresentable {
         context.coordinator.onPhase = onPhase
         if context.coordinator.reloadID != reloadID {
             context.coordinator.reloadID = reloadID
-            web.load(URLRequest(url: api.baseURL.appending(path: path)))
+            web.load(URLRequest(url: url))
         }
+    }
+
+    private var url: URL {
+        var c = URLComponents(url: api.baseURL.appending(path: path), resolvingAgainstBaseURL: false)!
+        c.fragment = fragment
+        return c.url!
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {

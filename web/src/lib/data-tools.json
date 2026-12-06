@@ -1,0 +1,447 @@
+[
+  {
+    "name": "tasks_overview",
+    "description": "Task counts for today and this week.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "outputSchema": {
+      "example": {
+        "greeting": "Good morning",
+        "remaining_today": 4,
+        "overdue": 1,
+        "done_today": 2,
+        "week_done": 9,
+        "week_total": 15,
+        "open_total": 23,
+        "week_percent": 60
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "open_tasks",
+    "description": "Open tasks, soonest first. view: today | overdue | upcoming | all.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "type": "string",
+          "enum": [
+            "today",
+            "overdue",
+            "upcoming",
+            "all"
+          ]
+        },
+        "limit": {
+          "type": "number"
+        }
+      }
+    },
+    "outputSchema": {
+      "example": {
+        "view": "today",
+        "count": 2,
+        "tasks": [
+          {
+            "id": 12,
+            "title": "Essay draft",
+            "due": "Today 5:00 PM",
+            "priority": "high",
+            "project": "School",
+            "overdue": false
+          }
+        ]
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "tasks_done_by_day",
+    "description": "Tasks completed per day for the last N days (labels and counts, oldest first).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "days": {
+          "type": "number"
+        }
+      }
+    },
+    "outputSchema": {
+      "example": {
+        "labels": [
+          "Mon",
+          "Tue",
+          "Wed"
+        ],
+        "done": [
+          3,
+          0,
+          2
+        ],
+        "total": 5
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "habits_today",
+    "description": "Every active habit with today's tick, current streak and completion rates (percent).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "outputSchema": {
+      "example": {
+        "habits": [
+          {
+            "id": 3,
+            "name": "Read",
+            "done_today": true,
+            "frequency": "daily",
+            "streak": 5,
+            "streak_unit": "days",
+            "best_streak": 12,
+            "week_percent": 86,
+            "month_percent": 70
+          }
+        ],
+        "done": 1,
+        "total": 4,
+        "percent": 25,
+        "best_streak": 5
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "habit_rates",
+    "description": "Completion rate per habit, for a bar chart. days: 7 or 30.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "days": {
+          "type": "number"
+        }
+      }
+    },
+    "outputSchema": {
+      "example": {
+        "names": [
+          "Read",
+          "Gym"
+        ],
+        "percent": [
+          70,
+          40
+        ]
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "habit_daily",
+    "description": "Share of daily habits done on each of the last N days (percent, oldest first).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "days": {
+          "type": "number"
+        }
+      }
+    },
+    "outputSchema": {
+      "example": {
+        "labels": [
+          "Dec 1",
+          "Dec 2"
+        ],
+        "percent": [
+          50,
+          75
+        ]
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "goals",
+    "description": "Goals with progress in percent; active ones also as titles/percents lists for charts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "outputSchema": {
+      "example": {
+        "goals": [
+          {
+            "id": 2,
+            "title": "Run 5k",
+            "description": "",
+            "percent": 40,
+            "completed": false,
+            "target": "Mar 1, 2027",
+            "target_iso": "2027-03-01",
+            "days_left": 86
+          }
+        ],
+        "active": [],
+        "active_count": 1,
+        "completed_count": 0,
+        "titles": [
+          "Run 5k"
+        ],
+        "percents": [
+          40
+        ]
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "schedule",
+    "description": "Calendar items (events, classes) for today and the next days-1 days.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "days": {
+          "type": "number"
+        }
+      }
+    },
+    "outputSchema": {
+      "example": {
+        "items": [
+          {
+            "title": "Math class",
+            "kind": "class",
+            "location": "Room 4",
+            "when": "9:00–10:15 AM",
+            "day": "Today"
+          }
+        ],
+        "count": 1,
+        "busy_hours": 1.3
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "complete_task",
+    "description": "Mark a task done.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "outputSchema": {
+      "example": {
+        "ok": true,
+        "title": "Essay draft"
+      }
+    }
+  },
+  {
+    "name": "reopen_task",
+    "description": "Mark a done task as not done again.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "outputSchema": {
+      "example": {
+        "ok": true,
+        "title": "Essay draft"
+      }
+    }
+  },
+  {
+    "name": "add_task",
+    "description": "Add a task to the Inbox.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ]
+    },
+    "outputSchema": {
+      "example": {
+        "ok": true,
+        "id": 40,
+        "title": "Buy milk"
+      }
+    }
+  },
+  {
+    "name": "toggle_habit",
+    "description": "Tick a habit off for today, or untick it if it's already done.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "outputSchema": {
+      "example": {
+        "ok": true,
+        "name": "Read"
+      }
+    }
+  },
+  {
+    "name": "check_habit",
+    "description": "Tick a habit off for today.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "outputSchema": {
+      "example": {
+        "ok": true,
+        "name": "Read"
+      }
+    }
+  },
+  {
+    "name": "uncheck_habit",
+    "description": "Remove today's tick from a habit.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "outputSchema": {
+      "example": {
+        "ok": true,
+        "name": "Read"
+      }
+    }
+  },
+  {
+    "name": "set_goal_progress",
+    "description": "Set a goal's progress (0–100 percent; 100 completes it).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "number"
+        },
+        "percent": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "percent"
+      ]
+    },
+    "outputSchema": {
+      "example": {
+        "ok": true,
+        "title": "Run 5k",
+        "percent": 50
+      }
+    }
+  },
+  {
+    "name": "add_goal",
+    "description": "Add a goal, optionally with a target date (YYYY-MM-DD).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "target_date": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ]
+    },
+    "outputSchema": {
+      "example": {
+        "ok": true,
+        "id": 5,
+        "title": "Read 20 books"
+      }
+    }
+  },
+  {
+    "name": "add_habit",
+    "description": "Add a daily habit.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "outputSchema": {
+      "example": {
+        "ok": true,
+        "id": 7,
+        "name": "Stretch"
+      }
+    }
+  }
+]

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AgentInterface,
+  ThemeProvider,
   fetchLLM,
   openAIAdapter,
   openAIMessageFormat,
@@ -9,20 +10,12 @@ import {
 import type { ActionEvent } from "@openuidev/react-lang";
 import { library } from "./lib/openui";
 import { authHeaders } from "./lib/session";
+import { useSystemMode } from "./lib/useSystemMode";
 import { PendingActions } from "./PendingActions";
+import { OpenUIPage } from "./OpenUIPage";
+import { Dashboards } from "./Dashboards";
+import { PAGES } from "./pages/programs";
 import { darkTheme, lightTheme } from "./lib/theme";
-
-/** Follows the Mac's Light/Dark setting. */
-function useSystemMode(): "light" | "dark" {
-  const query = useMemo(() => window.matchMedia("(prefers-color-scheme: dark)"), []);
-  const [dark, setDark] = useState(query.matches);
-  useEffect(() => {
-    const onChange = (e: MediaQueryListEvent) => setDark(e.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, [query]);
-  return dark ? "dark" : "light";
-}
 
 // Created once. The backend streams OpenAI-style chunks; threads are sudoAI's own conversations.
 const llm = fetchLLM({
@@ -49,27 +42,53 @@ function onAction(event: ActionEvent) {
   if (event.type === "open_url" && event.params?.url) window.open(String(event.params.url), "_blank", "noopener");
 }
 
+/** The page comes from the address: /app/#/habits. The Mac app's sidebar picks it; no address means the chat. */
+function useRoute(): string {
+  const read = () => window.location.hash.replace(/^#\/?/, "").split(/[/?]/)[0] || "chat";
+  const [route, setRoute] = useState(read);
+  useEffect(() => {
+    const onChange = () => setRoute(read());
+    window.addEventListener("hashchange", onChange);
+    return () => window.removeEventListener("hashchange", onChange);
+  }, []);
+  return route;
+}
+
 export default function App() {
   const mode = useSystemMode();
-  return (
-    <div className="app">
-      <div className="chat">
-        <AgentInterface
-          llm={llm}
-          storage={storage}
-          componentLibrary={library}
-          agentName="sudoAI"
-          starters={starters}
-          theme={{ mode, lightTheme, darkTheme }}
-          onAction={onAction}
-        >
-          <AgentInterface.Welcome
-            title="What can I show you?"
-            description="Ask about your tasks, calendar, habits, goals or classes. Answers come as charts, cards and forms, made by the AI on your Mac."
-          />
-        </AgentInterface>
+  const route = useRoute();
+  const theme = { mode, lightTheme, darkTheme };
+
+  if (route === "chat") {
+    return (
+      <div className="app">
+        <div className="chat">
+          <AgentInterface llm={llm} storage={storage} componentLibrary={library} agentName="sudoAI" starters={starters} theme={theme} onAction={onAction}>
+            <AgentInterface.Welcome
+              title="What can I show you?"
+              description="Ask about your tasks, calendar, habits, goals or classes. Answers come as charts, cards and forms, made by the AI on your Mac."
+            />
+          </AgentInterface>
+        </div>
+        <PendingActions />
       </div>
-      <PendingActions />
-    </div>
+    );
+  }
+
+  const page = PAGES[route];
+  return (
+    <ThemeProvider {...theme}>
+      <div className="app scroll">
+        {route === "dashboards" ? (
+          <Dashboards />
+        ) : page ? (
+          <div className="page">
+            <OpenUIPage program={page.program} builtIn />
+          </div>
+        ) : (
+          <div className="page"><p className="error">This page doesn’t exist.</p></div>
+        )}
+      </div>
+    </ThemeProvider>
   );
 }

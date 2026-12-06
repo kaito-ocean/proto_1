@@ -14,7 +14,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -232,6 +232,119 @@ async def chat(data: ChatRequest, request: Request, db: Session = Depends(get_db
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ---------- live data for OpenUI pages and dashboards (Query / Mutation) ----------
+
+@router.post("/data/{name}")
+def page_data(name: str, args: dict | None = None, db: Session = Depends(get_db)):
+    """Runs one data tool for an OpenUI page. Reads, plus small reversible writes the user clicked; never deletes."""
+    from app.services.common import Invalid, NotFound
+    from app.services.openui import page_data as data
+    try:
+        return data.run(db, name, args or {})
+    except KeyError:
+        raise HTTPException(404, f"Unknown data tool “{name}”.")
+    except (data.DataError, Invalid, NotFound, ValueError) as e:
+        db.rollback()
+        raise HTTPException(422, str(e))
+
+
+@router.post("/page-actions/{name}")
+def page_action(name: str, args: dict | None = None, db: Session = Depends(get_db)):
+    """Edits and deletes for sudoAI's own pages (never offered to AI dashboards)."""
+    from app.services.common import Invalid, NotFound
+    from app.services.openui import page_data as data
+    fn = data.PAGE_ACTIONS.get(name)
+    if fn is None:
+        raise HTTPException(404, f"Unknown page action “{name}”.")
+    try:
+        return fn(db, args or {})
+    except (data.DataError, Invalid, NotFound, ValueError) as e:
+        db.rollback()
+        raise HTTPException(404 if isinstance(e, NotFound) else 422, str(e))
+
+
+# ---------- AI dashboards (written once by the model, live data after that) ----------
+
+class DashboardCreate(BaseModel):
+    title: str = Field(default="", max_length=120)
+    request: str = Field(min_length=3, max_length=2000)
+
+
+class DashboardEdit(BaseModel):
+    change: str = Field(min_length=3, max_length=2000)
+
+
+class DashboardRename(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+
+
+def _dash_opts(request: Request, db: Session) -> ModelOptions:
+    ai = settings_svc.get_ai(db, request.app.state.config)
+    return ModelOptions(model=ai.model, base_url=ai.ollama_url, temperature=min(ai.temperature, 0.4),
+                        max_tokens=max(ai.max_tokens, WEB_MAX_TOKENS), context_length=max(ai.context_length, 24576),
+                        think=False)
+
+
+def _dash_call(fn):
+    from app.services.llm.base import LLMError
+    from app.services.openui.dashboards import DashboardError
+    try:
+        return fn()
+    except DashboardError as e:
+        raise HTTPException(404 if "exist" in str(e) else 422, str(e))
+    except LLMError as e:
+        raise HTTPException(502, str(e))
+
+
+@router.get("/dashboards")
+def list_dashboards(db: Session = Depends(get_db)):
+    from app.services.openui import dashboards
+    return {"dashboards": dashboards.list_all(db)}
+
+
+@router.get("/dashboards/{did}")
+def get_dashboard(did: str, db: Session = Depends(get_db)):
+    from app.services.openui import dashboards
+    return _dash_call(lambda: dashboards.get(db, did))
+
+
+@router.post("/dashboards")
+async def create_dashboard(data: DashboardCreate, request: Request, db: Session = Depends(get_db)):
+    """The local model writes the dashboard (can take a minute or two)."""
+    from app.services.llm.base import LLMError
+    from app.services.openui import dashboards
+    try:
+        return await dashboards.create(db, request.app.state.llm, _dash_opts(request, db), data.title, data.request)
+    except dashboards.DashboardError as e:
+        raise HTTPException(422, str(e))
+    except LLMError as e:
+        raise HTTPException(502, str(e))
+
+
+@router.post("/dashboards/{did}/edit")
+async def edit_dashboard(did: str, data: DashboardEdit, request: Request, db: Session = Depends(get_db)):
+    from app.services.llm.base import LLMError
+    from app.services.openui import dashboards
+    try:
+        return await dashboards.edit(db, request.app.state.llm, _dash_opts(request, db), did, data.change)
+    except dashboards.DashboardError as e:
+        raise HTTPException(404 if "exist" in str(e) else 422, str(e))
+    except LLMError as e:
+        raise HTTPException(502, str(e))
+
+
+@router.patch("/dashboards/{did}")
+def rename_dashboard(did: str, data: DashboardRename, db: Session = Depends(get_db)):
+    from app.services.openui import dashboards
+    return _dash_call(lambda: dashboards.rename(db, did, data.title))
+
+
+@router.delete("/dashboards/{did}", status_code=204)
+def delete_dashboard(did: str, db: Session = Depends(get_db)):
+    from app.services.openui import dashboards
+    _dash_call(lambda: dashboards.delete(db, did))
 
 
 # ---------- changes waiting for the user's OK ----------

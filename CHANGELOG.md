@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — OpenUI web app, phases 2–3: AI Dashboards and Goals
+- **AI Dashboards (new, under Today):** describe a dashboard ("my week: tasks done per day and today's tasks with
+  Done buttons") and the AI on your Mac builds it once, in a minute or two. After that it opens instantly and always
+  shows your latest data, with no AI wait. Ask it to change, or delete it. A built-in **Overview** is always there.
+- Dashboards can tick off tasks and habits, set goal progress and add items, but never delete anything.
+- **Goals is now an OpenUI page:** progress (+10 %, Complete, Reopen), edit, delete (asks first), a progress chart
+  and a quick "New goal" form. Everything updates on its own.
+- **Chat:** if the local AI stops mid-answer, you get a clear message instead of a generic error.
+
 ## Unreleased — OpenUI web app, phase 1: AI Assistant
 - **The AI Assistant page is now the OpenUI web app:** answers come back as live charts, stat rows, cards, tables
   and forms (OpenUI's own components and look), drawn by the AI on your Mac (local Ollama; nothing goes to the cloud).

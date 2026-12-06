@@ -50,3 +50,60 @@ for (const [name, { signature }] of Object.entries(spec.components)) {
 const paramsOut = new URL("../../backend/app/services/openui/web_params.json", import.meta.url);
 writeFileSync(paramsOut, JSON.stringify(params, null, 1) + "\n");
 console.log(`Wrote parameter names for ${Object.keys(params).length} components to ${paramsOut.pathname}`);
+
+// The dashboard builder: the same library plus live data. The model writes a program once; its Query() and
+// Mutation() statements load fresh data through /api/openui-web/data/{tool} every time the dashboard opens.
+// data-tools.json keeps an example output per tool (easy to read and to check); the prompt wants JSON Schema.
+function toSchema(v) {
+  if (Array.isArray(v)) return { type: "array", items: v.length ? toSchema(v[0]) : {} };
+  if (v === null) return { type: "null" };
+  if (typeof v === "object")
+    return { type: "object", properties: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toSchema(x)])) };
+  return { type: typeof v };
+}
+const dataTools = JSON.parse(readFileSync(new URL("../src/lib/data-tools.json", import.meta.url))).map((t) => ({
+  ...t,
+  outputSchema: toSchema(t.outputSchema.example),
+}));
+const dashboardRules = [
+  ...builtInRules,
+  "You build a personal dashboard for the user of sudoAI (a planner for tasks, habits, goals and their calendar). It is saved and reopened later, so every number must come from a Query: never type numbers or names yourself.",
+  "Use only the tools listed here, with the argument names shown. Read fields exactly as in each tool's example output.",
+  "Start with `root = ` straight away: no ``` fence, no text before or after the program. Arguments are positional only; never write `name: value` inside a component call.",
+  "Keep it focused: a title, a row of key numbers, then two to four sections (charts, lists, cards). Lists of tasks or habits may have a button that runs the matching Mutation and then the Query again, e.g. Action([@Run(toggle), @Run(habits)]).",
+  "Mutations only change small things (tick off, set progress, add). There is no delete.",
+  "Include every part the user asked for. Don't add trends or percentages (like +0%) that no tool provides.",
+];
+let dashboardPrompt = generateSystemPrompt({
+  library: spec,
+  promptOptions: { ...openuiPromptOptions, tools: dataTools, toolCalls: true, additionalRules: dashboardRules },
+});
+const noMockData = "If the user asks for functionality that doesn't match any available tool, use realistic mock data instead of fabricating a tool call.";
+if (!dashboardPrompt.includes(noMockData)) throw new Error("OpenUI's prompt changed: update the mock-data rule here");
+dashboardPrompt = dashboardPrompt.replace(noMockData, "If the user asks for something no tool provides, show a Callout saying sudoAI can't show that yet. Never use mock data.");
+const dashOut = new URL("../../backend/app/services/openui/dashboard_prompt.txt", import.meta.url);
+writeFileSync(dashOut, dashboardPrompt);
+console.log(`Wrote ${dashboardPrompt.length} characters to ${dashOut.pathname}`);
+
+// For the backend's dashboard builder: each tool's empty defaults, field names and arguments, so it can hand the
+// model ready-made Query()/Mutation() lines and check what the model wrote.
+function empty(v) {
+  if (Array.isArray(v)) return [];
+  if (v === null) return null;
+  if (typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, empty(x)]));
+  return typeof v === "number" ? 0 : typeof v === "boolean" ? false : "";
+}
+const backendTools = Object.fromEntries(
+  JSON.parse(readFileSync(new URL("../src/lib/data-tools.json", import.meta.url))).map((t) => [
+    t.name,
+    {
+      read: Boolean(t.annotations?.readOnlyHint),
+      args: Object.keys(t.inputSchema.properties ?? {}),
+      defaults: empty(t.outputSchema.example),
+      description: t.description,
+    },
+  ]),
+);
+const toolsOut = new URL("../../backend/app/services/openui/data_tools.json", import.meta.url);
+writeFileSync(toolsOut, JSON.stringify(backendTools, null, 1) + "\n");
+console.log(`Wrote ${Object.keys(backendTools).length} data tools to ${toolsOut.pathname}`);

@@ -52,12 +52,12 @@ private struct StartupErrorView: View {
 }
 
 enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
-    case dashboard, assistant, agent, schedule, tasks, school, academics, notes, video, habits, goals, users, settings
+    case dashboard, assistant, dashboards, agent, schedule, tasks, school, academics, notes, video, habits, goals, users, settings
     var id: String { rawValue }
 
     /// Sidebar sections (Settings is pinned at the bottom; School is folded into Academics).
     static let groups: [(String, [SidebarItem])] = [
-        ("Today", [.dashboard, .assistant, .agent]),
+        ("Today", [.dashboard, .assistant, .dashboards, .agent]),
         ("Planning", [.schedule, .tasks, .habits, .goals]),
         ("Knowledge", [.academics, .notes]),
         ("Entertainment", [.video]),
@@ -68,6 +68,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .dashboard: "Dashboard"
         case .assistant: "AI Assistant"
+        case .dashboards: "AI Dashboards"
         case .agent: "Agent"
         case .schedule: "Calendar"
         case .tasks: "To-Do List"
@@ -86,6 +87,7 @@ enum SidebarItem: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .dashboard: "square.grid.2x2"
         case .assistant: "sparkles"
+        case .dashboards: "chart.bar.xaxis"
         case .agent: "cpu"
         case .schedule: "calendar"
         case .tasks: "checklist"
@@ -234,6 +236,7 @@ struct MainView: View {
         switch selection ?? .dashboard {
         case .dashboard: DashboardView(openSection: show)
         case .assistant: WebChatView()  // the OpenUI web app (web/); ChatView is the previous native chat
+        case .dashboards: WebChatView(page: "dashboards", title: "AI Dashboards")
         case .agent: AgentView()
         case .tasks: TodoView()
         case .settings: SettingsView()
@@ -242,7 +245,7 @@ struct MainView: View {
         case .notes: NotesView(selected: $selectedNote)
         case .academics: AcademicsView(openNote: { selectedNote = $0; selection = .notes })
         case .habits: HabitsView()
-        case .goals: GoalsView()
+        case .goals: WebChatView(page: "goals", title: "Goals")  // OpenUI page; GoalsView is the previous native one
         case .users: UsersView()
         case .video: VideoLibraryView()
         }

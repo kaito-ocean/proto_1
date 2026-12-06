@@ -1,0 +1,206 @@
+{
+ "tasks_overview": {
+  "read": true,
+  "args": [],
+  "defaults": {
+   "greeting": "",
+   "remaining_today": 0,
+   "overdue": 0,
+   "done_today": 0,
+   "week_done": 0,
+   "week_total": 0,
+   "open_total": 0,
+   "week_percent": 0
+  },
+  "description": "Task counts for today and this week."
+ },
+ "open_tasks": {
+  "read": true,
+  "args": [
+   "view",
+   "limit"
+  ],
+  "defaults": {
+   "view": "",
+   "count": 0,
+   "tasks": []
+  },
+  "description": "Open tasks, soonest first. view: today | overdue | upcoming | all."
+ },
+ "tasks_done_by_day": {
+  "read": true,
+  "args": [
+   "days"
+  ],
+  "defaults": {
+   "labels": [],
+   "done": [],
+   "total": 0
+  },
+  "description": "Tasks completed per day for the last N days (labels and counts, oldest first)."
+ },
+ "habits_today": {
+  "read": true,
+  "args": [],
+  "defaults": {
+   "habits": [],
+   "done": 0,
+   "total": 0,
+   "percent": 0,
+   "best_streak": 0
+  },
+  "description": "Every active habit with today's tick, current streak and completion rates (percent)."
+ },
+ "habit_rates": {
+  "read": true,
+  "args": [
+   "days"
+  ],
+  "defaults": {
+   "names": [],
+   "percent": []
+  },
+  "description": "Completion rate per habit, for a bar chart. days: 7 or 30."
+ },
+ "habit_daily": {
+  "read": true,
+  "args": [
+   "days"
+  ],
+  "defaults": {
+   "labels": [],
+   "percent": []
+  },
+  "description": "Share of daily habits done on each of the last N days (percent, oldest first)."
+ },
+ "goals": {
+  "read": true,
+  "args": [],
+  "defaults": {
+   "goals": [],
+   "active": [],
+   "active_count": 0,
+   "completed_count": 0,
+   "titles": [],
+   "percents": []
+  },
+  "description": "Goals with progress in percent; active ones also as titles/percents lists for charts."
+ },
+ "schedule": {
+  "read": true,
+  "args": [
+   "days"
+  ],
+  "defaults": {
+   "items": [],
+   "count": 0,
+   "busy_hours": 0
+  },
+  "description": "Calendar items (events, classes) for today and the next days-1 days."
+ },
+ "complete_task": {
+  "read": false,
+  "args": [
+   "id"
+  ],
+  "defaults": {
+   "ok": false,
+   "title": ""
+  },
+  "description": "Mark a task done."
+ },
+ "reopen_task": {
+  "read": false,
+  "args": [
+   "id"
+  ],
+  "defaults": {
+   "ok": false,
+   "title": ""
+  },
+  "description": "Mark a done task as not done again."
+ },
+ "add_task": {
+  "read": false,
+  "args": [
+   "title"
+  ],
+  "defaults": {
+   "ok": false,
+   "id": 0,
+   "title": ""
+  },
+  "description": "Add a task to the Inbox."
+ },
+ "toggle_habit": {
+  "read": false,
+  "args": [
+   "id"
+  ],
+  "defaults": {
+   "ok": false,
+   "name": ""
+  },
+  "description": "Tick a habit off for today, or untick it if it's already done."
+ },
+ "check_habit": {
+  "read": false,
+  "args": [
+   "id"
+  ],
+  "defaults": {
+   "ok": false,
+   "name": ""
+  },
+  "description": "Tick a habit off for today."
+ },
+ "uncheck_habit": {
+  "read": false,
+  "args": [
+   "id"
+  ],
+  "defaults": {
+   "ok": false,
+   "name": ""
+  },
+  "description": "Remove today's tick from a habit."
+ },
+ "set_goal_progress": {
+  "read": false,
+  "args": [
+   "id",
+   "percent"
+  ],
+  "defaults": {
+   "ok": false,
+   "title": "",
+   "percent": 0
+  },
+  "description": "Set a goal's progress (0–100 percent; 100 completes it)."
+ },
+ "add_goal": {
+  "read": false,
+  "args": [
+   "title",
+   "target_date"
+  ],
+  "defaults": {
+   "ok": false,
+   "id": 0,
+   "title": ""
+  },
+  "description": "Add a goal, optionally with a target date (YYYY-MM-DD)."
+ },
+ "add_habit": {
+  "read": false,
+  "args": [
+   "name"
+  ],
+  "defaults": {
+   "ok": false,
+   "id": 0,
+   "name": ""
+  },
+  "description": "Add a daily habit."
+ }
+}

@@ -10,6 +10,10 @@ Local-first Mac app: SwiftUI front end (`macos/`) + FastAPI backend (`backend/`)
   `cd web && npm run build`. `npm run prompt` regenerates `backend/app/services/openui/web_prompt.txt` from the
   component library; run it (and `npm run spec`) whenever `web/src/lib/openui.tsx` changes. The backend serves the
   build at `/app`; the Mac app shows it in a web view and injects the token (never in a URL).
+- Web pages are OpenUI Lang programs (`web/src/pages/programs.ts`, routed by `#/name`) whose `Query`/`Mutation`
+  call data tools: `backend/app/services/openui/page_data.py` ↔ `web/src/lib/data-tools.json` (a test keeps them
+  equal; run `npm run prompt` after changing either). Data tools never delete; edit/delete for built-in pages go
+  through `PAGE_ACTIONS` (`/page-actions/…`), which AI dashboards can't reach.
 
 ## UI rules (required)
 - Follow **docs/DESIGN_SYSTEM.md**. Use the tokens in `Shared/Theme.swift` (colours) and `Shared/Components.swift`

@@ -108,6 +108,8 @@ class OllamaProvider:
             raise LLMError(self._not_running(opts.base_url))
         except httpx.TimeoutException:
             raise LLMError("Ollama took too long to respond. The model may still be loading; try again.")
+        except (httpx.RemoteProtocolError, httpx.ReadError):
+            raise LLMError("Ollama stopped while answering (it may have been quit or restarted). Try again.")
 
     # ---- helpers ----
 

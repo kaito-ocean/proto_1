@@ -111,3 +111,140 @@ body {
     transition: none;
   }
 }
+
+/* ---------- OpenUI pages (Overview, Habits, Goals, AI Dashboards) ---------- */
+.app.scroll {
+  overflow: auto;
+  background: var(--openui-background, Canvas);
+  color: var(--openui-text-neutral-primary, CanvasText);
+}
+
+.page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 28px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+.page h1 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0;
+  flex: 1;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.muted {
+  color: var(--openui-text-neutral-secondary, GrayText);
+  margin: 0;
+}
+
+.error {
+  color: var(--openui-text-danger-primary, #c62828);
+  margin: 0;
+}
+
+.ask {
+  display: flex;
+  gap: 8px;
+}
+
+.ask input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--openui-border-interactive, rgba(127, 127, 127, 0.4));
+  background: var(--openui-foreground, Field);
+  color: inherit;
+}
+
+.ask input:focus-visible,
+.page button:focus-visible {
+  outline: 2px solid var(--openui-interactive-accent-default, Highlight);
+  outline-offset: 2px;
+}
+
+.page button {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 10px;
+  padding: 8px 14px;
+  border: 1px solid var(--openui-border-default, rgba(127, 127, 127, 0.4));
+  background: transparent;
+  color: inherit;
+  transition: transform 120ms ease-out;
+}
+
+.page button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.page button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.page button.primary {
+  background: var(--openui-interactive-accent-default, Highlight);
+  border-color: transparent;
+  color: var(--openui-text-accent-primary, white);
+}
+
+.page button.ghost {
+  border-color: transparent;
+}
+
+.page button.danger-text {
+  color: var(--openui-text-danger-primary, #c62828);
+}
+
+.ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.page button.chip {
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  text-align: left;
+}
+
+.cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.page button.card-button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--openui-foreground, Canvas);
+  text-align: left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page button {
+    transition: none;
+  }
+}
