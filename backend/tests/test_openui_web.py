@@ -103,3 +103,37 @@ def test_dropped_model_connection_ends_with_error_chunk(client):
     r = client.post("/api/openui-web/chat", json={"threadId": t["id"], "messages": [{"role": "user", "content": "Hi"}]})
     errors = [c["error"] for c in chunks(r) if "error" in c]
     assert errors and errors[0]["type"] == "local_ai_error"
+
+
+def test_plain_text_reply_is_sent_as_a_drawable_program(client):
+    t = new_thread(client)
+    client.app.state.llm.reply = ["You have ", "no habits yet."]
+    r = client.post("/api/openui-web/chat", json={"threadId": t["id"], "messages": [{"role": "user", "content": "Hi"}]})
+    assert text_of(r) == 'root = Stack([md])\nmd = MarkDownRenderer("You have no habits yet.")'
+
+
+def test_too_many_tool_steps_still_shows_a_message(client):
+    t = new_thread(client)
+    client.app.state.llm.script = [[("get_tasks", {})]] * 10
+    r = client.post("/api/openui-web/chat", json={"threadId": t["id"], "messages": [{"role": "user", "content": "Hi"}]})
+    text = text_of(r)
+    assert text.startswith("root = Stack([md])") and "too many tool steps" in text
+
+
+def test_ready_made_charts_are_made_web_safe():
+    from app.services.openui.web import web_charts
+    native = ('Charts in an openui-lang block (copy these lines, add them to root = Stack([...])):\n'
+              'tasks = BarChart(["Mon"], [Series("Tasks done", [2])], "grouped", "Day", "Tasks")\n'
+              'time = PieChart(["Study"], [1.5], "Hours by category")')
+    out = web_charts(native)
+    assert 'tasks = BarChart(["Mon"], [Series("Tasks done", [2])], "grouped", "Day", "Tasks")' in out
+    assert 'time = PieChart(["Study"], [1.5])' in out and "Hours by category" not in out
+
+
+def test_habit_tool_offers_a_chart_to_the_web_model(client):
+    client.post("/api/habits", json={"name": "Read", "frequency": "daily"})
+    t = new_thread(client)
+    client.app.state.llm.script = [[("get_habit_progress", {})], PROGRAM]
+    client.post("/api/openui-web/chat", json={"threadId": t["id"], "messages": [{"role": "user", "content": "Habits?"}]})
+    tool_msg = next(m for m in client.app.state.llm.last_messages if m["role"] == "tool")
+    assert 'habits = BarChart(["Read"], [Series("Done in the last 30 days (%)"' in json.loads(tool_msg["content"])["show_as"]

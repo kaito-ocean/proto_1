@@ -9,6 +9,7 @@ ones OpenUI's browser adapters expect:
 
 import json
 import logging
+import re
 import time
 import uuid
 
@@ -28,6 +29,7 @@ from app.services.openui import web as web_ui
 
 router = APIRouter(prefix="/openui-web", tags=["openui-web"])
 log = logging.getLogger(__name__)
+_ASSIGN = re.compile(r"[A-Za-z_]\w*\s*=")  # an OpenUI Lang statement starts the reply
 
 
 # ---------- helpers ----------
@@ -186,17 +188,40 @@ async def chat(data: ChatRequest, request: Request, db: Session = Depends(get_db
             yield error_chunk(type(e).__name__)
 
     async def _relay():
-        async for event in run_turn(conv_id=conv_id, user_msg_id=user_msg_id, llm=app.state.llm, opts=opts,
-                                    notion_client=app.state.notion.client, gcal=app.state.gcal,
-                                    gsync=app.state.gsync, ui="web"):
+        """Streams the reply as it comes when it's an OpenUI program. Anything else (plain text from a model that
+        ignored the format, or only the "stopped" note) is held and sent at the end as a Markdown block, so the
+        web app always has something it can draw."""
+        held, mode, notices = "", None, []
+        async for event in _events():
             kind = event.get("type")
             if kind == "delta" and event.get("content"):
-                yield _chunk(cid, {"content": event["content"]})
+                piece = event["content"]
+                if mode == "program":
+                    yield _chunk(cid, {"content": piece})
+                    continue
+                held += piece
+                start = held.lstrip()
+                if mode is None and len(start) >= 8:
+                    mode = "program" if _ASSIGN.match(start) else "text"
+                    if mode == "program":
+                        yield _chunk(cid, {"content": held})
+            elif kind == "notice":
+                notices.append(event["content"])
             elif kind == "error":
                 yield error_chunk(event.get("message", ""))
                 return
+        if mode != "program":
+            text = "\n\n".join(t for t in [held.strip(), *notices] if t) or (
+                "I couldn’t put an answer together. Try asking in smaller parts.")
+            yield _chunk(cid, {"content": web_ui.as_program(text)})
         yield _chunk(cid, {}, "stop")
         yield "data: [DONE]\n\n"
+
+    async def _events():
+        async for event in run_turn(conv_id=conv_id, user_msg_id=user_msg_id, llm=app.state.llm, opts=opts,
+                                    notion_client=app.state.notion.client, gcal=app.state.gcal,
+                                    gsync=app.state.gsync, ui="web"):
+            yield event
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

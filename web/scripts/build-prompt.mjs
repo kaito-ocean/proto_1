@@ -12,6 +12,8 @@ const builtInRules = openuiPromptOptions.additionalRules.filter((r) => !/realist
 const sudoaiRules = [
   "Show only data that came from a tool result or from the user in this conversation. Never invent tasks, events, habits, goals, grades, numbers, names or image URLs. If a tool returned nothing, say so in a TextContent or Callout.",
   "When you need the user's data, call the tools first and write nothing before the tool calls; then write the whole reply as one program.",
+  "Call as few tools as possible (usually one or two) and never call the same tool again for other weeks or dates: answer with the data you already have. get_habit_progress already covers the last 30 days.",
+  "When a tool result has show_as with ready-made chart lines, copy those lines into your program instead of typing the numbers yourself.",
   "To change data, call the matching tool. The app then asks the user to confirm; never say something was done unless the tool result says executed.",
   "Buttons may only use @ToAssistant (send a follow-up message) or @OpenUrl (open a real link). Forms submit with @ToAssistant so the answers come back to you.",
   "Keep replies short and focused: a title, the key numbers or cards, and at most one chart unless the user asks for more.",

@@ -33,3 +33,20 @@ def as_program(text: str) -> str:
         return text
     plain = native_lang.plain_text(text).strip() or text.strip()
     return f"root = Stack([md])\nmd = MarkDownRenderer({json.dumps(plain)})"
+
+
+_PIE_TITLE = re.compile(r'^(\s*\w+\s*=\s*PieChart\(\[.*?\],\s*\[.*?\]),\s*"[^"]*"\)\s*$')
+
+
+def web_charts(show_as: str) -> str | None:
+    """A tool's ready-made native chart lines, made valid for the web library: BarChart/LineChart/Series are the
+    same; the native PieChart's third argument is a title, which the web PieChart doesn't take."""
+    lines = []
+    for line in show_as.split("\n", 1)[-1].splitlines():
+        m = _PIE_TITLE.match(line)
+        lines.append(f"{m.group(1)})" if m else line)
+    lines = [l for l in lines if " = " in l]
+    if not lines:
+        return None
+    return ("Ready-made charts from the real numbers: copy these lines into your program and list their names "
+            "in root = Stack([...]):\n" + "\n".join(lines))

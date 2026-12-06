@@ -22,6 +22,7 @@ from app.services.dashboard import today_summary
 from app.services.llm.base import LLMError, ModelOptions
 from app.services.openui import lang as openui_lang
 from app.services.openui import library as openui_library
+from app.services.openui import web as openui_web
 
 log = logging.getLogger(__name__)
 
@@ -379,10 +380,16 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
                         db.rollback()
                         result = {"error": "That step failed unexpectedly. Tell the user it didn't work; don't retry it."}
                         yield {"type": "tool", "name": name, "status": "error", "label": f"{name}: failed"}
-                show_as = result.pop("show_as", None) if web and isinstance(result, dict) else (
-                    result.get("show_as") if isinstance(result, dict) else None)
-                if web:
-                    show_as = None  # native-dialect chart lines would confuse the web library
+                show_as = result.get("show_as") if isinstance(result, dict) else None
+                if web and isinstance(show_as, str):
+                    # The web library draws charts with the same BarChart/LineChart/Series lines; card hints
+                    # (TaskCard, EventCard) are native-only, so they are dropped.
+                    web_charts = openui_web.web_charts(show_as) if show_as.startswith(CHARTS_HINT) else None
+                    if web_charts:
+                        result["show_as"] = web_charts
+                    else:
+                        result.pop("show_as", None)
+                    show_as = None
                 if isinstance(show_as, str) and show_as.startswith(CHARTS_HINT):
                     ready_charts.append(show_as.split("\n", 1)[1])
                 payload = json.dumps(result, default=str)
@@ -392,7 +399,8 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
         else:
             note = "\n\n*(Stopped: too many tool steps for one message. Try asking in smaller parts.)*"
             db.add(Message(conversation_id=conv_id, role="assistant", content=note))
-            yield {"type": "delta", "content": note}
+            # The web app draws only OpenUI programs: it gets the note separately and shows it if nothing was drawn.
+            yield {"type": "notice", "content": note.strip()} if web else {"type": "delta", "content": note}
 
         if not web and ready_charts and openui_library.enabled_for(principal) and not _draws_chart(db, "\n".join(turn_text)):
             asked = db.get(Message, user_msg_id)

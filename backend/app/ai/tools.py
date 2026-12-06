@@ -622,7 +622,15 @@ async def get_habit_progress(ctx: ToolContext, a: NoArgs) -> dict:
                     "done_today": st.done_today, "current_streak": f"{st.current_streak} {st.streak_unit}",
                     "longest_streak": st.longest_streak, "last_7_days_done": len(recent),
                     "completion_30d": f"{round(st.completion_rate_month * 100)}%"})
-    return {"habits": out}
+    result: dict = {"habits": out}
+    if out:  # a ready-made chart, so "show my habits as a chart" needs no extra lookups
+        q = lambda v: json.dumps(str(v).strip(), ensure_ascii=False)
+        names = ", ".join(q(h["name"]) for h in out)
+        rates = ", ".join(h["completion_30d"].rstrip("%") for h in out)
+        result["show_as"] = ("Charts in an openui-lang block (copy these lines, add them to root = Stack([...])):\n"
+                             f"habits = BarChart([{names}], [Series(\"Done in the last 30 days (%)\", [{rates}])], "
+                             "\"grouped\", \"Habit\", \"%\")")
+    return result
 
 
 class LogHabitArgs(ToolArgs):

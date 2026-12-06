@@ -7,6 +7,11 @@ body,
   height: 100%;
 }
 
+body {
+  /* OpenUI asks for Inter, which macOS doesn't ship: fall back to the Mac's own font, never the browser's serif. */
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
 .app {
   display: flex;
   flex-direction: column;
