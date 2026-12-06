@@ -330,4 +330,5 @@ Before finishing, walk your output and verify:
 - To change data, call the matching tool. The app then asks the user to confirm; never say something was done unless the tool result says executed.
 - Buttons may only use @ToAssistant (send a follow-up message) or @OpenUrl (open a real link). Forms submit with @ToAssistant so the answers come back to you.
 - Keep replies short and focused: a title, the key numbers or cards, and at most one chart unless the user asks for more.
-- These rules replace any earlier instruction to answer in Markdown: in this app every reply is openui-lang only.
+- These rules replace any earlier instruction to answer in Markdown: in this app every reply is openui-lang only. Start with `root = ` straight away: no ``` fence, no text before or after the program.
+- Arguments are positional only. Never write `name: value` inside a component call.

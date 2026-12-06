@@ -44,7 +44,7 @@ def test_chat_streams_openai_chunks_and_saves_turn(client):
     r = client.post("/api/openui-web/chat", json={"threadId": t["id"], "messages": [{"role": "user", "content": "Hi"}]})
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
     assert r.text.rstrip().endswith("data: [DONE]")
-    assert text_of(r) == PROGRAM
+    assert text_of(r).rstrip("\n") == PROGRAM
     msgs = client.get(f"/api/openui-web/threads/get/{t['id']}").json()
     assert [(m["role"], m["content"]) for m in msgs] == [("user", "Hi"), ("assistant", PROGRAM)]
 
@@ -153,5 +153,32 @@ def test_web_model_must_answer_after_a_few_lookups(client):
     client.app.state.llm.stream_chat = spy
     r = client.post("/api/openui-web/chat", json={"threadId": t["id"], "messages": [{"role": "user", "content": "Hi"}]})
     assert tools_seen == [True, True, True, False]
-    assert text_of(r) == PROGRAM
+    assert text_of(r).rstrip("\n") == PROGRAM
     assert "Do not call any more tools" in client.app.state.llm.last_messages[-1]["content"]
+
+
+FENCED = ('```openui-lang\nroot = Stack([t, l], direction: "column", gap: "m")\nt = TextContent("Today")\n'
+          'l = ListBlock(items: [ListItem("Call: Sam", subtitle: "9:00", action: @ToAssistant("Call"))])\n'
+          'h = InlineHeader("Habits", "4')
+
+
+def test_fenced_named_and_cut_off_reply_is_tidied(client):
+    t = new_thread(client)
+    client.app.state.llm.reply = [FENCED[i:i + 7] for i in range(0, len(FENCED), 7)]
+    r = client.post("/api/openui-web/chat", json={"threadId": t["id"], "messages": [{"role": "user", "content": "Hi"}]})
+    want = ('root = Stack([t, l], "column", "m")\nt = TextContent("Today")\n'
+            'l = ListBlock([ListItem("Call: Sam", "9:00", null, null, @ToAssistant("Call"))])\n')
+    assert text_of(r) == want
+    msgs = client.get(f"/api/openui-web/threads/get/{t['id']}").json()
+    assert msgs[-1]["content"] == want.rstrip("\n")
+
+
+def test_positional_leaves_valid_programs_alone():
+    from app.services.openui.web import clean
+    prog = 'root = Stack([a])\na = $x == "" ? Card([Tag("a: b", null, "sm")]) : null\n$x = ""'
+    assert clean(prog) == prog
+
+
+def test_web_chat_has_room_for_a_full_page():
+    from app.api.openui_web import WEB_MAX_TOKENS
+    assert WEB_MAX_TOKENS >= 4096

@@ -17,7 +17,8 @@ const sudoaiRules = [
   "To change data, call the matching tool. The app then asks the user to confirm; never say something was done unless the tool result says executed.",
   "Buttons may only use @ToAssistant (send a follow-up message) or @OpenUrl (open a real link). Forms submit with @ToAssistant so the answers come back to you.",
   "Keep replies short and focused: a title, the key numbers or cards, and at most one chart unless the user asks for more.",
-  "These rules replace any earlier instruction to answer in Markdown: in this app every reply is openui-lang only.",
+  "These rules replace any earlier instruction to answer in Markdown: in this app every reply is openui-lang only. Start with `root = ` straight away: no ``` fence, no text before or after the program.",
+  "Arguments are positional only. Never write `name: value` inside a component call.",
 ];
 
 const prompt = generateSystemPrompt({
@@ -27,3 +28,25 @@ const prompt = generateSystemPrompt({
 const out = new URL("../../backend/app/services/openui/web_prompt.txt", import.meta.url);
 writeFileSync(out, prompt);
 console.log(`Wrote ${prompt.length} characters to ${out.pathname}`);
+
+// Each component's parameter names in order. Small local models sometimes write `name: value` arguments, which
+// OpenUI Lang doesn't accept; the backend uses this list to put them back in the right positions.
+function splitTop(s) {
+  const parts = [];
+  let depth = 0, cur = "";
+  for (const c of s) {
+    if ("([{<".includes(c)) depth++;
+    if (")]}>".includes(c)) depth--;
+    if (c === "," && depth === 0) { parts.push(cur); cur = ""; } else cur += c;
+  }
+  if (cur.trim()) parts.push(cur);
+  return parts;
+}
+const params = {};
+for (const [name, { signature }] of Object.entries(spec.components)) {
+  const inner = signature.slice(signature.indexOf("(") + 1, signature.lastIndexOf(")"));
+  params[name] = splitTop(inner).map((p) => p.trim().match(/^[A-Za-z_]\w*/)?.[0]).filter(Boolean);
+}
+const paramsOut = new URL("../../backend/app/services/openui/web_params.json", import.meta.url);
+writeFileSync(paramsOut, JSON.stringify(params, null, 1) + "\n");
+console.log(`Wrote parameter names for ${Object.keys(params).length} components to ${paramsOut.pathname}`);

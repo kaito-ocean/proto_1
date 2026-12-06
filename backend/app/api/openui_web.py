@@ -9,7 +9,6 @@ ones OpenUI's browser adapters expect:
 
 import json
 import logging
-import re
 import time
 import uuid
 
@@ -29,7 +28,7 @@ from app.services.openui import web as web_ui
 
 router = APIRouter(prefix="/openui-web", tags=["openui-web"])
 log = logging.getLogger(__name__)
-_ASSIGN = re.compile(r"[A-Za-z_]\w*\s*=")  # an OpenUI Lang statement starts the reply
+WEB_MAX_TOKENS = 6144  # a page of cards and lists needs more room than a chat answer
 
 
 # ---------- helpers ----------
@@ -72,7 +71,7 @@ def _messages(conv: Conversation) -> list[dict]:
         if not replies:
             return
         programs = [r for r in replies if web_ui.is_program(r)]
-        content = programs[-1] if programs else web_ui.as_program("\n\n".join(replies))
+        content = web_ui.clean(programs[-1]) if programs else web_ui.as_program("\n\n".join(replies))
         out.append({"id": f"a{len(out)}", "role": "assistant", "content": content})
         replies.clear()
 
@@ -168,7 +167,7 @@ async def chat(data: ChatRequest, request: Request, db: Session = Depends(get_db
 
     # Room for the OpenUI prompt (about 9k tokens) on top of the tools and history.
     opts = ModelOptions(model=ai.model, base_url=ai.ollama_url, temperature=ai.temperature,
-                        max_tokens=ai.max_tokens, context_length=max(ai.context_length, 24576), think=ai.think)
+                        max_tokens=max(ai.max_tokens, WEB_MAX_TOKENS), context_length=max(ai.context_length, 24576), think=ai.think)
     app = request.app
     conv_id, user_msg_id = conv.id, user_msg.id
     cid = f"chatcmpl-{uuid.uuid4().hex[:12]}"
@@ -192,25 +191,33 @@ async def chat(data: ChatRequest, request: Request, db: Session = Depends(get_db
         ignored the format, or only the "stopped" note) is held and sent at the end as a Markdown block, so the
         web app always has something it can draw."""
         held, mode, notices = "", None, []
+        cleaner = web_ui.Cleaner()
         async for event in _events():
             kind = event.get("type")
             if kind == "delta" and event.get("content"):
                 piece = event["content"]
                 if mode == "program":
-                    yield _chunk(cid, {"content": piece})
+                    if out := cleaner.feed(piece):
+                        yield _chunk(cid, {"content": out})
                     continue
                 held += piece
                 start = held.lstrip()
-                if mode is None and len(start) >= 8:
-                    mode = "program" if _ASSIGN.match(start) else "text"
-                    if mode == "program":
-                        yield _chunk(cid, {"content": held})
+                if start.startswith("```") and "\n" not in start:
+                    continue  # wait for the whole fence line before deciding
+                body = start.split("\n", 1)[1] if start.startswith("```") else start
+                if mode is None and len(body.lstrip()) >= 8:
+                    mode = "program" if web_ui.starts_program(body) else "text"
+                    if mode == "program" and (out := cleaner.feed(held)):
+                        yield _chunk(cid, {"content": out})
             elif kind == "notice":
                 notices.append(event["content"])
             elif kind == "error":
                 yield error_chunk(event.get("message", ""))
                 return
-        if mode != "program":
+        if mode == "program":
+            if out := cleaner.finish():
+                yield _chunk(cid, {"content": out})
+        else:
             text = "\n\n".join(t for t in [held.strip(), *notices] if t) or (
                 "I couldn’t put an answer together. Try asking in smaller parts.")
             yield _chunk(cid, {"content": web_ui.as_program(text)})
