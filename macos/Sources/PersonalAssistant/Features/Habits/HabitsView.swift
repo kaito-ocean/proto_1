@@ -205,12 +205,12 @@ struct HabitCheckRow: View {
                 Image(systemName: done ? "checkmark.circle.fill" : "circle")
                     .font(.title3).foregroundStyle(done ? Theme.success : .secondary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .accessibilityLabel(done ? "Uncheck \(habit.name)" : "Check off \(habit.name)")
             .accessibilityValue(done ? "done today" : "not done today")
             if let onEdit {
                 Button(action: onEdit) { Text(habit.name).foregroundStyle(.primary) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                     .accessibilityHint("Edits the habit")
             } else {
                 Text(habit.name)
@@ -317,7 +317,7 @@ private struct HabitCard: View {
                         Text(subtitle).font(.captionText).foregroundStyle(.secondary)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .accessibilityHint("Edits the habit")
                 Spacer()
                 if !habit.active { StatusBadge(text: "Paused", icon: "pause.fill") }

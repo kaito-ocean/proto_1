@@ -542,7 +542,7 @@ private struct OpenUIChecklist: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(item)
                 .accessibilityValue(ticked.contains(i) ? "Done" : "Not done")

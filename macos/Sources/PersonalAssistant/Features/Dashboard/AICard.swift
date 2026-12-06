@@ -128,7 +128,7 @@ struct AIAssistantCard: View {
                 .strokeBorder(isSelected ? Theme.accent : Theme.border, lineWidth: 1))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .disabled(busy)
         .help(isSelected ? "Selected" : "Use \(m.name)")
         .accessibilityLabel(Self.title(m))

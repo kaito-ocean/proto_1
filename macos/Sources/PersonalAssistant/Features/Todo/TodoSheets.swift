@@ -19,7 +19,7 @@ struct ProjectEditor: View {
                                 .overlay(Circle().strokeBorder(Theme.textPrimary, lineWidth: draft.color == name ? 2 : 0)
                                     .padding(-Space.xs))
                         }
-                        .buttonStyle(.plain).help(name.capitalized)
+                        .buttonStyle(.press).help(name.capitalized)
                         .accessibilityLabel(name.capitalized)
                         .accessibilityAddTraits(draft.color == name ? .isSelected : [])
                     }
@@ -36,7 +36,7 @@ struct ProjectEditor: View {
                                 .background(draft.icon == icon ? EventColor.named(draft.color) : Theme.surfaceSecondary,
                                             in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
                         }
-                        .buttonStyle(.plain).help(ProjectIcons.name(icon))
+                        .buttonStyle(.press).help(ProjectIcons.name(icon))
                         .accessibilityLabel(ProjectIcons.name(icon))
                         .accessibilityAddTraits(draft.icon == icon ? .isSelected : [])
                     }

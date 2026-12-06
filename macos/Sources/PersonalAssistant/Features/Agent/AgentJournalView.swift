@@ -137,7 +137,7 @@ struct AgentJournalTab: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
                 .accessibilityValue(open ? "Expanded" : "Collapsed")
                 HStack(spacing: Space.sm) {
                     Text(e.category.capitalized)

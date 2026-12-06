@@ -398,7 +398,7 @@ struct StatusChip: View {
             .overlay(Capsule().strokeBorder(Theme.border))
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .onHover { hovering = $0 }
     }
 }
@@ -501,7 +501,7 @@ struct IconButton: View {
                 .background(hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .onHover { hovering = $0 }
         .help(help)
         .accessibilityLabel(help)
@@ -639,7 +639,7 @@ struct SearchField: View {
                 .onSubmit { onSubmit?() }
             if !text.isEmpty {
                 Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                    .buttonStyle(.plain).help("Clear")
+                    .buttonStyle(.press).help("Clear")
             }
         }
         .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
@@ -794,7 +794,7 @@ struct SidebarRow: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .onHover { hovering = $0 }
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityValue(badge > 0 ? "\(badge) waiting" : "")
@@ -825,7 +825,7 @@ struct BottomBarButton: View {
                                 in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .onHover { hovering = $0 }
             .keyboardShortcut(shortcut)
             .help(help ?? title)

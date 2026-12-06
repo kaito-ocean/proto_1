@@ -223,7 +223,7 @@ private struct ReminderRow: View {
                         .frame(width: IconSize.button, height: IconSize.button)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help("Mark as read").accessibilityLabel("Mark “\(n.title)” as read")
+                .buttonStyle(.press).help("Mark as read").accessibilityLabel("Mark “\(n.title)” as read")
             }
         }
         .padding(.vertical, Space.xs)

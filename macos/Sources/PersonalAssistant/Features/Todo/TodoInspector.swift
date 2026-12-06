@@ -449,7 +449,7 @@ struct FlowTags: View {
                         Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
                             .padding(Space.xxs).contentShape(Rectangle())  // a little more to click than the glyph
                     }
-                    .buttonStyle(.plain).help("Remove tag").accessibilityLabel("Remove tag \(t)")
+                    .buttonStyle(.press).help("Remove tag").accessibilityLabel("Remove tag \(t)")
                 }
                 .font(.badge)
                 .padding(.horizontal, Space.sm).padding(.vertical, Space.xxs)

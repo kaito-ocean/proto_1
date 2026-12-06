@@ -21,7 +21,7 @@ struct TaskRow: View {
                     .font(.title3)
                     .foregroundStyle(task.status == .completed ? Theme.accent : .secondary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .help(task.status == .completed ? "Reopen" : "Complete")
             .accessibilityLabel(task.status == .completed ? "Reopen “\(task.title)”" : "Complete “\(task.title)”")
 

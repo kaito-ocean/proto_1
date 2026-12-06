@@ -167,6 +167,12 @@ go there, not on toolbar buttons, so they can be found and work from any page.
   `Motion.or(...)` (a short fade when it's on), use `.slideIn(from:)` / `.pop` instead of `.move` / `.scale`
   transitions, and stop repeating effects (`symbolEffect(.pulse…)`) with `\.accessibilityReduceMotion`.
 - Keep motion short (under 0.3 s) and only for a change of state the Owner caused or is waiting on.
+- **Press feedback:** custom clickable things (icon buttons, tiles, checkboxes, cards, text links) use
+  `.buttonStyle(.press)`, never `.plain`: they shrink to 97 % and dim while held, so they answer on mouse-down.
+- **Springs:** a click that ticks or toggles uses `Motion.toggle` (no wobble). Bouncy springs only for motion the
+  user throws by dragging. Entrances grow from 90 % (`.pop`), never from nothing.
+- **Keyboard moves don't animate:** moving the selection with arrow keys swaps content instantly; animate only a panel
+  appearing or disappearing.
 
 ## States
 - Loading: `LoadingState` for areas, `ProgressView().controlSize(.small)` inside buttons. Until the data has loaded,

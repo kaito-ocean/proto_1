@@ -34,7 +34,7 @@ struct TodoView: View {
                 }
             }
         }
-        .animation(Motion.or(.snappy(duration: 0.25)), value: store.selectedId)
+        .animation(Motion.or(.snappy(duration: 0.25)), value: store.selectedId != nil)  // panel opening/closing only: moving between tasks (often by arrow keys) is instant
         .navigationTitle("To-Do List")
         .undoToast($store.toast)
         .task(id: reloadKey) {

@@ -487,7 +487,7 @@ private struct ChatPane: View {
             .overlay(RoundedRectangle(cornerRadius: Radius.md, style: .continuous).strokeBorder(Theme.border))
             .contentShape(RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .onHover { hoveredSuggestion = $0 ? text : (hoveredSuggestion == text ? nil : hoveredSuggestion) }
         .accessibilityHint("Sends this message")
     }

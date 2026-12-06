@@ -601,7 +601,7 @@ struct ClassNotesList: View {
                                 .padding(.vertical, Space.sm)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.press)
                             .help(n.title)
                             .accessibilityHint("Opens in Notes")
                             if n.id != notes.last?.id { Divider() }

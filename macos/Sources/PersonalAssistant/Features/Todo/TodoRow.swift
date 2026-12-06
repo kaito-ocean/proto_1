@@ -122,10 +122,10 @@ struct TodoCheckbox: View {
             }
             .frame(width: size, height: size)
             .scaleEffect(done ? 1.0 : 0.96)
-            .animation(Motion.or(.spring(response: 0.28, dampingFraction: 0.55)), value: done)
+            .animation(Motion.or(Motion.toggle), value: done)
             .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .help(done ? "Reopen" : "Complete")
         .accessibilityLabel(name.map { done ? "Reopen “\($0)”" : "Complete “\($0)”" } ?? (done ? "Reopen" : "Complete"))
     }

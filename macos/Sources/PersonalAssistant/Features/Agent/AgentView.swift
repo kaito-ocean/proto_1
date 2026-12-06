@@ -254,7 +254,7 @@ private struct AgentOverviewTab: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.press)
                 }
             }
             Card(title: "Today’s timeline", icon: "timeline.selection", fillHeight: true,
@@ -477,7 +477,7 @@ struct ActiveTaskRow: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(alignment: .firstTextBaseline) {
                 StatusPill(status: task.status)
-                Button(action: open) { Text(task.title).font(.cardTitle).lineLimit(1) }.buttonStyle(.plain)
+                Button(action: open) { Text(task.title).font(.cardTitle).lineLimit(1) }.buttonStyle(.press)
                     .help(task.title)
                 Text(AgentUI.kindLabel(task.kind)).font(.captionText).foregroundStyle(.secondary)
                 Spacer()
@@ -596,7 +596,7 @@ private struct AgentTasksTab: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.press)
             }
             .themedScroll()
             .overlay {
@@ -775,7 +775,7 @@ struct AgentTaskDetail: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .accessibilityValue(open ? "Expanded" : "Collapsed")
             if open {
                 VStack(alignment: .leading, spacing: Space.xs) {

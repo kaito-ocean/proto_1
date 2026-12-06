@@ -423,7 +423,7 @@ struct AssignmentRow: View {
                 Image(systemName: assignment.completed ? "checkmark.circle.fill" : "circle")
                     .font(.title3).foregroundStyle(assignment.completed ? Theme.success : .secondary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.press)
             .help(assignment.completed ? "Mark not done" : "Mark done")
             .accessibilityLabel(assignment.completed ? "Mark “\(assignment.title)” not done" : "Mark “\(assignment.title)” done")
             Image(systemName: icon).foregroundStyle(.secondary)

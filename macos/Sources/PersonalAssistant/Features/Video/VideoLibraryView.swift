@@ -168,7 +168,7 @@ struct VideoLibraryView: View {
             .overlay(Capsule().strokeBorder(selected ? .clear : Theme.border))
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.press)
         .accessibilityLabel(count.map { String(AttributedString(localized: "\(title), ^[\($0) video](inflect: true)").characters) } ?? title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

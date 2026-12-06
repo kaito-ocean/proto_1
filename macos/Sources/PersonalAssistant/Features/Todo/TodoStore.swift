@@ -151,7 +151,7 @@ final class TodoStore {
             }
             return
         }
-        withAnimation(Motion.or(.spring(response: 0.3, dampingFraction: 0.6))) { _ = justCompleted.insert(task.id) }
+        withAnimation(Motion.or(Motion.toggle)) { _ = justCompleted.insert(task.id) }
         Task {
             do {
                 let _: TaskItem = try await api.post("/tasks/\(task.id)/complete", [String: String]())
