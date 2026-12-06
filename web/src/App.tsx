@@ -10,6 +10,7 @@ import type { ActionEvent } from "@openuidev/react-lang";
 import { library } from "./lib/openui";
 import { authHeaders } from "./lib/session";
 import { PendingActions } from "./PendingActions";
+import { darkTheme, lightTheme } from "./lib/theme";
 
 /** Follows the Mac's Light/Dark setting. */
 function useSystemMode(): "light" | "dark" {
@@ -59,7 +60,7 @@ export default function App() {
           componentLibrary={library}
           agentName="sudoAI"
           starters={starters}
-          theme={{ mode }}
+          theme={{ mode, lightTheme, darkTheme }}
           onAction={onAction}
         >
           <AgentInterface.Welcome

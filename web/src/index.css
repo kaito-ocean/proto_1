@@ -92,7 +92,7 @@ body {
 }
 
 .pending button.danger {
-  background: #c62828;
+  background: var(--openui-interactive-destructive-accent-default, #c62828);
   border-color: transparent;
   color: white;
 }

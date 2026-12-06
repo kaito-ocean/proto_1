@@ -48,6 +48,10 @@ _UI_BLOCK = re.compile(r"```openui.*?(?:```|\Z)", re.S)
 
 
 CHARTS_HINT = "Charts in an openui-lang block"
+WEB_TOOL_ROUNDS = 3  # web app: rounds that may call tools before the model must answer
+WEB_ANSWER_NOW = ("[Automatic note from the app, not the user] You have enough data. Do not call any more tools. "
+                  "Write the reply now as one openui-lang program (root = Stack([...]) first), using only the tool "
+                  "results above and any ready-made chart lines they offered.")
 ASKS_FOR_CHART = re.compile(r"\b(charts?|graphs?|plots?|visual(?:i[sz]e)?|pictures?|diagrams?|donut|pie)\b", re.I)
 
 
@@ -280,8 +284,15 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
 
         for _round in range(MAX_ROUNDS):
             text, calls = [], []
+            round_tools = tools
+            if web and _round >= WEB_TOOL_ROUNDS:
+                # Small models with the long OpenUI prompt tend to keep looking things up (week after week) and
+                # never answer. After a few lookups: no more tools, write the reply from what's there.
+                round_tools = None
+                if _round == WEB_TOOL_ROUNDS:
+                    messages.append({"role": "user", "content": WEB_ANSWER_NOW})
             try:
-                async for chunk in llm.stream_chat(messages, opts, tools=tools):
+                async for chunk in llm.stream_chat(messages, opts, tools=round_tools):
                     if chunk.thinking:
                         yield {"type": "thinking", "content": chunk.thinking}
                     if chunk.content:

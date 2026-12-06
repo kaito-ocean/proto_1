@@ -137,3 +137,21 @@ def test_habit_tool_offers_a_chart_to_the_web_model(client):
     client.post("/api/openui-web/chat", json={"threadId": t["id"], "messages": [{"role": "user", "content": "Habits?"}]})
     tool_msg = next(m for m in client.app.state.llm.last_messages if m["role"] == "tool")
     assert 'habits = BarChart(["Read"], [Series("Done in the last 30 days (%)"' in json.loads(tool_msg["content"])["show_as"]
+
+
+def test_web_model_must_answer_after_a_few_lookups(client):
+    t = new_thread(client)
+    client.app.state.llm.script = [[("get_tasks", {})], [("get_tasks", {})], [("get_tasks", {})], PROGRAM]
+    tools_seen = []
+    real = client.app.state.llm.stream_chat
+
+    async def spy(messages, opts, tools=None):
+        tools_seen.append(tools is not None)
+        async for c in real(messages, opts, tools):
+            yield c
+
+    client.app.state.llm.stream_chat = spy
+    r = client.post("/api/openui-web/chat", json={"threadId": t["id"], "messages": [{"role": "user", "content": "Hi"}]})
+    assert tools_seen == [True, True, True, False]
+    assert text_of(r) == PROGRAM
+    assert "Do not call any more tools" in client.app.state.llm.last_messages[-1]["content"]
