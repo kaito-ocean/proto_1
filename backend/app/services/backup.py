@@ -91,7 +91,7 @@ class RestoreError(Exception):
 
 
 def check_backup(path: Path) -> dict:
-    """A real sudoAI database? Returns counts; raises RestoreError if not."""
+    """A real proto_1 database? Returns counts; raises RestoreError if not."""
     try:
         con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
         try:
@@ -99,12 +99,12 @@ def check_backup(path: Path) -> dict:
                 raise RestoreError("That backup is damaged (integrity check failed).")
             tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             if not REQUIRED_TABLES <= tables:
-                raise RestoreError("That file isn't a sudoAI backup.")
+                raise RestoreError("That file isn't a proto_1 backup.")
             return {t: con.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0] for t in ("tasks", "notes", "courses")}
         finally:
             con.close()
     except sqlite3.DatabaseError:
-        raise RestoreError("That file isn't a sudoAI backup (not a database).")
+        raise RestoreError("That file isn't a proto_1 backup (not a database).")
 
 
 def stage_restore(data: bytes, data_dir: Path) -> dict:

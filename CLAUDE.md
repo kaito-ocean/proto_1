@@ -36,7 +36,7 @@ Local-first Mac app: SwiftUI front end (`macos/`) + FastAPI backend (`backend/`)
 
 ### Issue tracker
 
-Issues and specs live in GitHub Issues for kaito-ocean/sudoAI, used through the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues and specs live in GitHub Issues for kaito-ocean/proto_1, used through the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
