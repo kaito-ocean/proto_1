@@ -21,6 +21,17 @@ cp "$(dirname "$BIN")/SudoAIHelper" "$APP/Contents/Resources/sudoai-helper"
 cp "$ROOT/macos/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/macos/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
+# The React web app (OpenUI chat). Built when npm is available; otherwise the last build in web/dist is used.
+if command -v npm >/dev/null 2>&1; then
+  echo "==> Building web app"
+  (cd "$ROOT/web" && npm ci --silent && npm run build --silent)
+fi
+if [[ -f "$ROOT/web/dist/index.html" ]]; then
+  cp -R "$ROOT/web/dist" "$APP/Contents/Resources/web"
+else
+  echo "warning: web/dist not built; the Chat page will say so" >&2
+fi
+
 if [[ "$MODE" == "release" ]]; then
   BACKEND="$ROOT/backend/dist/sudoai-backend"
   if [[ ! -x "$BACKEND/sudoai-backend" ]]; then

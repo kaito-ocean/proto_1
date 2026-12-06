@@ -1,0 +1,108 @@
+/* sudoAI web app. OpenUI's components bring their own styles and theme (--openui-* variables); this file only lays
+   out the page and styles the "waiting for your OK" bar with those same variables. */
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.chat {
+  flex: 1;
+  min-height: 0;
+}
+
+.pending {
+  border-top: 1px solid var(--openui-border-default, rgba(127, 127, 127, 0.3));
+  background: var(--openui-foreground, Canvas);
+  color: var(--openui-text-neutral-primary, CanvasText);
+  font: 14px/1.4 system-ui, sans-serif;
+  padding: 12px 20px;
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.pending h2 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+
+.pending ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.pending li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pending-summary {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pending-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.pending button {
+  font: inherit;
+  border-radius: 8px;
+  padding: 4px 12px;
+  border: 1px solid var(--openui-border-default, rgba(127, 127, 127, 0.4));
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: transform 120ms ease-out;
+}
+
+.pending button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.pending button:focus-visible {
+  outline: 2px solid var(--openui-interactive-accent-default, Highlight);
+  outline-offset: 2px;
+}
+
+.pending button.primary {
+  background: var(--openui-interactive-accent-default, Highlight);
+  border-color: transparent;
+  color: var(--openui-text-accent-primary, white);
+}
+
+.pending button.danger {
+  background: #c62828;
+  border-color: transparent;
+  color: white;
+}
+
+.pending button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.pending-error {
+  margin: 0 0 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pending button {
+    transition: none;
+  }
+}

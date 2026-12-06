@@ -6,6 +6,10 @@ Local-first Mac app: SwiftUI front end (`macos/`) + FastAPI backend (`backend/`)
 - `scripts/build_backend.sh && scripts/build_app.sh && scripts/install_app.sh` (backend tests run first and abort on failure).
 - Backend tests: `cd backend && .venv/bin/python -m pytest -q`. Swift tests: `cd macos && swift test`.
 - Swift contract fixtures (`macos/Tests/.../Fixtures`) come from the real backend; regenerate them when API shapes change.
+- Web app (`web/`, React + OpenUI, replacing the SwiftUI pages in phases; the AI Assistant page is first):
+  `cd web && npm run build`. `npm run prompt` regenerates `backend/app/services/openui/web_prompt.txt` from the
+  component library; run it (and `npm run spec`) whenever `web/src/lib/openui.tsx` changes. The backend serves the
+  build at `/app`; the Mac app shows it in a web view and injects the token (never in a URL).
 
 ## UI rules (required)
 - Follow **docs/DESIGN_SYSTEM.md**. Use the tokens in `Shared/Theme.swift` (colours) and `Shared/Components.swift`

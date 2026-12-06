@@ -176,8 +176,9 @@ def test_pictures_switched_off_in_settings(env):
     assert "📊 Done" in env.chat.texts()[0] and "☐ <b>Pay rent</b>" in env.chat.texts()[0]
 
 
-def test_agent_push_keeps_its_cards_as_text_and_the_bell_stays_plain(env):
+def test_agent_push_keeps_its_cards_as_text_and_the_bell_stays_plain(env, monkeypatch):
     """Seen before: a "Research finished" Push lost its task cards whenever no picture went out."""
+    monkeypatch.setattr(notify, "in_quiet", lambda db, now=None: False)  # the Agent's quiet hours: pass at any hour
     env.draw.works = False
     with SessionLocal() as db:
         notify.send(db, "agent_done", "agent-done:1", "Research finished: Rent", week_reply(env))

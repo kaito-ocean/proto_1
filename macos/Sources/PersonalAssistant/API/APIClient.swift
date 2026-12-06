@@ -12,6 +12,13 @@ final class APIClient: Sendable {
     private let token: String
     private let session: URLSession
 
+    /// JavaScript that hands the token to the web app (web/src/lib/session.ts) inside a WKWebView, before its page
+    /// loads. The token is never put in a URL.
+    var webAppTokenScript: String {
+        let quoted = (try? String(data: JSONEncoder().encode(token), encoding: .utf8)) ?? "\"\""
+        return "window.__SUDOAI__ = Object.freeze({ token: \(quoted) });"
+    }
+
     init(baseURL: URL, token: String) {
         self.baseURL = baseURL
         self.token = token

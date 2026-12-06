@@ -233,7 +233,7 @@ struct MainView: View {
     @ViewBuilder private var detail: some View {
         switch selection ?? .dashboard {
         case .dashboard: DashboardView(openSection: show)
-        case .assistant: ChatView(openSection: show)
+        case .assistant: WebChatView()  // the OpenUI web app (web/); ChatView is the previous native chat
         case .agent: AgentView()
         case .tasks: TodoView()
         case .settings: SettingsView()

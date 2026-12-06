@@ -206,8 +206,13 @@ async def _video_command(conv_id: int, user_msg_id: int, llm, opts, principal: P
 
 
 async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, notion_client,
-                   gcal=None, gsync=None, principal: Principal | None = None) -> AsyncIterator[dict]:
-    """Yields SSE events: delta, thinking, tool, action, done, error."""
+                   gcal=None, gsync=None, principal: Principal | None = None,
+                   ui: str = "native") -> AsyncIterator[dict]:
+    """Yields SSE events: delta, thinking, tool, action, done, error.
+
+    ui="web": the reply is a whole OpenUI Lang program for the web app (React renderer, built-in library), so
+    the native app's chart helpers (ready-made chart lines in tool results, the chart fallback) are left out."""
+    web = ui == "web"
     principal = principal or Principal.local_owner()
     if principal.is_owner and principal.group_chat_id is None:
         reply = await _video_command(conv_id, user_msg_id, llm, opts, principal)
@@ -236,7 +241,7 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
             prompt = system_prompt(general.timezone, memories=memories, user_name=general.user_name,
                                    topics=rule_topics(offered),
                                    google_calendar=bool(gcal is not None and gcal.auth.connected),
-                                   openui=openui_library.enabled_for(principal))
+                                   openui="web" if web else openui_library.enabled_for(principal))
         else:  # guests and group chats: no memories, no snapshot of the owner's day, nothing personal in the prompt
             prompt = guest_system_prompt(general.timezone, principal, owner_name=general.user_name)
         messages = [{"role": "system", "content": prompt}] + history
@@ -374,7 +379,10 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
                         db.rollback()
                         result = {"error": "That step failed unexpectedly. Tell the user it didn't work; don't retry it."}
                         yield {"type": "tool", "name": name, "status": "error", "label": f"{name}: failed"}
-                show_as = result.get("show_as") if isinstance(result, dict) else None
+                show_as = result.pop("show_as", None) if web and isinstance(result, dict) else (
+                    result.get("show_as") if isinstance(result, dict) else None)
+                if web:
+                    show_as = None  # native-dialect chart lines would confuse the web library
                 if isinstance(show_as, str) and show_as.startswith(CHARTS_HINT):
                     ready_charts.append(show_as.split("\n", 1)[1])
                 payload = json.dumps(result, default=str)
@@ -386,7 +394,7 @@ async def run_turn(*, conv_id: int, user_msg_id: int, llm, opts: ModelOptions, n
             db.add(Message(conversation_id=conv_id, role="assistant", content=note))
             yield {"type": "delta", "content": note}
 
-        if ready_charts and openui_library.enabled_for(principal) and not _draws_chart(db, "\n".join(turn_text)):
+        if not web and ready_charts and openui_library.enabled_for(principal) and not _draws_chart(db, "\n".join(turn_text)):
             asked = db.get(Message, user_msg_id)
             if asked is not None and ASKS_FOR_CHART.search(asked.content.split(NOTE_PREFIX)[0]):
                 # Asked for a chart, the tools had one ready, but the model wrote text: add the real charts.

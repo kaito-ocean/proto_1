@@ -96,6 +96,11 @@ final class BackendManager {
         env["PYTHONUNBUFFERED"] = "1"
         // This app, run with --render-openui, draws Telegram pictures of interactive replies (see Main.swift).
         if let exe = Bundle.main.executablePath { env["SUDOAI_RENDERER"] = exe }
+        // The React web app (web/, OpenUI) bundled with the app; in development the backend finds web/dist itself.
+        let web = Bundle.main.resourceURL?.appending(path: "web")
+        if let web, FileManager.default.fileExists(atPath: web.appending(path: "index.html").path) {
+            env["SUDOAI_WEB_DIR"] = web.path
+        }
         env.merge(launch.extraEnvironment) { _, new in new }
         p.environment = env
 

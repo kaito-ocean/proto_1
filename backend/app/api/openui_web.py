@@ -1,0 +1,214 @@
+"""The React web app's chat (web/, OpenUI Agent Interface).
+
+Same conversations, tools, confirmations and permissions as the native chat (ai/agent.run_turn), with two
+differences: the reply is one OpenUI Lang program for OpenUI's React library (ui="web"), and the wire formats are the
+ones OpenUI's browser adapters expect:
+- POST /openui-web/chat streams OpenAI Chat Completions chunks (`openAIAdapter`).
+- /openui-web/threads/... follow `restStorage`'s conventions, with messages in `openAIMessageFormat`.
+"""
+
+import json
+import logging
+import time
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.ai.agent import NOTE_PREFIX, action_out, run_turn
+from app.api.chat import DEFAULT_TITLE
+from app.db.models import ActionStatus, Conversation, Message, PendingAction, utcnow
+from app.db.session import get_db
+from app.services import settings as settings_svc
+from app.services.llm.base import ModelOptions
+from app.services.openui import web as web_ui
+
+router = APIRouter(prefix="/openui-web", tags=["openui-web"])
+log = logging.getLogger(__name__)
+
+
+# ---------- helpers ----------
+
+def _text(content) -> str:
+    """A message's text: OpenAI content is a string or a list of parts."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
+    return ""
+
+
+def _conv(db: Session, thread_id: str) -> Conversation:
+    try:
+        conv = db.get(Conversation, int(thread_id))
+    except ValueError:
+        conv = None
+    if conv is None or conv.assistant_user_id is not None:  # only the owner's own conversations
+        raise HTTPException(404, "Conversation not found")
+    return conv
+
+
+def _thread(conv: Conversation) -> dict:
+    return {"id": str(conv.id), "title": conv.title, "createdAt": conv.created_at.isoformat()}
+
+
+def _title(text: str) -> str:
+    first = (text.strip().splitlines() or [""])[0]
+    return (first[:60] + ("…" if len(first) > 60 else "")) or DEFAULT_TITLE
+
+
+def _messages(conv: Conversation) -> list[dict]:
+    """The conversation as the web app shows it: each user message, then one assistant reply per turn (a turn's
+    text before and after tool calls is merged; the last OpenUI program wins)."""
+    out: list[dict] = []
+    replies: list[str] = []
+
+    def flush():
+        if not replies:
+            return
+        programs = [r for r in replies if web_ui.is_program(r)]
+        content = programs[-1] if programs else web_ui.as_program("\n\n".join(replies))
+        out.append({"id": f"a{len(out)}", "role": "assistant", "content": content})
+        replies.clear()
+
+    for m in conv.messages:
+        if m.role == "user":
+            flush()
+            out.append({"id": f"u{m.id}", "role": "user", "content": m.content.split(NOTE_PREFIX)[0].rstrip()})  # without the app's note
+        elif m.role == "assistant" and m.content and m.content.strip():
+            replies.append(m.content)
+    flush()
+    return out
+
+
+# ---------- threads (restStorage) ----------
+
+class ThreadCreate(BaseModel):
+    messages: list[dict] = []
+
+
+class ThreadUpdate(BaseModel):
+    title: str
+
+
+@router.get("/threads/get")
+def list_threads(db: Session = Depends(get_db)):
+    convs = db.scalars(select(Conversation).where(Conversation.assistant_user_id.is_(None))
+                       .order_by(Conversation.updated_at.desc()).limit(200))
+    return {"threads": [_thread(c) for c in convs]}
+
+
+@router.post("/threads/create")
+def create_thread(data: ThreadCreate, db: Session = Depends(get_db)):
+    first = next((_text(m.get("content")) for m in data.messages if m.get("role") == "user"), "")
+    conv = Conversation(title=_title(first) if first else DEFAULT_TITLE)
+    db.add(conv)
+    db.commit()
+    return _thread(conv)
+
+
+@router.get("/threads/get/{thread_id}")
+def get_thread(thread_id: str, db: Session = Depends(get_db)):
+    return _messages(_conv(db, thread_id))
+
+
+@router.patch("/threads/update/{thread_id}")
+def rename_thread(thread_id: str, data: ThreadUpdate, db: Session = Depends(get_db)):
+    conv = _conv(db, thread_id)
+    conv.title = data.title.strip()[:200] or conv.title
+    db.commit()
+    return _thread(conv)
+
+
+@router.delete("/threads/delete/{thread_id}", status_code=204)
+def delete_thread(thread_id: str, db: Session = Depends(get_db)):
+    db.delete(_conv(db, thread_id))
+    db.commit()
+    return Response(status_code=204)
+
+
+# ---------- chat (fetchLLM + openAIAdapter) ----------
+
+class ChatRequest(BaseModel):
+    threadId: str
+    messages: list[dict]
+
+
+def _chunk(cid: str, delta: dict, finish: str | None = None) -> str:
+    body = {"id": cid, "object": "chat.completion.chunk", "created": int(time.time()), "model": "sudoai",
+            "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+    return f"data: {json.dumps(body)}\n\n"
+
+
+@router.post("/chat")
+async def chat(data: ChatRequest, request: Request, db: Session = Depends(get_db)):
+    """Saves the newest user message to the thread, then streams the reply as Chat Completions SSE."""
+    conv = _conv(db, data.threadId)
+    last = next((m for m in reversed(data.messages) if m.get("role") == "user"), None)
+    content = _text(last.get("content")) if last else ""
+    if not content.strip():
+        raise HTTPException(422, "The message is empty.")
+    if len(content) > 20000:
+        raise HTTPException(422, "The message is too long (20,000 characters at most).")
+
+    config = request.app.state.config
+    ai = settings_svc.get_ai(db, config)
+    user_msg = Message(conversation_id=conv.id, role="user", content=content)
+    db.add(user_msg)
+    if conv.title == DEFAULT_TITLE:
+        conv.title = _title(content)
+    conv.updated_at = utcnow()
+    conv.model = ai.model
+    db.commit()
+
+    # Room for the OpenUI prompt (about 9k tokens) on top of the tools and history.
+    opts = ModelOptions(model=ai.model, base_url=ai.ollama_url, temperature=ai.temperature,
+                        max_tokens=ai.max_tokens, context_length=max(ai.context_length, 24576), think=ai.think)
+    app = request.app
+    conv_id, user_msg_id = conv.id, user_msg.id
+    cid = f"chatcmpl-{uuid.uuid4().hex[:12]}"
+
+    def error_chunk(detail: str) -> str:
+        err = {"message": f"Couldn’t get a reply from the local AI. Check that it’s running (Dashboard › Local AI), "
+                          f"then try again. ({detail})", "type": "local_ai_error", "code": 502}
+        return f"data: {json.dumps({'error': err})}\n\n"
+
+    async def stream():
+        yield _chunk(cid, {"role": "assistant", "content": ""})
+        try:
+            async for chunk in _relay():
+                yield chunk
+        except Exception as e:  # the model's connection dropped mid-reply: end the stream with a readable error
+            log.warning("Web chat stream failed: %s", e)
+            yield error_chunk(type(e).__name__)
+
+    async def _relay():
+        async for event in run_turn(conv_id=conv_id, user_msg_id=user_msg_id, llm=app.state.llm, opts=opts,
+                                    notion_client=app.state.notion.client, gcal=app.state.gcal,
+                                    gsync=app.state.gsync, ui="web"):
+            kind = event.get("type")
+            if kind == "delta" and event.get("content"):
+                yield _chunk(cid, {"content": event["content"]})
+            elif kind == "error":
+                yield error_chunk(event.get("message", ""))
+                return
+        yield _chunk(cid, {}, "stop")
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ---------- changes waiting for the user's OK ----------
+
+@router.get("/actions/pending")
+def pending_actions(db: Session = Depends(get_db)):
+    """Changes the AI proposed that still need Confirm or Reject (newest first). The web app shows them in a bar
+    and answers with POST /api/actions/{id}/confirm or /reject (the same checks as the native chat)."""
+    rows = db.scalars(select(PendingAction).join(Conversation, PendingAction.conversation_id == Conversation.id)
+                      .where(PendingAction.status == ActionStatus.pending, Conversation.assistant_user_id.is_(None))
+                      .order_by(PendingAction.id.desc()).limit(20))
+    return [{**action_out(a), "conversation_id": a.conversation_id} for a in rows]

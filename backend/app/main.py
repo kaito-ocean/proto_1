@@ -34,6 +34,7 @@ from app.api import academic as academic_api
 from app.api import agent as agent_api
 from app.api import videos as videos_api
 from app.api import openui as openui_api
+from app.api import openui_web as openui_web_api
 from app.integrations.canvas.state import CanvasState
 
 log = logging.getLogger("sudoai")
@@ -166,6 +167,16 @@ async def _agent_loop(app) -> None:
         except Exception:
             log.exception("Agent loop failed")
         await asyncio.sleep(3)
+
+
+def _web_dir() -> "Path | None":
+    """Where the built web app is: SUDOAI_WEB_DIR (set by the Mac app for the bundled copy), else web/dist in the
+    repository (development). None when it hasn't been built."""
+    import os
+    from pathlib import Path
+    env = os.environ.get("SUDOAI_WEB_DIR")
+    path = Path(env) if env else Path(__file__).resolve().parents[2] / "web" / "dist"
+    return path if (path / "index.html").is_file() else None
 
 
 def create_app(config: Config | None = None, db_url: str | None = None, notion_transport=None,
@@ -319,7 +330,12 @@ def create_app(config: Config | None = None, db_url: str | None = None, notion_t
 
     for router in (tasks.router, chat.router, ai.router, settings.router, schedule.router, school.router,
                    habits.router, dashboard.router, notion.router, notifications.router, google.router, calendar.router, users.router, telegram.router, programs.router, data.router, weather.router,
-                   canvas_api.router, assistant_api.router, academic_api.router, agent_api.router, videos_api.router, openui_api.router):
+                   canvas_api.router, assistant_api.router, academic_api.router, agent_api.router, videos_api.router, openui_api.router,
+                   openui_web_api.router):
         app.include_router(router, prefix="/api")
     app.include_router(google.callback_router)  # Google's sign-in redirect (public, state-checked)
+    web_dir = _web_dir()
+    if web_dir is not None:  # the React web app (web/): static files, no data; its API calls carry the token
+        from fastapi.staticfiles import StaticFiles
+        app.mount("/app", StaticFiles(directory=web_dir, html=True), name="web")
     return app

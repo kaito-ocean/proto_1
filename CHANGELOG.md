@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — OpenUI web app, phase 1: AI Assistant
+- **The AI Assistant page is now the OpenUI web app:** answers come back as live charts, stat rows, cards, tables
+  and forms (OpenUI's own components and look), drawn by the AI on your Mac (local Ollama; nothing goes to the cloud).
+- Your existing conversations are all there; older answers show as text.
+- **Changes still need your OK:** when the AI wants to add, change or delete something, a "waiting for your OK" bar
+  appears with Confirm and Reject. Nothing changes until you confirm.
+- Links open in your browser; the chat keeps nothing on disk outside sudoAI's own database.
+- Other pages are unchanged for now and will move to the web app one by one.
+
 ## Unreleased — Every page: interface review fixes
 - **Honest loading everywhere:** Chat, Agent, Calendar, To-Do, Habits, Goals, Academics, Notes, Video, Users,
   Reminders and every Settings page say "Loading…" until their data arrives, and show **Try Again** if it can't
